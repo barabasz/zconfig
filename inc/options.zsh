@@ -10,6 +10,7 @@ zfile_track_start ${0:A}
 
 setopt autocd                 # change directory just by typing its name
 #setopt correct               # auto correct mistakes
+#setopt extendedglob           # treat #, ~ and ^ as glob operators (quote HEAD^ in git)
 setopt interactivecomments    # allow comments in interactive mode
 setopt magicequalsubst        # enable filename expansion for arguments of the form ‘anything=expression’
 #setopt nonomatch             # hide error message if there is no match for the pattern
