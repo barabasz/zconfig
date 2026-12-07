@@ -346,6 +346,8 @@ print $REPLY      # → result
 print $reply[2]   # → banana
 ```
 
+**Trap:** a builtin that writes to a parameter can create it with a type. `strftime -r -s REPLY` creates a missing `REPLY` as an integer, and from then on every string assigned to it in the shell is evaluated as arithmetic. Write such results to a local scalar first, then copy it to `REPLY` (see `_date_parse` in `lib/date.zsh`).
+
 ---
 
 ## Reading Files (`zsh/mapfile`)

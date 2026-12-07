@@ -30,13 +30,26 @@ _date_out() {
     print -r -- "$REPLY"
 }
 
+# Parse a date string into a timestamp (internal)
+# strftime -r -s creates a missing parameter as an integer, and an integer
+# global REPLY breaks every later string assignment to it in the shell, so
+# the result goes through a local scalar
+# Usage: _date_parse <format> <date>
+# Sets: REPLY
+# Returns: 0 success, 1 date does not match format
+_date_parse() {
+    local ts
+    strftime -r -s ts "$1" "$2" 2>/dev/null || return 1
+    REPLY=$ts
+}
+
 # Get local midnight timestamp of the day containing ts (internal, DST-safe)
 # Usage: _date_midnight <timestamp>
 # Sets: REPLY
 _date_midnight() {
     local day
     strftime -s day "%Y-%m-%d" $1
-    strftime -r -s REPLY "%Y-%m-%d" "$day"
+    _date_parse "%Y-%m-%d" "$day"
 }
 
 ## Current date and time
@@ -187,7 +200,7 @@ format_timestamp() {
 # Returns: 0 success, 1 date does not match format, 2 invalid usage
 date_to_timestamp() {
     (( ARGC >= 1 && ARGC <= 2 )) || return 2
-    strftime -r -s REPLY "${2:-%Y-%m-%d}" "$1" 2>/dev/null || return 1
+    _date_parse "${2:-%Y-%m-%d}" "$1" || return 1
     print -r -- "$REPLY"
 }
 
@@ -214,7 +227,7 @@ iso2utime() {
         printe "iso2utime: argument must be ISO 8601 format (YYYY-MM-DDTHH:MM:SSZ)"
         return 2
     }
-    TZ=UTC strftime -r -s REPLY "%Y-%m-%dT%H:%M:%SZ" "$1"
+    TZ=UTC _date_parse "%Y-%m-%dT%H:%M:%SZ" "$1"
     print -r -- "$REPLY"
 }
 
@@ -259,7 +272,7 @@ add_months() {
     local -i nd=$(( 10#$d > REPLY ? REPLY : 10#$d ))
     local date_str
     printf -v date_str "%04d-%02d-%02d %s" $ny $nm $nd $hms
-    strftime -r -s REPLY "%Y-%m-%d %H:%M:%S" "$date_str"
+    _date_parse "%Y-%m-%d %H:%M:%S" "$date_str"
     print -r -- "$REPLY"
 }
 
@@ -424,7 +437,7 @@ start_of_month() {
     (( ARGC <= 1 )) && _date_int_ok ${1:-0} || return 2
     local ym
     strftime -s ym "%Y-%m" ${1:-$EPOCHSECONDS}
-    strftime -r -s REPLY "%Y-%m-%d" "${ym}-01"
+    _date_parse "%Y-%m-%d" "${ym}-01"
     print -r -- "$REPLY"
 }
 
@@ -436,7 +449,7 @@ start_of_year() {
     (( ARGC <= 1 )) && _date_int_ok ${1:-0} || return 2
     local yr
     strftime -s yr "%Y" ${1:-$EPOCHSECONDS}
-    strftime -r -s REPLY "%Y-%m-%d" "${yr}-01-01"
+    _date_parse "%Y-%m-%d" "${yr}-01-01"
     print -r -- "$REPLY"
 }
 

@@ -29,3 +29,15 @@ assert_eq "$(format_timestamp $(start_of_month 1710460800) %d)" 01 "start_of_mon
 assert_eq "$(format_duration 93784)" "1d 2h 3m" "format_duration days"
 assert_eq "$(format_duration 65)" "1m 5s" "format_duration minutes"
 assert_rc 2 format_duration abc
+
+## REPLY stays a scalar after parsing (strftime -r -s would make it an integer)
+unset REPLY
+date_to_timestamp 2027-01-01 >/dev/null
+assert_eq "${(t)REPLY}" scalar "date_to_timestamp: REPLY is a scalar"
+REPLY="a:b"
+assert_eq "$REPLY" "a:b" "date_to_timestamp: REPLY takes a string afterwards"
+unset REPLY
+iso2utime 2024-01-06T16:00:00Z >/dev/null
+assert_eq "${(t)REPLY}" scalar "iso2utime: REPLY is a scalar"
+LC_ALL=C date_to_timestamp "Jun  4 13:59:09 2027 GMT" "%b %d %H:%M:%S %Y GMT" >/dev/null
+assert_eq "$REPLY" 1812117549 "date_to_timestamp: openssl date, day with leading space"

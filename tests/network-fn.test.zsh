@@ -92,3 +92,23 @@ assert_eq "$(is_macos() { return 1 }; path=($fake $path); get_local_ip ens18)" 1
 assert_eq "$(is_macos() { return 1 }; path=($fake $path); get_local_ip6)" fd9f::9bee \
     "get_local_ip6: Linux, active interface"
 command rm -rf -- $fake
+
+## get_host_ip: system resolver, an IP address is returned unchanged
+get_host_ip localhost >/dev/null
+assert_eq "${REPLY:-none}" 127.0.0.1 "get_host_ip: localhost"
+assert_eq "$(get_host_ip 192.0.2.7)" 192.0.2.7 "get_host_ip: IPv4 unchanged"
+assert_eq "$(get_host_ip 2001:db8::1)" 2001:db8::1 "get_host_ip: IPv6 unchanged"
+assert_fail get_host_ip no-such-host.invalid
+assert_rc 2 get_host_ip
+assert_rc 2 get_host_ip ""
+
+## is_cert_name_match: RFC 6125 rules
+assert_ok is_cert_name_match www.example.com "*.example.com"
+assert_ok is_cert_name_match WWW.Example.COM. "*.example.com"
+assert_ok is_cert_name_match example.com example.com
+assert_fail is_cert_name_match example.com "*.example.com"
+assert_fail is_cert_name_match a.b.example.com "*.example.com"
+assert_fail is_cert_name_match wwwexample.com "*.example.com"
+assert_fail is_cert_name_match example.com other.com
+assert_fail is_cert_name_match "x.example.com" "x*.example.com"
+assert_rc 2 is_cert_name_match example.com

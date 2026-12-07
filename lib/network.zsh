@@ -10,6 +10,7 @@ zfile_track_start ${0:A}
 # Depends on: system.zsh (is_macos, is_linux), print.zsh (output),
 #             fn.zsh (_FN_TYPES regex patterns, single source for validation),
 #             varia.zsh (race_first for get_public_ip),
+#             getent (Linux) or dscacheutil (macOS) for get_host_ip,
 #             zsh/net/tcp (ztcp), zsh/zselect
 # TCP checks use a timeout (default ZSH_NET_TIMEOUT=2 seconds), because ztcp
 # itself has none and may hang on filtered ports.
@@ -108,6 +109,36 @@ get_fqdn() {
     # macOS/BSD hostname -f may fail; fall back to $HOST
     REPLY=$(command hostname -f 2>/dev/null)
     [[ -n $REPLY ]] || REPLY=$HOST
+    print -r -- "$REPLY"
+}
+
+# Resolve a host name to an IP address with the system resolver
+# This is the getaddrinfo answer that openssl, curl and browsers use: getent
+# on Linux, dscacheutil on macOS. It can differ from dig and host, which ask
+# a DNS server directly and only for the given record type: under split DNS
+# a CNAME returned for AAAA makes the system resolver follow it, also for A.
+# IPv4 is preferred; an IP address is returned unchanged.
+# Usage: get_host_ip <host>
+# Example: get_host_ip localhost -> 127.0.0.1
+# Output: IP address (stdout); also sets REPLY
+# Returns: 0 success, 1 not resolved, 2 invalid usage
+get_host_ip() {
+    (( ARGC == 1 )) && [[ -n $1 ]] || return 2
+    REPLY=""
+    local -a lines v4 v6
+    if is_valid_ip "$1" || is_valid_ipv6 "$1"; then
+        REPLY=$1
+    elif (( ${+commands[getent]} )); then
+        lines=(${(f)"$(getent ahostsv4 "$1" 2>/dev/null)"})
+        (( ${#lines} )) || lines=(${(f)"$(getent ahosts "$1" 2>/dev/null)"})
+        REPLY=${lines[1]%%[[:space:]]*}
+    elif (( ${+commands[dscacheutil]} )); then
+        lines=(${(f)"$(dscacheutil -q host -a name "$1" 2>/dev/null)"})
+        v4=(${${(M)lines:#ip_address: *}#ip_address: })
+        v6=(${${(M)lines:#ipv6_address: *}#ipv6_address: })
+        REPLY=${v4[1]:-$v6[1]}
+    fi
+    [[ -n $REPLY ]] || return 1
     print -r -- "$REPLY"
 }
 
@@ -496,6 +527,28 @@ is_valid_url() {
 }
 # Alias: is_url_valid (old name)
 functions[is_url_valid]=$functions[is_valid_url]
+
+# Check if a host name matches a certificate name (a SAN entry or CN)
+# Follows RFC 6125: case-insensitive, a trailing dot is ignored, and a
+# wildcard is allowed only as the whole leftmost label, where it matches
+# exactly one label, so *.example.com matches neither example.com nor a.b.example.com
+# Usage: is_cert_name_match <host> <name>
+# Example: is_cert_name_match www.example.com '*.example.com'
+# Returns: 0 match, 1 no match, 2 invalid usage
+is_cert_name_match() {
+    (( ARGC == 2 )) || return 2
+    local host=${(L)1%.} name=${(L)2%.}
+    [[ -n $host && -n $name ]] || return 1
+    if [[ $name == \*.* ]]; then
+        # Unquoted $rest on the right of == would be a pattern; here it is literal
+        local rest=${name#\*.}
+        [[ $host == *."$rest" ]] || return 1
+        local label=${host%."$rest"}
+        [[ -n $label && $label != *.* ]]
+    else
+        [[ $host == "$name" ]]
+    fi
+}
 
 ## Utilities
 

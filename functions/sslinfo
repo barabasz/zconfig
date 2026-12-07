@@ -5,26 +5,35 @@
 
 local -A _fn=(
     [info]="Inspect SSL/TLS certificates using openssl"
-    [desc]="Wrapper around openssl to inspect certificates from remote hosts or local files.
-            Supports multiple display modes for different certificate information."
-    [version]="0.9.6"
+    [desc]="Connects to a host, or reads a local PEM file, and shows its certificate.
+            By default it prints a summary: the chain sent by the server, the result
+            of chain and host name verification, SANs, key, validity and days left.
+            Other modes print a single field or the openssl text dump."
+    [version]="1.0.0"
     [created]="2024-08-15"
-    [modified]="2026-02-08"
+    [modified]="2026-12-07"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="openssl"
-    [notes]="Display modes are mutually exclusive (default: --most).
-            Port defaults to 443 if not specified."
+    [notes]="Display modes are mutually exclusive (default: summary).
+            The port is 443, unless given as host:port or with --port. SNI is always sent.
+            Summary exit codes: 0 OK, 1 connection or verification error or expired
+            certificate, 2 invalid usage, 4 certificate expires within 30 days.
+            Days left are green above 30, yellow from 8 to 30, red at 7 or less.
+            Colors are off with NO_COLOR or when the output is not a terminal."
 )
 
 local -a _fn_args=(
-    "host|Hostname with optional port (host or host:port)|o"
+    "host|Hostname with optional port (host, host:port or [ipv6]:port)|o"
 )
 
 local -a _fn_opts=(
-    "file|F|Use local certificate file|file"
-    "all|a|Print full certificate output"
+    "file|F|Use local certificate file (PEM)|file"
+    "port|p|Port to connect to (default: 443)|port|integer[1;65535]"
+    "timeout|t|Connection timeout in seconds (default: 10)|sec|integer[1;300]"
+    "resolve|r|Connect to this IP instead of resolving the host (as curl --resolve)|ip"
     "most|m|Print most info (skip modulus/exponent/hex)"
+    "all|a|Print full certificate output"
     "alt|A|Print Subject Alternative Names (SANs)"
     "common|c|Print Common Name"
     "issuer|i|Print Issuer"
@@ -36,122 +45,373 @@ local -a _fn_opts=(
     "debug|D|Enable debug output"
 )
 
+local -a _fn_commands=()
+
 local -a _fn_examples=(
-    "sslinfo google.com|Show most info for google.com:443"
-    "sslinfo example.com:8443|Show most info for custom port"
+    "sslinfo google.com|Summary for google.com:443"
+    "sslinfo example.com:8443|Summary for a custom port"
+    "sslinfo -p 993 imap.example.com|Summary for IMAPS"
+    "sslinfo -r 192.168.1.5 nas.example.com|Connect to a given IP (split DNS), with SNI and name check"
+    "sslinfo -m google.com|Most of the openssl text dump"
     "sslinfo -e google.com|Show expiration date"
     "sslinfo -A google.com|Show Subject Alternative Names"
-    "sslinfo -F cert.pem|Inspect local certificate file"
+    "sslinfo -F cert.pem|Summary of a local certificate file"
     "sslinfo -a -F cert.pem|Full output from local file"
+    "sslinfo example.com >/dev/null || mail -s 'cert' root|Use the exit code in cron"
 )
 
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
-# Configuration
-local host port="443"
-local file="${opts[file]:-}"
-local debug="${opts[debug]:-}"
+# Patterns below use # and ## as repetition
+setopt localoptions extendedglob
 
-# Logic: File vs Host
-if [[ -n "$file" ]]; then
-    [[ -f "$file" ]] || { printe "File not found: $file"; return 1 }
-    [[ -n "$debug" ]] && print -u2 "DEBUG: Reading from file $file..."
-elif [[ -n "${args[host]}" ]]; then
-    local input="${args[host]}"
-    if [[ "$input" == *:* ]]; then
-        host="${input%:*}"
-        port="${input##*:}"
-    else
-        host="$input"
+# The icons hold \u escapes for print, so they are expanded once with (g::)
+local ico_ok=${(g::)ICO_OK} ico_warn=${(g::)ICO_WARN} ico_err=${(g::)ICO_ERROR}
+
+# Plain output for NO_COLOR and for pipes or files; the locals hide the
+# exported colors and the colored icons from this function and from the
+# helpers it calls, such as printe
+if [[ -n ${NO_COLOR-} || ! -t 1 ]]; then
+    local r= g= y= b= c= p= w= x=
+    clean_ansi "$ico_ok" >/dev/null; ico_ok=$REPLY
+    clean_ansi "$ico_warn" >/dev/null; ico_warn=$REPLY
+    clean_ansi "$ico_err" >/dev/null; ico_err=$REPLY
+    local ICO_OK=$ico_ok ICO_WARN=$ico_warn ICO_ERROR=$ico_err
+fi
+
+local file=${opts[file]:-} input=${args[host]:-}
+local -i debug=${+opts[debug]} timeout=${opts[timeout]:-10}
+local host="" port="" ip=""
+
+## Source: host or file
+
+if [[ -n $file ]]; then
+    [[ -z $input ]] || { printe "Give either a host or --file, not both."; return 2 }
+    [[ -z ${opts[resolve]:-} ]] || { printe "--resolve needs a host, not --file."; return 2 }
+    [[ -f $file ]] || { printe "File not found: $file"; return 1 }
+elif [[ -n $input ]]; then
+    case $input in
+        \[*\]:<->) host=${${input%:*}#\[}; host=${host%\]}; port=${input##*:} ;;
+        \[*\])     host=${${input#\[}%\]} ;;
+        # One colon is host:port; more colons are a bare IPv6 address
+        [^:]##:<->) host=${input%:*}; port=${input##*:} ;;
+        *)         host=$input ;;
+    esac
+    if [[ -n $port && -n ${opts[port]:-} && $port != ${opts[port]} ]]; then
+        printe "Port given twice: ${c}${input}${x} and --port ${c}${opts[port]}${x}"
+        return 2
     fi
-    [[ -n "$debug" ]] && print -u2 "DEBUG: Target: $host, Port: $port"
+    port=${port:-${opts[port]:-443}}
+    [[ $port == <1-65535> ]] || { printe "Invalid port: $port"; return 2 }
 else
     printe "Missing host or --file option."
     _fn_usage_short >&2
+    return 2
+fi
+(( debug )) && print -u2 "DEBUG: host=$host port=$port file=$file timeout=$timeout"
+
+## Fetch: one place for every mode, so all of them send SNI and use the timeout
+
+local raw
+if [[ -n $file ]]; then
+    raw=$(<$file)
+else
+    # Resolve once, with the system resolver that openssl would use too, and
+    # connect to that address: the IP shown is then the one that answered,
+    # also when openssl is killed at the timeout or is LibreSSL. --resolve
+    # skips the lookup, for split DNS where the system gets another address
+    local ip_from="system resolver"
+    if [[ -n ${opts[resolve]:-} ]]; then
+        ip=${opts[resolve]}
+        ip_from="--resolve"
+        if ! is_valid_ip "$ip" && ! is_valid_ipv6 "$ip"; then
+            printe "Invalid IP address for --resolve: ${c}${ip}${x}"
+            return 2
+        fi
+    elif get_host_ip "$host" >/dev/null; then
+        ip=$REPLY
+    else
+        printe "Cannot resolve host: ${c}${host}${x}"
+        return 1
+    fi
+    local target="$ip:$port"
+    [[ $ip == *:* ]] && target="[$ip]:$port"
+    local -a ossl=(openssl s_client -connect "$target" -showcerts)
+    # SNI must be a name; RFC 6066 does not allow an IP address there
+    is_valid_ip "$host" || is_valid_ipv6 "$host" || ossl+=(-servername "$host")
+    (( debug )) && print -u2 -r -- "DEBUG: ${ip} from ${ip_from}"$'\n'"DEBUG: ${(j: :)${(@q-)ossl}}"
+    raw=$(run_timeout $timeout $ossl </dev/null 2>&1)
+    if (( status == 124 )); then
+        printe "Connection to ${c}${host}:${port}${x} (${ip}, from ${ip_from}) timed out after ${timeout} s."
+        [[ $ip_from == --resolve ]] || print -u2 "  Another address can be given with --resolve <ip>."
+        return 1
+    fi
+    (( debug )) && print -u2 -r -- "DEBUG: s_client output:"$'\n'"$raw"
+fi
+
+# Split the PEM blocks: certs[1] is the leaf, the rest is the chain as sent
+local -a lines=("${(@f)raw}") certs
+local line block=""
+local -i inside=0
+for line in $lines; do
+    [[ $line == -----BEGIN\ CERTIFICATE----- ]] && { inside=1; block="" }
+    (( inside )) && block+=$line$'\n'
+    [[ $line == -----END\ CERTIFICATE----- ]] && { inside=0; certs+=("$block") }
+done
+
+if (( ${#certs} == 0 )); then
+    if [[ -n $file ]]; then
+        printe "No PEM certificate in file: $file"
+    else
+        # openssl and LibreSSL word errors differently; these phrases are in both
+        local reason=""
+        case $raw in
+            *(Connection\ refused|errno=61|errno=111)*) reason="connection refused" ;;
+            *(No\ route\ to\ host|unreachable)*)        reason="host unreachable" ;;
+            *(timed\ out|errno=60|errno=110)*)          reason="connection timed out" ;;
+            *(wrong\ version\ number|packet\ length\ too\ long|unknown\ protocol)*)
+                reason="the port does not speak TLS" ;;
+            *(handshake\ failure|alert)*)               reason="TLS handshake failed" ;;
+        esac
+        printe "No certificate received from ${c}${host}:${port}${x} (${ip})${reason:+: $reason}."
+        (( debug )) || print -u2 "  Use --debug to see the openssl output."
+    fi
     return 1
 fi
 
-# Mode selection
-local ossl_opts mode
+## Single-field and text modes (unchanged output, leaf certificate only)
 
+local ossl_opts="" mode=""
 if (( ${+opts[all]} )); then
-    ossl_opts="-text"
-    mode="all"
+    ossl_opts="-text"; mode="all"
+elif (( ${+opts[most]} )); then
+    ossl_opts="-text -certopt no_header,no_version,no_serial,no_signame,no_pubkey,no_sigdump,no_aux"; mode="most"
 elif (( ${+opts[alt]} )); then
-    ossl_opts="-text -certopt no_header,no_version,no_serial,no_signame,no_pubkey,no_sigdump,no_aux"
-    mode="alt"
+    ossl_opts="-text -certopt no_header,no_version,no_serial,no_signame,no_pubkey,no_sigdump,no_aux"; mode="alt"
 elif (( ${+opts[common]} )); then
-    ossl_opts="-subject -nameopt multiline"
-    mode="cn"
+    ossl_opts="-subject -nameopt multiline"; mode="cn"
 elif (( ${+opts[issuer]} )); then
-    ossl_opts="-issuer -nameopt multiline"
-    mode="issuer"
+    ossl_opts="-issuer -nameopt multiline"; mode="issuer"
 elif (( ${+opts[subject]} )); then
-    ossl_opts="-subject -nameopt multiline"
-    mode="subject"
+    ossl_opts="-subject -nameopt multiline"; mode="subject"
 elif (( ${+opts[dates]} )); then
-    ossl_opts="-dates"
-    mode="dates"
+    ossl_opts="-dates"; mode="dates"
 elif (( ${+opts[end]} )); then
-    ossl_opts="-enddate"
-    mode="end"
+    ossl_opts="-enddate"; mode="end"
 elif (( ${+opts[from]} )); then
-    ossl_opts="-startdate"
-    mode="from"
+    ossl_opts="-startdate"; mode="from"
 elif (( ${+opts[serial]} )); then
-    ossl_opts="-serial"
-    mode="serial"
-else
-    ossl_opts="-text -certopt no_header,no_version,no_serial,no_signame,no_pubkey,no_sigdump,no_aux"
-    mode="most"
+    ossl_opts="-serial"; mode="serial"
 fi
 
-[[ -n "$debug" ]] && print -u2 "DEBUG: Mode: $mode, Opts: $ossl_opts"
-
-# Execution
-local raw_output
-
-if [[ -n "$host" ]]; then
-    read -r -d '' raw_output < <(
-        openssl s_client -connect "$host:$port" < /dev/null 2>/dev/null \
-        | openssl x509 -noout $=ossl_opts
-    )
-else
-    read -r -d '' raw_output < <(openssl x509 -in "$file" -noout $=ossl_opts)
+if [[ -n $mode ]]; then
+    (( debug )) && print -u2 "DEBUG: Mode: $mode, Opts: $ossl_opts"
+    local out
+    out=$(openssl x509 -noout $=ossl_opts <<< $certs[1] 2>/dev/null)
+    [[ -n $out ]] || { printe "Failed to retrieve certificate info."; return 1 }
+    local -a olines=("${(@f)out}")
+    case $mode in
+        alt)
+            local idx=${olines[(i)*Subject Alternative Name*]}
+            if (( idx <= ${#olines} )); then
+                local san_line=$olines[idx+1]
+                print -l "${(@)${(@s:,:)san_line}## #}"
+            fi
+            ;;
+        cn)
+            local cn_line=${(M)olines:#*commonName*}
+            print -- "${cn_line##*= }"
+            ;;
+        end)
+            local end_line=${(M)olines:#notAfter=*}
+            print -- "${end_line#*=}"
+            ;;
+        from)
+            local start_line=${(M)olines:#notBefore=*}
+            print -- "${start_line#*=}"
+            ;;
+        serial)
+            local serial_line=${(M)olines:#serial=*}
+            print -- "${serial_line#*=}"
+            ;;
+        *)
+            print -r -- $out
+            ;;
+    esac
+    return 0
 fi
 
-[[ -z "$raw_output" ]] && { printe "Failed to retrieve certificate info."; return 1 }
+## Summary
 
-# Formatting
-local -a lines
-lines=("${(f)raw_output}")
+local -i rc=0
+local label_fmt="${b}%-8s${x} "
 
-case $mode in
-    alt)
-        local idx=$lines[(i)*Subject\ Alternative\ Name*]
-        if (( idx <= ${#lines} )); then
-            local san_line=$lines[idx+1]
-            print -l "${(@)${(@s:,:)san_line}## #}"
+# Subject and issuer as RFC 2253 strings, which openssl and LibreSSL print
+# the same way (their default formats differ)
+local cert info subj iss name
+local -a subjects issuers subject_cns issuer_cns
+for cert in $certs; do
+    info=$(openssl x509 -noout -subject -issuer -nameopt RFC2253 <<< $cert 2>/dev/null)
+    subj=${${${(M)${(f)info}:#subject=*}[1]#subject=}# }
+    iss=${${${(M)${(f)info}:#issuer=*}[1]#issuer=}# }
+    subjects+=("$subj")
+    issuers+=("$iss")
+    # CN value up to the first unescaped comma; a name without CN is shown whole
+    for name in subj iss; do
+        if [[ ${(P)name} =~ '(^|,)CN=(([^,\\]|\\.)*)' ]]; then
+            REPLY=${match[2]//\\,/,}
+        else
+            REPLY=${(P)name}
         fi
-        ;;
-    cn)
-        local cn_line=${(M)lines:#*commonName*}
-        print -- "${cn_line##*= }"
-        ;;
-    end)
-        local end_line=${(M)lines:#notAfter=*}
-        print -- "${end_line#*=}"
-        ;;
-    from)
-        local start_line=${(M)lines:#notBefore=*}
-        print -- "${start_line#*=}"
-        ;;
-    serial)
-        local serial_line=${(M)lines:#serial=*}
-        print -- "${serial_line#*=}"
-        ;;
-    *)
-        print -r -- $raw_output
-        ;;
+        [[ $name == subj ]] && subject_cns+=("$REPLY") || issuer_cns+=("$REPLY")
+    done
+done
+
+# Header
+if [[ -n $file ]]; then
+    print -r -- "${c}${file}${x}"
+else
+    print -r -- "${c}${host}:${port}${x}  ${ip}"
+fi
+
+# Chain as sent, with warnings about its shape
+local -i i n=${#certs}
+for (( i = 1; i <= n; i++ )); do
+    printf "$label_fmt" "${${(M)i:#1}:+Chain}"
+    print -r -- "$(( i - 1 ))  ${subject_cns[i]}"
+    printf "$label_fmt" ""
+    print -r -- "   ${w}issuer:${x} ${issuer_cns[i]}"
+done
+local -i leaf_self_signed=0
+[[ $subjects[1] == "$issuers[1]" ]] && leaf_self_signed=1
+if (( leaf_self_signed )); then
+    printf "$label_fmt" ""
+    print -r -- "${ico_warn}  ${y}Leaf certificate is self-signed${x}"
+else
+    for (( i = 2; i <= n; i++ )); do
+        [[ $subjects[i] == "$issuers[i]" ]] || continue
+        printf "$label_fmt" ""
+        print -r -- "${ico_warn}  ${y}Root certificate sent (#$(( i - 1 ))), not needed in the chain${x}"
+    done
+    if (( n == 1 )); then
+        printf "$label_fmt" ""
+        print -r -- "${ico_warn}  ${y}Only one certificate sent, the intermediate is missing${x}"
+    fi
+fi
+
+# Chain verification, as reported by s_client (not available for a file)
+if [[ -z $file ]]; then
+    local verify=${${(M)lines:#*Verify return code:*}[-1]##*Verify return code: }
+    printf "$label_fmt" "Verify"
+    if [[ $verify == 0\ * ]]; then
+        print -r -- "${ico_ok}  ${verify}"
+    else
+        print -r -- "${ico_err}  ${r}${verify:-no result from openssl}${x}"
+        rc=1
+    fi
+fi
+
+# Leaf details from the text dump; labels are the same in openssl and LibreSSL
+local text
+text=$(openssl x509 -noout -text -startdate -enddate -certopt no_sigdump,no_aux <<< $certs[1] 2>/dev/null)
+local -a tlines=("${(@f)text}")
+
+local -i idx=${tlines[(i)*X509v3 Subject Alternative Name:*]}
+local -a sans=()
+(( idx < ${#tlines} )) && sans=("${(@s:, :)${tlines[idx+1]##[[:space:]]#}}")
+
+# Host name check (RFC 6125): DNS names, or IP addresses for an IP host
+if [[ -z $file ]]; then
+    local san matched=""
+    for san in $sans; do
+        case $san in
+            DNS:*) is_cert_name_match "$host" "${san#DNS:}" && matched=${san#DNS:} ;;
+            IP\ Address:*) [[ ${san#IP Address:} == "$host" ]] && matched=${san#IP Address:} ;;
+        esac
+        [[ -n $matched ]] && break
+    done
+    printf "$label_fmt" "Name"
+    if [[ -n $matched ]]; then
+        print -r -- "${ico_ok}  ${host} matches ${matched}"
+    else
+        print -r -- "${ico_err}  ${r}${host} is not in the certificate's SANs${x}"
+        rc=1
+    fi
+fi
+
+printf "$label_fmt" "SAN"
+(( ${#sans} )) && print -r -- "${(j:, :)${(@)sans#DNS:}}" || print -r -- none
+
+# Key: algorithm, then size or curve
+local alg=${${(M)tlines:#*Public Key Algorithm:*}[1]##*: }
+local bits="" curve="" key
+[[ ${(M)tlines:#*Public-Key: \(*} =~ '\(([0-9]+) bit\)' ]] && bits=$match[1]
+curve=${${(M)tlines:#*NIST CURVE:*}[1]##*: }
+if [[ -z $curve ]]; then
+    curve=${${(M)tlines:#*ASN1 OID:*}[1]##*: }
+    case $curve in
+        prime256v1) curve=P-256 ;;
+        secp384r1)  curve=P-384 ;;
+        secp521r1)  curve=P-521 ;;
+    esac
+fi
+case $alg in
+    rsaEncryption)  key="RSA $bits" ;;
+    rsassaPss)      key="RSA-PSS $bits" ;;
+    id-ecPublicKey) key="EC ${curve:-$bits}" ;;
+    ED25519)        key="Ed25519" ;;
+    ED448)          key="Ed448" ;;
+    *)              key="${alg:-unknown} $bits" ;;
 esac
+printf "$label_fmt" "Key"
+print -r -- "$key"
+
+# Validity: openssl prints "Jun 24 13:59:09 2027 GMT"; %b needs the C locale
+local not_before=${${(M)tlines:#notBefore=*}[1]#notBefore=}
+local not_after=${${(M)tlines:#notAfter=*}[1]#notAfter=}
+local -a ts=()
+() {
+    local LC_ALL=C TZ=UTC d
+    for d in $not_before $not_after; do
+        date_to_timestamp "$d" "%b %d %H:%M:%S %Y GMT" >/dev/null || return 1
+        ts+=($REPLY)
+        format_timestamp $REPLY "%Y-%m-%d %H:%M:%S UTC" >/dev/null
+        ts+=("$REPLY")
+    done
+}
+if (( ${#ts} != 4 )); then
+    printe "Cannot read validity dates: '$not_before' / '$not_after'"
+    return 1
+fi
+local -i from=$ts[1] until=$ts[3] now=$EPOCHSECONDS days
+local plural=s color=$g icon=$ico_ok
+printf "$label_fmt" "From"
+if (( from > now )); then
+    print -r -- "${r}${ts[2]} (not valid yet)${x}"
+    rc=1
+else
+    print -r -- "$ts[2]"
+fi
+printf "$label_fmt" "Until"
+print -r -- "$ts[4]"
+
+printf "$label_fmt" "Expires"
+if (( until <= now )); then
+    (( days = (now - until) / 86400 ))
+    (( days == 1 )) && plural=""
+    print -r -- "${ico_err}  ${r}expired ${days} day${plural} ago${x}"
+    rc=1
+else
+    (( days = (until - now) / 86400 ))
+    (( days == 1 )) && plural=""
+    if (( days <= 7 )); then
+        color=$r icon=$ico_err
+    elif (( days <= 30 )); then
+        color=$y icon=$ico_warn
+    fi
+    print -r -- "${icon}  ${color}in ${days} day${plural}${x}"
+    (( days <= 30 && rc == 0 )) && rc=4
+fi
+
+return $rc

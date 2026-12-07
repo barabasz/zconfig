@@ -40,6 +40,17 @@ assert_fail race_first -t 5 "a|true" "b|false"
 assert_eq $(( EPOCHREALTIME - start < 1 )) 1 "race_first: done in under 1 s"
 assert_eq "${REPLY}|${#reply}" "|0" "race_first: empty REPLY and reply on failure"
 
+## run_timeout: the status and output of the command, or 124 at the limit
+assert_eq "$(run_timeout 2 print hi)" hi "run_timeout: output passes through"
+assert_rc 3 run_timeout 2 zsh -fc "exit 3"
+start=$EPOCHREALTIME
+assert_rc 124 run_timeout 0.3 sleep 5
+assert_eq $(( EPOCHREALTIME - start < 1 )) 1 "run_timeout: killed in under 1 s"
+assert_eq "$(run_timeout 1 zsh -fc "print a; sleep 3; print b")" a "run_timeout: output before the kill is kept"
+assert_rc 2 run_timeout 2
+assert_rc 2 run_timeout 0 true
+assert_rc 2 run_timeout abc true
+
 ## Invalid usage
 assert_rc 2 race_first
 assert_rc 2 race_first -t abc "a|true"

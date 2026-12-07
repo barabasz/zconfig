@@ -7,7 +7,7 @@ zfile_track_start ${0:A}
 ##
 # Miscellaneous helper functions and metaprogramming utilities
 # Depends on: print.zsh (printe, printi, prints, yesno), inc/colors.zsh,
-#             zsh/datetime, zsh/system, zsh/zselect (race_first)
+#             zsh/datetime, zsh/system, zsh/zselect (race_first, run_timeout)
 ##
 
 ## Debugging and loading
@@ -165,6 +165,34 @@ retry() {
         (( i < attempts )) && sleep $delay
     done
     return $rc
+}
+
+# Run a command with a time limit, killing it when the limit is reached
+# Pure zsh, because timeout(1) is missing on older macOS: the command runs in
+# the background and the shell polls it with zselect. Its output goes wherever
+# the caller redirects it. Use an external command: for a shell function the
+# background job is a subshell, and only that subshell is killed.
+# Usage: run_timeout <seconds> <command> [args...]
+# Example: out=$(run_timeout 5 openssl s_client -connect example.com:443 </dev/null)
+# Returns: exit code of the command, 124 timed out (as timeout(1)), 2 invalid usage
+run_timeout() {
+    setopt localoptions nomonitor nonotify
+    (( ARGC >= 2 )) || { _lib_usage "run_timeout <seconds> <command> [args...]"; return }
+    local limit=$1
+    [[ $limit == (<->|<->.<->|.<->) ]] && (( limit > 0 )) || return 2
+    shift
+    "$@" &
+    local -i pid=$!
+    local -F deadline=$(( EPOCHREALTIME + limit ))
+    while kill -0 $pid 2>/dev/null; do
+        if (( EPOCHREALTIME >= deadline )); then
+            kill $pid 2>/dev/null
+            wait $pid 2>/dev/null
+            return 124
+        fi
+        zselect -t 5
+    done
+    wait $pid
 }
 
 ## Parallel execution
