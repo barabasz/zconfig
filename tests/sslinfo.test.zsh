@@ -93,6 +93,48 @@ assert_rc 1 sslinfo -F $tmp/missing.pem
 print "not a certificate" > $tmp/bad.pem
 assert_rc 1 sslinfo -F $tmp/bad.pem
 assert_rc 2 sslinfo -F $tmp/leaf.pem localhost
+assert_rc 2 sslinfo -C $tmp/ca.pem -F $tmp/leaf.pem
+assert_rc 1 sslinfo -C $tmp/missing.pem localhost
+
+## --warn moves the threshold of code 4
+assert_rc 0 sslinfo -w 3 -F $tmp/self.pem
+assert_rc 4 sslinfo -w 90 -F $tmp/leaf.pem
+assert_rc 2 sslinfo -w 0 -F $tmp/leaf.pem
+
+## DER file is detected and read
+openssl x509 -in $tmp/leaf.pem -outform DER -out $tmp/leaf.der 2>/dev/null
+_ssl_run -F $tmp/leaf.der
+assert_eq $rc 0 "der: valid certificate is OK"
+assert_eq "${(@M)ol:#*\(DER\)}" "$tmp/leaf.der  (DER)" "der: format in the header"
+assert_eq "${(@M)ol:#Key*}" "Key      EC P-256" "der: key read"
+
+## Bundles: order, damaged lines and blocks
+cat $tmp/leaf.pem $tmp/ca.pem > $tmp/bundle.pem
+_ssl_run -F $tmp/bundle.pem
+assert_eq $rc 0 "bundle: leaf and CA read"
+assert_eq "${#${(@M)ol:#Chain    0  localhost}}" 1 "bundle: leaf first"
+assert_eq "${#${(@M)ol:#*Wrong order*}}" 0 "bundle: leaf then CA is in order"
+cat $tmp/ca.pem $tmp/leaf.pem > $tmp/reversed.pem
+_ssl_run -F $tmp/reversed.pem
+assert_eq "${#${(@M)ol:#*Wrong order: \#0 is not issued by \#1*}}" 1 "bundle: reversed order warning"
+# Line numbers from a pager in front of one copy: that copy is skipped, not half-read
+print -rl -- "${(@)${(@f)$(cat $tmp/ca.pem)}/#/   1 '|' }" "$(cat $tmp/leaf.pem)" > $tmp/damaged.pem
+_ssl_run -F $tmp/damaged.pem
+assert_eq $rc 1 "damaged: returns 1"
+assert_eq "${#${(@M)ol:#*1 damaged BEGIN CERTIFICATE line*}}" 1 "damaged: skipped line reported"
+# Broken base64 inside valid markers
+print -rl -- "-----BEGIN CERTIFICATE-----" "AAAAnotbase64!!" "-----END CERTIFICATE-----" > $tmp/broken.pem
+_ssl_run -F $tmp/broken.pem
+assert_eq $rc 1 "broken block: returns 1"
+assert_eq "${#${(@M)ol:#*unreadable certificate*}}" 1 "broken block: reported"
+
+## Weak parameters are warnings only
+openssl req -x509 -newkey rsa:1024 -sha1 -nodes -days 100 -subj /CN=weak \
+    -keyout $tmp/weak.key -out $tmp/weak.pem >/dev/null 2>&1
+_ssl_run -F $tmp/weak.pem
+assert_eq $rc 0 "weak: no change of the exit code"
+assert_eq "${(@M)ol:#Key*}" "Key      WARN  RSA 1024 (below 2048 bits)" "weak: small RSA key"
+assert_eq "${(@M)ol:#Sign*}" "Sign     WARN  sha1WithRSAEncryption (weak signature)" "weak: SHA-1 signature"
 
 ## Single-field modes read the same certificate
 assert_eq "$(sslinfo -A -F $tmp/leaf.pem)" "DNS:localhost" "mode -A: SANs"
@@ -105,6 +147,7 @@ if _ssl_serve $tmp/self.pem $tmp/self.key; then
     assert_eq "${(@M)ol:#localhost:*}" "localhost:$port  127.0.0.1" "server: host, port and IP"
     assert_eq "${#${(@M)ol:#Verify*1[89] *}}" 1 "server: verify code 18 or 19"
     assert_eq "${(@M)ol:#Name*}" "Name     OK  localhost matches localhost" "server: name matches"
+    assert_eq "${#${(@M)ol:#TLS      1.[23]  ?*}}" 1 "server: TLS version and cipher"
     # --port gives the same result as host:port
     assert_rc 1 sslinfo -p $port localhost
     # --resolve: the given address, with SNI and name check for the host
@@ -116,14 +159,14 @@ else
 fi
 _ssl_stop
 
-## Server sending its root: trusted through SSL_CERT_FILE, root warning shown
+## Server sending its root: trusted through --cafile, root warning shown
 if _ssl_serve $tmp/leaf.pem $tmp/leaf.key $tmp/ca.pem; then
-    SSL_CERT_FILE=$tmp/ca.pem _ssl_run localhost:$port
+    _ssl_run -C $tmp/ca.pem localhost:$port
     assert_eq $rc 0 "chain: trusted and valid is OK"
     assert_eq "${(@M)ol:#Verify*}" "Verify   OK  0 (ok)" "chain: verified"
     assert_eq "${#${(@M)ol:#*Root certificate sent \(\#1\)*}}" 1 "chain: root warning"
     # 127.0.0.1 is not in the SANs (DNS:localhost only)
-    SSL_CERT_FILE=$tmp/ca.pem _ssl_run 127.0.0.1:$port
+    _ssl_run -C $tmp/ca.pem 127.0.0.1:$port
     assert_eq $rc 1 "chain: IP not in SANs returns 1"
     assert_eq "${(@M)ol:#Name*}" "Name     ERR  127.0.0.1 is not in the certificate's SANs" "chain: name mismatch"
 else

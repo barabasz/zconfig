@@ -5,11 +5,12 @@
 
 local -A _fn=(
     [info]="Inspect SSL/TLS certificates using openssl"
-    [desc]="Connects to a host, or reads a local PEM file, and shows its certificate.
-            By default it prints a summary: the chain sent by the server, the result
-            of chain and host name verification, SANs, key, validity and days left.
+    [desc]="Connects to a host, or reads a local PEM or DER file, and shows its certificate.
+            By default it prints a summary: the chain sent by the server and its order,
+            the result of chain and host name verification, TLS version and cipher,
+            SANs, key, validity and days left, with warnings for weak parameters.
             Other modes print a single field or the openssl text dump."
-    [version]="1.0.0"
+    [version]="1.1.0"
     [created]="2024-08-15"
     [modified]="2026-12-07"
     [license]="MIT"
@@ -17,9 +18,11 @@ local -A _fn=(
     [required]="openssl"
     [notes]="Display modes are mutually exclusive (default: summary).
             The port is 443, unless given as host:port or with --port. SNI is always sent.
-            Summary exit codes: 0 OK, 1 connection or verification error or expired
-            certificate, 2 invalid usage, 4 certificate expires within 30 days.
-            Days left are green above 30, yellow from 8 to 30, red at 7 or less.
+            Summary exit codes: 0 OK, 1 connection or verification error, expired or
+            damaged certificate, 2 invalid usage, 4 certificate expires within the
+            --warn days (default: 30). Days left are green above that, red at 7 or
+            less, yellow in between. Weak parameters (RSA below 2048 bits, SHA-1 or
+            MD5 signature, TLS below 1.2) are warnings and do not change the code.
             Colors are off with NO_COLOR or when the output is not a terminal."
 )
 
@@ -28,10 +31,12 @@ local -a _fn_args=(
 )
 
 local -a _fn_opts=(
-    "file|F|Use local certificate file (PEM)|file"
+    "file|F|Use local certificate file (PEM or DER)|file"
     "port|p|Port to connect to (default: 443)|port|integer[1;65535]"
     "timeout|t|Connection timeout in seconds (default: 10)|sec|integer[1;300]"
-    "resolve|r|Connect to this IP instead of resolving the host (as curl --resolve)|ip"
+    "resolve|r|Connect to this IP, keep SNI and name check for the host|ip"
+    "cafile|C|Verify against the CA certificates in this PEM file only (as curl --cacert)|file"
+    "warn|w|Days before expiry that return code 4 (default: 30)|days|integer[1;3650]"
     "most|m|Print most info (skip modulus/exponent/hex)"
     "all|a|Print full certificate output"
     "alt|A|Print Subject Alternative Names (SANs)"
@@ -52,10 +57,12 @@ local -a _fn_examples=(
     "sslinfo example.com:8443|Summary for a custom port"
     "sslinfo -p 993 imap.example.com|Summary for IMAPS"
     "sslinfo -r 192.168.1.5 nas.example.com|Connect to a given IP (split DNS), with SNI and name check"
+    "sslinfo -C ~/ca/root.pem nas.home.arpa|Verify against a private CA"
+    "sslinfo -w 10 example.com|Return 4 only within 10 days of expiry"
     "sslinfo -m google.com|Most of the openssl text dump"
     "sslinfo -e google.com|Show expiration date"
     "sslinfo -A google.com|Show Subject Alternative Names"
-    "sslinfo -F cert.pem|Summary of a local certificate file"
+    "sslinfo -F cert.pem|Summary of a local certificate file (PEM or DER)"
     "sslinfo -a -F cert.pem|Full output from local file"
     "sslinfo example.com >/dev/null || mail -s 'cert' root|Use the exit code in cron"
 )
@@ -80,8 +87,8 @@ if [[ -n ${NO_COLOR-} || ! -t 1 ]]; then
     local ICO_OK=$ico_ok ICO_WARN=$ico_warn ICO_ERROR=$ico_err
 fi
 
-local file=${opts[file]:-} input=${args[host]:-}
-local -i debug=${+opts[debug]} timeout=${opts[timeout]:-10}
+local file=${opts[file]:-} input=${args[host]:-} cafile=${opts[cafile]:-}
+local -i debug=${+opts[debug]} timeout=${opts[timeout]:-10} warn_days=${opts[warn]:-30}
 local host="" port="" ip=""
 
 ## Source: host or file
@@ -89,6 +96,7 @@ local host="" port="" ip=""
 if [[ -n $file ]]; then
     [[ -z $input ]] || { printe "Give either a host or --file, not both."; return 2 }
     [[ -z ${opts[resolve]:-} ]] || { printe "--resolve needs a host, not --file."; return 2 }
+    [[ -z $cafile ]] || { printe "--cafile needs a host; a file is not verified."; return 2 }
     [[ -f $file ]] || { printe "File not found: $file"; return 1 }
 elif [[ -n $input ]]; then
     case $input in
@@ -109,6 +117,7 @@ else
     _fn_usage_short >&2
     return 2
 fi
+[[ -z $cafile || -f $cafile ]] || { printe "CA file not found: $cafile"; return 1 }
 (( debug )) && print -u2 "DEBUG: host=$host port=$port file=$file timeout=$timeout"
 
 ## Fetch: one place for every mode, so all of them send SNI and use the timeout
@@ -140,6 +149,9 @@ else
     local -a ossl=(openssl s_client -connect "$target" -showcerts)
     # SNI must be a name; RFC 6066 does not allow an IP address there
     is_valid_ip "$host" || is_valid_ipv6 "$host" || ossl+=(-servername "$host")
+    # The default store is the one of openssl, not the macOS Keychain, so a
+    # private CA must be given; -CAfile replaces the default store
+    [[ -n $cafile ]] && ossl+=(-CAfile "$cafile")
     (( debug )) && print -u2 -r -- "DEBUG: ${ip} from ${ip_from}"$'\n'"DEBUG: ${(j: :)${(@q-)ossl}}"
     raw=$(run_timeout $timeout $ossl </dev/null 2>&1)
     if (( status == 124 )); then
@@ -150,19 +162,33 @@ else
     (( debug )) && print -u2 -r -- "DEBUG: s_client output:"$'\n'"$raw"
 fi
 
-# Split the PEM blocks: certs[1] is the leaf, the rest is the chain as sent
+# Split the PEM blocks: certs[1] is the leaf, the rest is the chain as sent.
+# Only exact marker lines start a block, so a damaged file (for example with
+# line numbers added by a pager) is counted below instead of half-read
 local -a lines=("${(@f)raw}") certs
-local line block=""
-local -i inside=0
+local line block="" format=PEM
+local -i inside=0 markers=0
 for line in $lines; do
+    [[ $line == *-----BEGIN\ CERTIFICATE-----* ]] && (( markers++ ))
     [[ $line == -----BEGIN\ CERTIFICATE----- ]] && { inside=1; block="" }
     (( inside )) && block+=$line$'\n'
     [[ $line == -----END\ CERTIFICATE----- ]] && { inside=0; certs+=("$block") }
 done
 
+# A file without PEM markers may be DER (.cer, .crt from some CAs)
+if [[ -n $file ]] && (( markers == 0 )); then
+    raw=$(openssl x509 -inform DER -in "$file" 2>/dev/null)
+    if [[ -n $raw ]]; then
+        format=DER
+        lines=("${(@f)raw}")
+        certs=("${raw}"$'\n')
+    fi
+fi
+
 if (( ${#certs} == 0 )); then
     if [[ -n $file ]]; then
-        printe "No PEM certificate in file: $file"
+        printe "No PEM or DER certificate in file: $file"
+        (( markers )) && print -u2 "  ${markers} damaged BEGIN CERTIFICATE line(s) found."
     else
         # openssl and LibreSSL word errors differently; these phrases are in both
         local reason=""
@@ -270,7 +296,7 @@ done
 
 # Header
 if [[ -n $file ]]; then
-    print -r -- "${c}${file}${x}"
+    print -r -- "${c}${file}${x}${${(M)format:#DER}:+  (DER)}"
 else
     print -r -- "${c}${host}:${port}${x}  ${ip}"
 fi
@@ -279,10 +305,29 @@ fi
 local -i i n=${#certs}
 for (( i = 1; i <= n; i++ )); do
     printf "$label_fmt" "${${(M)i:#1}:+Chain}"
+    if [[ -z $subjects[i] ]]; then
+        print -r -- "$(( i - 1 ))  ${ico_err}  ${r}unreadable certificate (damaged block)${x}"
+        rc=1
+        continue
+    fi
     print -r -- "$(( i - 1 ))  ${subject_cns[i]}"
     printf "$label_fmt" ""
     print -r -- "   ${w}issuer:${x} ${issuer_cns[i]}"
 done
+if (( markers > n )); then
+    printf "$label_fmt" ""
+    print -r -- "${ico_err}  ${r}$(( markers - n )) damaged BEGIN CERTIFICATE line(s) skipped${x}"
+    rc=1
+fi
+# Each certificate must be issued by the next one; servers and bundles
+# sometimes send them in the wrong order or mix in unrelated ones
+for (( i = 1; i < n; i++ )); do
+    [[ -n $subjects[i] && -n $subjects[i+1] && $issuers[i] != "$subjects[i+1]" ]] || continue
+    printf "$label_fmt" ""
+    print -r -- "${ico_warn}  ${y}Wrong order: #$(( i - 1 )) is not issued by #${i}${x}"
+done
+# Nothing more can be read without the leaf
+[[ -n $subjects[1] ]] || return 1
 local -i leaf_self_signed=0
 [[ $subjects[1] == "$issuers[1]" ]] && leaf_self_signed=1
 if (( leaf_self_signed )); then
@@ -309,6 +354,22 @@ if [[ -z $file ]]; then
     else
         print -r -- "${ico_err}  ${r}${verify:-no result from openssl}${x}"
         rc=1
+    fi
+
+    # The cipher is on "New, ..., Cipher is X" in both; the version is on a
+    # "Protocol:" line, because LibreSSL writes "TLSv1/SSLv3" on the first one
+    local session=${${(M)lines:#New, *Cipher is *}[1]}
+    local cipher=${session##*Cipher is }
+    local proto=${${${(M)lines:#[[:space:]]#Protocol[[:space:]]#:*}[1]#*:}##[[:space:]]#}
+    [[ -n $proto ]] || proto=${${session#New, }%%,*}
+    printf "$label_fmt" "TLS"
+    if [[ -z $session ]]; then
+        print -r -- "unknown"
+    elif [[ $proto == (SSLv*|TLSv1|TLSv1.[01]) ]]; then
+        # openssl names TLS 1.0 just "TLSv1"
+        print -r -- "${ico_warn}  ${y}${proto}  ${cipher} (below TLS 1.2)${x}"
+    else
+        print -r -- "${proto#TLSv}  ${cipher}"
     fi
 fi
 
@@ -365,7 +426,18 @@ case $alg in
     *)              key="${alg:-unknown} $bits" ;;
 esac
 printf "$label_fmt" "Key"
-print -r -- "$key"
+if [[ $alg == rsa* ]] && (( ${bits:-0} < 2048 )); then
+    print -r -- "${ico_warn}  ${y}${key} (below 2048 bits)${x}"
+else
+    print -r -- "$key"
+fi
+
+# Signature of the leaf; SHA-1 and MD5 are broken for certificates
+local sig=${${(M)tlines:#*Signature Algorithm:*}[1]##*: }
+if [[ ${(L)sig} == *(sha1|md5)* ]]; then
+    printf "$label_fmt" "Sign"
+    print -r -- "${ico_warn}  ${y}${sig} (weak signature)${x}"
+fi
 
 # Validity: openssl prints "Jun 24 13:59:09 2027 GMT"; %b needs the C locale
 local not_before=${${(M)tlines:#notBefore=*}[1]#notBefore=}
@@ -405,13 +477,15 @@ if (( until <= now )); then
 else
     (( days = (until - now) / 86400 ))
     (( days == 1 )) && plural=""
-    if (( days <= 7 )); then
-        color=$r icon=$ico_err
-    elif (( days <= 30 )); then
-        color=$y icon=$ico_warn
+    if (( days <= warn_days )); then
+        if (( days <= 7 )); then
+            color=$r icon=$ico_err
+        else
+            color=$y icon=$ico_warn
+        fi
+        (( rc == 0 )) && rc=4
     fi
     print -r -- "${icon}  ${color}in ${days} day${plural}${x}"
-    (( days <= 30 && rc == 0 )) && rc=4
 fi
 
 return $rc
