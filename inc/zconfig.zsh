@@ -24,6 +24,10 @@ export ZSH_PLUGINS_DIR=$ZDOTDIR/plugins
 export ZSH_LOCALE=${ZSH_LOCALE:-pl_PL.UTF-8}
 
 ## Component loading flags
+# Debian/Ubuntu /etc/zsh/zshrc runs compinit unless this is set;
+# inc/completion.zsh handles it instead (and ZSH_LOAD_COMPLETION=0 disables it)
+skip_global_compinit=1
+
 export ZSH_LOAD_LIB=${ZSH_LOAD_LIB:-1}                       # Load library files from lib/
 export ZSH_AUTOCOMPILE=${ZSH_AUTOCOMPILE:-1}                 # Auto-compile zsh scripts to .zwc
 export ZSH_LOAD_APPS=${ZSH_LOAD_APPS:-1}                     # Load app configurations from apps/

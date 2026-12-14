@@ -36,7 +36,7 @@ assert_eq "$(_editor_run 'vim' EDITOR=nvim VISUAL=code)" "vim|vim" "missing prog
 
 ## ZSH_LOAD_* flags leave a working shell
 
-print -l '#!/bin/sh' 'echo "z() { builtin cd \"\$@\"; }"' > $stubs/zoxide
+print -rl -- '#!/bin/sh' 'echo '\''z() { builtin cd "$@"; }'\''' > $stubs/zoxide
 chmod +x $stubs/zoxide
 local zhome=$sandbox/home
 mkdir -p $zhome/.config/zsh/cache $zhome/.local/bin $zhome/.local/tmp $zhome/.local/cache
