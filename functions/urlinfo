@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Query URL and display detailed connection, SSL, and timing information"
     [desc]="Fetches a URL and displays comprehensive information including HTTP status,
             IP geolocation, SSL certificate details, response headers, and timing metrics."
-    [version]="1.0.9"
+    [version]="1.0.10"
     [created]="2023-07-11"
-    [modified]="2026-02-08"
+    [modified]="2026-12-14"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="curl"

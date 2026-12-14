@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Query multiple DNS servers and display results in a table"
     [desc]="Queries a domain against multiple DNS servers simultaneously and displays
             results sorted by response time with color-coded timing."
-    [version]="0.5.1"
+    [version]="0.5.2"
     [created]="2025"
-    [modified]="2026-02-08"
+    [modified]="2026-12-14"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="dig"

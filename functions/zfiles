@@ -8,9 +8,9 @@ local -A _fn=(
     [desc]="Displays all sourced shell files in load order, showing their status
             (success/failure), load time in milliseconds, and source directory.
             Color-coded by load time: green (<1ms), white (1-5ms), yellow (5-10ms), red (>10ms)."
-    [version]="0.9.5"
+    [version]="0.9.6"
     [created]="2024-06-15"
-    [modified]="2026-02-02"
+    [modified]="2026-12-14"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Requires ZFILES_ORDER, ZFILES, and ZFILES_TIME arrays populated by zfile_track_start/end."

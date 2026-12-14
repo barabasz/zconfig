@@ -12,9 +12,9 @@ local -A _fn=(
 
             By default shows section summaries with errors and warnings.
             Use -v/--verbose for detailed per-item output."
-    [version]="0.1.1"
+    [version]="0.1.2"
     [created]="2026-02-08"
-    [modified]="2026-02-16"
+    [modified]="2026-12-14"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
