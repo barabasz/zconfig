@@ -8,9 +8,6 @@ zfile_track_start ${0:A}
 # zconfig framework configuration
 ##
 
-# Configuration version
-export ZSH_CONFIG_VERSION="20261107v1"
-
 ## zconfig directories
 export ZDOTDIR=$HOME/.config/zsh
 export ZSH_CACHE_DIR=$ZDOTDIR/cache

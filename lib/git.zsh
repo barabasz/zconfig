@@ -148,5 +148,25 @@ get_git_status() {
     print -r -- $REPLY
 }
 
+# Get repository version from git (tag or short commit hash, plus commit date)
+# Usage: get_git_version [dir]
+# Example: get_git_version "$ZDOTDIR" -> v1.1.0-16-gcbf962c (2026-12-14)
+# Output: "<ref> (<YYYY-MM-DD>)" (stdout); also sets REPLY and reply=(ref date)
+# Returns: 0 success, 1 not a git repository or no commits, 2 invalid usage
+get_git_version() {
+    (( ARGC <= 1 )) || return 2
+    local repo=${1:-.}
+    REPLY="" reply=()
+    [[ -d $repo ]] || return 1
+    local ref date
+    ref=$(git -C "$repo" describe --tags --always 2>/dev/null) || return 1
+    date=$(git -C "$repo" log -1 --format=%cs 2>/dev/null) || return 1
+    [[ -n $ref ]] || return 1
+    reply=("$ref" "$date")
+    REPLY=${date:+"$ref ($date)"}
+    [[ -n $REPLY ]] || REPLY=$ref
+    print -r -- "$REPLY"
+}
+
 # Shell files tracking - keep at the end
 zfile_track_end ${0:A}

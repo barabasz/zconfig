@@ -8,9 +8,9 @@ local -A _fn=(
     [desc]="Updates zconfig repository, installed plugins, and system packages.
             By default updates only zconfig. Use ${p}-a${x}/${p}--all${x} to update everything.
             After pulling zconfig changes, functions and lib are reloaded in the current shell."
-    [version]="0.7.0"
+    [version]="0.7.1"
     [created]="2025"
-    [modified]="2026-11-01"
+    [modified]="2026-12-14"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
@@ -73,11 +73,19 @@ _zupdate_config() {
         return 1
     fi
     new_head=$(git -C "$zdir" rev-parse HEAD 2>/dev/null)
+    local ver_suffix=""
+    if (( ${+functions[get_git_version]} )) && get_git_version "$zdir" >/dev/null; then
+        if [[ -n ${reply[2]} ]]; then
+            ver_suffix=" (version ${reply[1]}, ${reply[2]})"
+        else
+            ver_suffix=" (version ${reply[1]})"
+        fi
+    fi
     if [[ -n $old_head && $old_head == $new_head ]]; then
-        (( quiet )) || prints "zconfig is already up to date."
+        (( quiet )) || prints "zconfig is already up to date${ver_suffix}."
         return 0
     fi
-    prints "zconfig updated successfully."
+    prints "zconfig updated successfully${ver_suffix}."
     (( quiet )) || print "$output"
     (( ${+opts[no-reload]} )) && return 0
     _zupdate_reload "$zdir" "$old_head" "$new_head"

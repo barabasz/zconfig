@@ -184,5 +184,20 @@ assert_eq "$REPLY" up-to-date "behind is up to date after zgit pull"
 
 assert_rc 1 env GHDIR=$tmp/gh/plain zsh -fc "source $REPO_DIR/tests/run.zsh --lib-only; fpath=($REPO_DIR/functions \$fpath); autoload -Uz zgit; zgit status -n"
 
+## get_git_version
+local vshort=$(git -C $tmp/gh/clean rev-parse --short HEAD)
+local vdate=$(git -C $tmp/gh/clean log -1 --format=%cs)
+assert_eq "$(get_git_version $tmp/gh/clean)" "$vshort ($vdate)" "get_git_version: untagged repo"
+get_git_version $tmp/gh/clean >/dev/null
+assert_eq "${reply[1]}|${reply[2]}" "$vshort|$vdate" "get_git_version: sets reply=(ref date)"
+git -C $tmp/gh/clean tag v1.2.3
+assert_eq "$(get_git_version $tmp/gh/clean)" "v1.2.3 ($vdate)" "get_git_version: exact tag"
+_local_commit clean
+local vshort2=$(git -C $tmp/gh/clean rev-parse --short HEAD)
+assert_eq "$(get_git_version $tmp/gh/clean)" "v1.2.3-1-g$vshort2 ($vdate)" "get_git_version: commit after tag"
+assert_fail get_git_version $tmp/gh/plain
+assert_fail get_git_version $tmp/missing
+assert_rc 2 get_git_version a b
+
 rm -rf $tmp
 unfunction _mkrepo _remote_commit _local_commit

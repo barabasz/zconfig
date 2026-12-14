@@ -12,7 +12,7 @@ local -A _fn=(
 
             By default shows section summaries with errors and warnings.
             Use -v/--verbose for detailed per-item output."
-    [version]="0.1.2"
+    [version]="0.1.3"
     [created]="2026-02-08"
     [modified]="2026-12-14"
     [license]="MIT"
@@ -194,7 +194,11 @@ local _vname _vval
 
 # Runtime info
 _ok "ZSH_VERSION $y→$x $c${ZSH_VERSION}$x"
-_ok "ZSH_CONFIG_VERSION $y→$x $c${ZSH_CONFIG_VERSION}$x"
+if (( ${+functions[get_git_version]} )) && get_git_version "$ZDOTDIR" >/dev/null; then
+    _ok "zconfig $y→$x $c${REPLY}$x"
+else
+    _warn "zconfig version unavailable (not a git repository)"
+fi
 _ok "ZSH_DEBUG $y→$x $c${ZSH_DEBUG:-0}$x"
 
 # Critical directories must exist
