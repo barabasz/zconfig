@@ -66,7 +66,7 @@ local -i current=0
 
 for name ip in ${(kv)dns_servers}; do
     (( current++ ))
-    printf "\r\033[K${by}⏳${x} Querying ${b}%s${x} (%d/%d)..." "$name" "$current" "$total"
+    printf "\r\033[K${y}⏳${x} Querying ${b}%s${x} (%d/%d)..." "$name" "$current" "$total"
 
     output=$(dig @$ip $domain +noall +answer +stats +time=2 +tries=1 2>/dev/null)
 

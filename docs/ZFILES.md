@@ -35,9 +35,6 @@ files.zsh       —     0.67 ms
 ```zsh
 # Show full report
 zfiles
-
-# With bar visualization
-zfiles -b
 ```
 
 Example output:

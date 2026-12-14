@@ -124,7 +124,7 @@ trap "rm -rf $tmp_dir" EXIT
 
 # Hide cursor and show progress
 echotc vi 2>/dev/null
-printf "${by}⏳${x} Fetching ${b}%s${x}..." "$url"
+printf "${y}⏳${x} Fetching ${b}%s${x}..." "$url"
 
 # Setup curl arguments
 local -a curl_args=(
@@ -202,7 +202,7 @@ local http_version=$data[18]
 local ssl_subject="" ssl_issuer="" ssl_start="" ssl_expire=""
 
 if [[ $scheme == HTTPS ]]; then
-    printf "${by}⏳${x} Fetching SSL info..."
+    printf "${y}⏳${x} Fetching SSL info..."
 
     local ssl_output
     ssl_output=$(curl -s -v --head --connect-timeout 3 ${${+opts[insecure]}:+-k} "$url_effective" 2>&1)
@@ -285,7 +285,7 @@ local ip_org="" ip_city="" ip_region="" ip_country="" ip_hostname="" ip_bogon=""
 local ip_json=""
 
 if [[ -n $remote_ip ]]; then
-    printf "${by}⏳${x} Fetching IP info..."
+    printf "${y}⏳${x} Fetching IP info..."
 
     local ip_url="https://ipinfo.io/${remote_ip}"
     [[ -n $IPINFO_TOKEN ]] && ip_url+="?token=$IPINFO_TOKEN"

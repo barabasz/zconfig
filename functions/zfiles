@@ -71,7 +71,7 @@ for filepath in $ZFILES_ORDER; do
 done
 
 # Footer
-printf "${by}%32s%6.2f ms  %s$x\n" "" "$total" "total"
+printf "${y}%32s%6.2f ms  %s$x\n" "" "$total" "total"
 
 # Error reporting
 if (( errors > 0 )); then
