@@ -21,7 +21,7 @@ if [[ -f $brew_mac_path ]]; then
 
     # Manpages and Info setup
     [[ -z ${MANPATH-} ]] || export MANPATH=":${MANPATH#:}"
-    export INFOPATH="/opt/homebrew/share/info:${INFOPATH:-}"
+    [[ ":${INFOPATH:-}:" == *":/opt/homebrew/share/info:"* ]] || export INFOPATH="/opt/homebrew/share/info:${INFOPATH:-}"
 
 elif [[ -f $brew_linux_path ]]; then
     # Hardcoded variables for Linux
@@ -30,7 +30,7 @@ elif [[ -f $brew_linux_path ]]; then
     export HOMEBREW_REPOSITORY="/home/linuxbrew/.linuxbrew/Homebrew"
 
     [[ -z ${MANPATH-} ]] || export MANPATH=":${MANPATH#:}"
-    export INFOPATH="/home/linuxbrew/.linuxbrew/share/info:${INFOPATH:-}"
+    [[ ":${INFOPATH:-}:" == *":/home/linuxbrew/.linuxbrew/share/info:"* ]] || export INFOPATH="/home/linuxbrew/.linuxbrew/share/info:${INFOPATH:-}"
 fi
 
 # Homebrew environment variables

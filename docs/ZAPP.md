@@ -12,7 +12,7 @@ A recipe can manage a package, dependencies, configuration symlinks, setup actio
 | `functions/zapp` | User command: parses and validates recipes, runs actions |
 | `recipes/<id>.kdl` | Recipes and bundles ([KDL 2](https://kdl.dev/) files) |
 | `lib/apps.zsh` | Non-interactive package-manager layer (`app_install`, `app_remove`, ...); no user output, no config handling |
-| `functions/lns` | Creates symlinks, backing up an existing target to `<target>.bak` |
+| `functions/lns` | Creates symlinks, backing up an existing target to `<target>.bak`, or `<target>.bak.<timestamp>` if that name is taken |
 | `$GHCONFDIR` | Dotfiles repository, the source of linked configuration: one directory per program, as in `~/.config` |
 
 ## Requirements
@@ -140,7 +140,7 @@ These rules protect the dotfiles repository. Any change to `zapp` must keep them
 - `rm` is never recursive, and it never receives a source path.
 - A source must be inside `$GHCONFDIR`, and a link path must be outside it.
 - All managed paths are checked before any action that changes state.
-- `install` and `link` back up an existing file or directory to `<path>.bak` before linking.
+- `install` and `link` back up an existing file or directory with `lns` before linking.
 
 ## Adding a Recipe
 

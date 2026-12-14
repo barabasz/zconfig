@@ -199,5 +199,57 @@ assert_fail get_git_version $tmp/gh/plain
 assert_fail get_git_version $tmp/missing
 assert_rc 2 get_git_version a b
 
+## zgit push-force: only from main, after a confirmation, shows what is lost
+_mkrepo force
+_remote_commit force
+_local_commit force
+local force_bare=$tmp/remotes/force.git force_dir=$tmp/gh/force
+local remote_head=$(git -C $force_bare rev-parse main)
+local force_answer=1 push_out
+functions[_saved_confirm]=$functions[confirm]
+confirm() { return $force_answer }
+
+# Usage: _push_force
+_push_force() { ( cd $force_dir && GHDIR=$tmp/gh zgit push-force 2>&1 ) }
+
+git -C $force_dir checkout -q -b feature
+force_answer=0
+push_out=$(_push_force)
+assert_eq "$status" 1 "push-force: refused outside main"
+assert_eq "$(git -C $force_bare rev-parse main)" "$remote_head" "push-force: feature branch does not replace main"
+git -C $force_dir checkout -q main
+
+print w > $force_dir/dirty
+force_answer=1
+push_out=$(_push_force)
+assert_eq "$status" 1 "push-force: declined"
+assert_eq "${${(M)push_out:#*will be lost*remote*}:+shown}" shown "push-force: lost commits are listed"
+assert_eq "$(git -C $force_bare rev-parse main)" "$remote_head" "push-force: nothing pushed when declined"
+assert_eq "${${(M)push_out:#*will be committed*dirty*}:+shown}" shown "push-force: local changes are listed"
+assert_eq "$(git -C $force_dir status --porcelain)" "?? dirty" "push-force: nothing committed when declined"
+
+# An unfinished merge would be committed with its conflict markers
+_mkrepo fmerge
+_remote_commit fmerge
+print l >> $tmp/gh/fmerge/file
+git -C $tmp/gh/fmerge commit -qam local
+git -C $tmp/gh/fmerge pull -q --no-rebase --no-edit >/dev/null 2>&1
+confirm() { return 0 }
+push_out=$(cd $tmp/gh/fmerge && GHDIR=$tmp/gh zgit push-force 2>&1)
+assert_eq "$status" 1 "push-force: refused during a merge"
+assert_eq "${${(M)push_out:#*merge is in progress*}:+shown}" shown "push-force: merge reported"
+
+# Someone pushes while the question is on the screen
+confirm() { _remote_commit force; return 0 }
+git -C $tmp/work/force pull -q 2>/dev/null
+push_out=$(_push_force)
+assert_eq "$status" 1 "push-force: commit that was not shown is protected"
+
+confirm() { return 0 }
+push_out=$(_push_force)
+assert_eq "$status" 0 "push-force: confirmed"
+assert_eq "$(git -C $force_bare rev-parse main)" "$(git -C $force_dir rev-parse HEAD)" "push-force: main replaced"
+functions[confirm]=$functions[_saved_confirm]
+
 rm -rf $tmp
-unfunction _mkrepo _remote_commit _local_commit
+unfunction _mkrepo _remote_commit _local_commit _push_force _saved_confirm

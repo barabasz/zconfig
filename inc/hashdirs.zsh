@@ -13,13 +13,13 @@ hash -d conf=$CONFDIR
 hash -d cfg=$CONFDIR
 hash -d dl=$DLDIR
 hash -d doc=$DOCDIR
-is_folder "$HOME/GitHub" && hash -d gh=$GHDIR
+[[ -n ${GHDIR:-} ]] && hash -d gh=$GHDIR
 hash -d lib=$LIBDIR
 hash -d tmp=$TMP
 hash -d temp=$TMP
 hash -d venv=$VENVDIR
 hash -d zsh=$ZDOTDIR
-hash -d cellar=$HOMEBREW_CELLAR
+[[ -n ${HOMEBREW_CELLAR:-} ]] && hash -d cellar=$HOMEBREW_CELLAR
 
 # shell files tracking - keep at the end
 zfile_track_end ${0:A}

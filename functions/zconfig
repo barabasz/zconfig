@@ -8,7 +8,7 @@ local -A _fn=(
     [desc]="Opens a zconfig file in the default editor. You can specify the file
             using an option (${p}-k${x}) or by name (${c}keys${x}, ${c}keys.zsh${x}, ${c}key${x}).
             Partial matching is supported."
-    [version]="0.9.0"
+    [version]="0.9.1"
     [created]="2025"
     [modified]="2026-12-14"
     [license]="MIT"
@@ -31,6 +31,7 @@ local -a _fn_opts=(
     "completion|c|inc/completion.zsh"
     "hashdirs|d|inc/hashdirs.zsh"
     "env|E|inc/env.zsh"
+    "editor|D|inc/editor.zsh"
     "history|H|inc/history.zsh"
     "icons|i|inc/icons.zsh"
     "keys|k|inc/keys.zsh"
@@ -178,5 +179,5 @@ if [[ ! -f "$target" ]]; then
     return 1
 fi
 
-# Open in editor
-"${EDITOR:-vi}" "$target"
+# Open in editor (the value may contain options)
+${=EDITOR:-vi} "$target"

@@ -7,12 +7,13 @@ local -A _fn=(
     [info]="Rename font files based on their internal font names"
     [desc]="Scans the current directory for .otf and .ttf font files and renames
             them using the font name stored in the file metadata."
-    [version]="0.5.0"
+    [version]="0.5.1"
     [created]="2025"
-    [modified]="2026-02-02"
+    [modified]="2026-12-14"
     [license]="MIT"
     [author]="Andrzej Barabasz"
-    [notes]="Requires exiftool to be installed. Operates on the current directory only."
+    [notes]="Requires exiftool to be installed. Operates on the current directory only.
+            A font is skipped when another file already has its new name."
 )
 
 local -A opts=() args=()
@@ -33,8 +34,8 @@ if (( ${#fonts} == 0 )); then
     return 0
 fi
 
-local -i count=0
-local file name filename extension
+local -i count=0 skipped=0
+local file name target
 
 for file in $fonts; do
     [[ -f "$file" ]] || continue
@@ -50,12 +51,24 @@ for file in $fonts; do
         continue
     fi
 
-    filename="${file:t:r}"
-    extension="${file##*.}"
+    target="${name}.${file:e}"
+    [[ "$file" == "$target" ]] && continue
 
-    print "${b}${file}${x} ${y}→${x} ${g}${name}.${extension}${x}"
-    mv "$file" "${name}.${extension}"
-    (( count++ ))
+    # -ef: on a case-insensitive file system a change of case is the same file
+    if [[ ( -e "$target" || -L "$target" ) && ! "$file" -ef "$target" ]]; then
+        printw "Skipped ${file}: ${target} already exists"
+        (( skipped++ ))
+        continue
+    fi
+
+    if mv -- "$file" "$target"; then
+        print "${b}${file}${x} ${y}→${x} ${g}${target}${x}"
+        (( count++ ))
+    else
+        printe "Cannot rename ${file}"
+        (( skipped++ ))
+    fi
 done
 
 print "\n${count} file(s) renamed."
+(( skipped == 0 ))

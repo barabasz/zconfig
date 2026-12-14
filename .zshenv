@@ -17,6 +17,9 @@ source "$ZSH_INC_DIR/env.zsh"
 # PATH and fpath configuration
 source "$ZSH_INC_DIR/path.zsh"
 
+# Default editors (looked up in PATH)
+source "$ZSH_INC_DIR/editor.zsh"
+
 # Locale
 source "$ZSH_INC_DIR/locales.zsh"
 

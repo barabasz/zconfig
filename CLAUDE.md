@@ -32,7 +32,7 @@ Targets: current macOS and Debian-based Linux (mainly Ubuntu Server).
 
 `~/.zshenv` is a symlink to `~/.config/zsh/.zshenv`, and it is the only zconfig file in the home directory. Everything else must stay in the installation directory, `~/.config/zsh` (`$ZDOTDIR`).
 
-1. **`.zshenv`** (every shell) sources `inc/`: `zfiles`, `xdg`, `zconfig`, `env`, `path`, `locales`.
+1. **`.zshenv`** (every shell) sources `inc/`: `zfiles`, `xdg`, `zconfig`, `env`, `path`, `editor`, `locales`.
 2. **`.zprofile`** (login shells) re-applies `PATH` priority on macOS after `/etc/zprofile` (`path_helper`).
 3. **`.zshrc`** (interactive shells) loads, in order: `inc/` (`modules`, `history`, `options`, ...), `lib/`, `functions/`, aliases, keys, `apps/`, hashes, plugins, then compiles changed files.
 4. **`.zlogin`** (login shells) does cleanup and optional info.
@@ -102,7 +102,7 @@ CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and ma
 - **Real from-scratch tests are done by the user,** on a clean Ubuntu VM. Ask for such a run when a change needs it, especially for `sudo`, `apt`, locales and `chsh`, which a sandbox on macOS doesn't exercise.
 - **A push to `main` is a release.** The install one-liner fetches `install.sh` from `HEAD`, so it reaches users at once.
 - **It must run on macOS `/bin/bash` 3.2,** which is old and differs from current bash.
-- **By default it asks no questions** (`INTERACTIVE=0`): an existing installation is removed without a backup, after only an uncommitted-changes check.
+- **By default it asks no questions** (`INTERACTIVE=0`): an existing installation is removed without a backup, after only a check for uncommitted changes, unpushed commits and stashes.
 - **Customization goes through variables only.** The one-liner stays as simple as it is, every option has a default, and a variable (`ZCONFIG_*`) only overrides it.
 - **Never remove anything before its replacement exists.** Update `TOTAL_STEPS` when adding or removing steps, and extend `tests/install.test.zsh`, which runs the real functions in bash.
 

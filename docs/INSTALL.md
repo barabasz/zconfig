@@ -34,6 +34,8 @@ The installer will:
 13. Set zsh as your default shell
 14. Start zsh with new configuration
 
+An existing installation with uncommitted changes, unpushed commits or stashes is removed only after you type `yes`.
+
 Application configuration is a separate, optional step: see [Dotfiles Repository](#dotfiles-repository).
 
 ### Timezone

@@ -67,7 +67,7 @@ All configuration variables are defined in `inc/zconfig.zsh` with sensible defau
 | `ZSH_SYS_INFO` | 0 | Show system info on startup |
 | `ZSH_AUTOCOMPILE` | 1 | Auto-compile `.zsh` to `.zwc` bytecode |
 | `ZSH_LOCALE` | `pl_PL.UTF-8` | Regional formats, see [INSTALL.md](docs/INSTALL.md#locale) |
-| `ZSH_LOAD_LIB` | 1 | Load library files from `lib/` |
+| `ZSH_LOAD_LIB` | 1 | Load library files from `lib/`; `0` also turns off everything built on them: `functions/`, `apps/`, `plugins/` and auto-compilation |
 | `ZSH_LOAD_USER_FUNCS` | 1 | Load functions from `functions/` |
 | `ZSH_LOAD_SHELL_FUNCS` | 1 | Autoload shell functions (zargs, zmv, etc.) |
 | `ZSH_LOAD_APPS` | 1 | Load app configurations from `apps/` |
@@ -79,6 +79,8 @@ All configuration variables are defined in `inc/zconfig.zsh` with sensible defau
 | `ZSH_LOAD_COMPLETION` | 1 | Load completion config from `completion.zsh` |
 | `ZSH_LOAD_HASHDIRS` | 1 | Load directory hashes from `hashdirs.zsh` |
 | `ZSH_LOAD_OPTIONS` | 1 | Load shell options from `options.zsh` |
+
+`EDITOR` and `VISUAL` are chosen from the installed programs: the first of `nvim`, `vim`, `nano`, `vi`, and VS Code as `VISUAL` outside SSH sessions. To use another editor, export these variables in `local.zsh`, a file in the installation directory for settings of one machine, which git ignores.
 
 **Examples:**
 ```zsh

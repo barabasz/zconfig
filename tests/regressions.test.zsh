@@ -366,3 +366,118 @@ cargo_pos=$(env CARGO_HOME=$cargo_home INC=$REPO_DIR/inc zsh -fc '
 assert_eq "$cargo_pos" "ok" "inc/path.zsh places custom CARGO_HOME/bin before /usr/bin"
 rm -rf $cargo_home
 
+local content
+
+## fn.zsh: definitions of one command never reach another one
+fndecl() {
+    local -A _fn=([info]="outer" [version]="1.0.0")
+    local -a _fn_args=("action|Action|r") _fn_opts=("test|t|Test") _fn_commands=("go|Go") _fn_examples=("fndecl go|Outer example")
+    local -A opts=() args=()
+    _fn_init "$@" || return $REPLY
+    fnbare "${@:2}"
+}
+fnbare() {
+    local -A _fn=([info]="inner" [version]="1.0.0")
+    local -A opts=() args=()
+    _fn_init "$@" || return $REPLY
+}
+unset _fn_args _fn_opts _fn_commands _fn_examples
+fnbare
+assert_eq "${+_fn_args}${+_fn_opts}${+_fn_commands}${+_fn_examples}" 0000 "_fn_init leaves no globals"
+assert_rc 0 fnbare -h
+assert_rc 2 fnbare -t
+assert_rc 0 fndecl go
+typeset -ga _fn_opts=("test|t|Stray global")
+assert_rc 2 fnbare -t
+unset _fn_opts
+# An option of the outer command is unknown to the inner one, also in its help
+fnouter() { local -a _fn_opts=("test|t|Test") _fn_examples=("fnouter|Outer example"); fnbare "$@" }
+assert_rc 2 fnouter -t
+assert_eq "${(M)$(fnouter -h):#*(Test|Outer example)*}" "" "help shows no outer definitions"
+# Help printed by the command itself, after _fn_init has returned
+fnlate() {
+    local -A _fn=([info]="late" [version]="1.0.0" [desc]="Mentions _fn_commands and _fn_examples")
+    local -A opts=() args=()
+    _fn_init || return $REPLY
+    $1
+}
+fnouter() {
+    local -a _fn_args=("secret|Leak|r") _fn_opts=("secret|s|Leak") _fn_commands=("secret|Leak") _fn_examples=("secret|Leak")
+    fnlate $1
+}
+local late_out
+for content in _fn_usage _fn_usage_short; do
+    late_out=$(fnouter $content)
+    assert_eq "${${(M)late_out:#*(secret|Leak)*}:+leak}" "" "$content shows no outer definitions"
+    assert_eq "${${(M)late_out:#*--help*}:+ok}" ok "$content still knows --help"
+done
+unfunction fndecl fnbare fnouter fnlate
+
+## lns never overwrites an earlier backup
+autoload -Uz lns rename-fonts zupdate urlinfo
+local keep=$(mktemp -d)
+print src > $keep/src
+for content in first second third; do
+    rm -f $keep/target
+    print $content > $keep/target
+    lns $keep/src $keep/target >/dev/null
+done
+assert_eq "$(cat $keep/target.bak)" first "first backup keeps its name"
+assert_eq "${(j: :)${(o)${(f)"$(cat $keep/target.bak*(N))"}}}" "first second third" "all backups are kept"
+assert_ok test -L $keep/target
+# An existing backup directory must not swallow the new one
+mkdir -p $keep/dir.bak $keep/dir
+lns $keep/src $keep/dir >/dev/null
+assert_eq "$(print -rl -- $keep/dir.bak/*(N))" "" "backup directory stays as it was"
+assert_ok test -L $keep/dir
+
+## rename-fonts skips a name that is taken
+mkdir -p $keep/bin $keep/fonts
+print -l '#!/bin/sh' 'case "$*" in *same*) echo "FontName: Same";; *) echo "FontName: Other";; esac' > $keep/bin/exiftool
+chmod +x $keep/bin/exiftool
+print one > $keep/fonts/same1.ttf
+print two > $keep/fonts/same2.ttf
+print three > $keep/fonts/x.otf
+local fonts_out
+fonts_out=$(path=($keep/bin $path); cd $keep/fonts && rename-fonts 2>&1)
+assert_eq "$status" 1 "skipped font is reported by the status"
+assert_eq "${${(M)fonts_out:#*"2 file(s) renamed"*}:+ok}" ok "only real renames are counted"
+assert_eq "$(cat $keep/fonts/Same.ttf) $(cat $keep/fonts/same2.ttf) $(cat $keep/fonts/Other.otf)" "one two three" "no font is lost"
+
+# A broken symlink is also a taken name
+print four > $keep/fonts/same3.woff.ttf
+rm -f $keep/fonts/Same.ttf
+ln -s $keep/missing $keep/fonts/Same.ttf
+( path=($keep/bin $path); cd $keep/fonts && rename-fonts ) >/dev/null 2>&1
+assert_ok test -L $keep/fonts/Same.ttf
+
+## zupdate -A fails when an apt step fails
+print -l '#!/bin/sh' 'while :; do case "$1" in *=*) shift;; *) break;; esac; done' 'exec "$@"' > $keep/bin/sudo
+print -l '#!/bin/sh' 'case " $* " in *" $APT_FAIL "*) exit 100;; esac' > $keep/bin/apt-get
+print -l '#!/bin/sh' 'exit 0' > $keep/bin/sync
+chmod +x $keep/bin/*
+# Usage: _apt_run <failing apt-get command>
+_apt_run() { ( path=($keep/bin $path); export APT_FAIL=$1; rehash; zupdate -A ) }
+assert_rc 0 _apt_run none
+assert_rc 1 _apt_run update
+assert_rc 1 _apt_run upgrade
+assert_rc 1 _apt_run dist-upgrade
+
+## urlinfo skips certificate checks only with --insecure
+print -l '#!/bin/sh' 'echo "$*" >> $CURL_LOG' 'while test -n "$1"; do test "$1" = -D && : > "$2"; shift; done' \
+    'echo "200|192.0.2.1|443|192.0.2.2|1|0|0|text/html|https://example.com/|0|0|0|0|0|0|0|HTTPS|2"' > $keep/bin/curl
+chmod +x $keep/bin/curl
+# Usage: _urlinfo_run [option]   Prints the number of curl calls and of those with -k
+_urlinfo_run() {
+    local log=$keep/curl.log
+    : > $log
+    ( path=($keep/bin $path); export CURL_LOG=$log; rehash; urlinfo -m "$@" example.com ) >/dev/null 2>&1
+    local -a calls=("${(@f)$(cat $log)}")
+    REPLY="${#calls} ${#${(@M)calls:#* -k *}}"
+}
+_urlinfo_run
+assert_eq "$REPLY" "2 0" "urlinfo checks certificates"
+_urlinfo_run -f
+assert_eq "$REPLY" "2 2" "urlinfo --insecure"
+rm -rf $keep
+unfunction _apt_run _urlinfo_run

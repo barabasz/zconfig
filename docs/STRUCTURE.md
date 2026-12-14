@@ -23,6 +23,7 @@ Part of [zconfig](../README.md) documentation.
 │   ├── zconfig.zsh         # zconfig framework configuration
 │   ├── env.zsh             # Core environment variables
 │   ├── path.zsh            # PATH and fpath configuration
+│   ├── editor.zsh          # Default editors (EDITOR, VISUAL)
 │   ├── locales.zsh         # Locale settings
 │   ├── modules.zsh         # Zsh module loading (zmodload)
 │   ├── history.zsh         # Command history configuration
@@ -91,7 +92,7 @@ Zsh always reads `~/.zshenv` first. `inc/zconfig.zsh` then sets `ZDOTDIR` to the
 
 | Step | File | Loaded for | What it does |
 |------|------|------------|--------------|
-| 1 | `.zshenv` | Every shell | Sources `inc/`: `zfiles`, `xdg`, `zconfig`, `env`, `path`, `locales` |
+| 1 | `.zshenv` | Every shell | Sources `inc/`: `zfiles`, `xdg`, `zconfig`, `env`, `path`, `editor`, `locales` |
 | 2 | `.zprofile` | Login shells | On macOS, re-applies `PATH` priority after `/etc/zprofile` (`path_helper`) |
 | 3 | `.zshrc` | Interactive shells | See below |
 | 4 | `.zlogin` | Login shells | Cleanup, optional system and login info |

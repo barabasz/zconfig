@@ -7,13 +7,14 @@ local -A _fn=(
     [info]="Create symbolic link safely"
     [desc]="Creates a symbolic link with safety checks. Validates that source exists,
             creates parent directories if needed, handles existing targets gracefully."
-    [version]="0.5.0"
+    [version]="0.5.1"
     [created]="2025"
-    [modified]="2026-02-02"
+    [modified]="2026-12-14"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="If target exists as a symlink pointing elsewhere, it is replaced.
-            If target exists as a regular file/dir, it is backed up with .bak suffix.
+            If target exists as a regular file/dir, it is backed up with .bak suffix
+            (plus a timestamp, if that name is taken).
             If target already points to source, nothing is done."
 )
 
@@ -71,8 +72,21 @@ if [[ -L "$target" ]]; then
     fi
 elif [[ -e "$target" ]]; then
     # Target is a real file/directory - backup before replacing
-    mv "$target" "${target}.bak"
-    printi "Existing ${c}${target}${x} backed up to ${c}${target}.bak${x}"
+    # An earlier backup is never overwritten, and a directory is not moved into it
+    local backup="${target}.bak" stamp
+    if [[ -e "$backup" || -L "$backup" ]]; then
+        strftime -s stamp "%Y%m%d_%H%M%S" $EPOCHSECONDS
+        backup+=".$stamp"
+        local -i n=1
+        while [[ -e "$backup" || -L "$backup" ]]; do
+            backup="${target}.bak.${stamp}_$(( n++ ))"
+        done
+    fi
+    if ! mv "$target" "$backup"; then
+        printe "Cannot back up ${c}${target}${x}"
+        return 1
+    fi
+    printi "Existing ${c}${target}${x} backed up to ${c}${backup}${x}"
 fi
 
 ln -s "$source" "$target"

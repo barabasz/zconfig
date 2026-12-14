@@ -34,8 +34,8 @@ fi
 # Helper library
 (( ZSH_LOAD_LIB )) && source_zsh_dir "$ZSH_LIB_DIR"
 
-# User functions
-if (( ZSH_LOAD_USER_FUNCS )); then
+# User functions (like apps/ and plugins/, they are built on lib/)
+if (( ZSH_LOAD_LIB && ZSH_LOAD_USER_FUNCS )); then
     fpath=($ZSH_FUNCS_DIR $fpath)
     autoload -Uz $ZSH_FUNCS_DIR/[^_.]*(N.:t)
 fi
@@ -47,16 +47,16 @@ fi
 (( ZSH_LOAD_KEYS )) && source "$ZSH_INC_DIR/keys.zsh"
 
 # App configurations
-(( ZSH_LOAD_APPS )) && source_zsh_dir "$ZSH_APPS_DIR"
+(( ZSH_LOAD_LIB && ZSH_LOAD_APPS )) && source_zsh_dir "$ZSH_APPS_DIR"
 
 # Directory hashes
 (( ZSH_LOAD_HASHDIRS )) && source "$ZSH_INC_DIR/hashdirs.zsh"
 
 # Plugin configurations
-(( ZSH_LOAD_PLUGINS )) && source "$ZSH_INC_DIR/plugins.zsh"
+(( ZSH_LOAD_LIB && ZSH_LOAD_PLUGINS )) && source "$ZSH_INC_DIR/plugins.zsh"
 
 # Auto-compile changed files (for next shell startup)
-(( ZSH_AUTOCOMPILE )) && compile_zsh_config -q
+(( ZSH_LOAD_LIB && ZSH_AUTOCOMPILE )) && compile_zsh_config -q
 
 # Clean up bootstrap helper defined in inc/path.zsh
 unset -f _zconfig_setup_path 2>/dev/null

@@ -12,7 +12,7 @@ local -A _fn=(
 
             By default shows section summaries with errors and warnings.
             Use -v/--verbose for detailed per-item output."
-    [version]="0.1.4"
+    [version]="0.1.5"
     [created]="2026-02-08"
     [modified]="2026-12-14"
     [license]="MIT"
@@ -107,7 +107,7 @@ done
 
 local _mod
 local -a _req_modules=(
-    zfiles xdg zconfig env path locales modules history options colors
+    zfiles xdg zconfig env path editor locales modules history options colors
     completion icons prompt aliases keys hashdirs plugins
 )
 for _mod in $_req_modules; do

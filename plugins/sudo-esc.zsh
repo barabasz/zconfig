@@ -35,8 +35,9 @@ sudo-esc() {
     
     # Resolve the command to its absolute path/real command to compare with editor
     local alias_expanded="${aliases[$cmd]}"
-    local resolved_cmd="${${${(z)alias_expanded}[1]:-$cmd}:c:P}"
-    local resolved_editor="${target_editor:c:P}"
+    # First words only: both may contain options (e.g. VISUAL='code --wait')
+    local resolved_cmd="${${${alias_expanded%% *}:-$cmd}:c:P}"
+    local resolved_editor="${${target_editor%% *}:c:P}"
 
     # Check logic and toggle
     if [[ $cmd == "sudo" ]]; then

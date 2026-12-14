@@ -24,8 +24,8 @@
 
 ## Configuration
 
-SCRIPT_VERSION="0.8.21"
-SCRIPT_DATE="2026-11-08"
+SCRIPT_VERSION="0.8.22"
+SCRIPT_DATE="2026-12-14"
 ZCONFIG_REPO="https://github.com/barabasz/zconfig.git"
 ZCONFIG_DIR="$HOME/.config/zsh"
 ZCONFIG_STAGING="$ZCONFIG_DIR.new"
@@ -1331,6 +1331,34 @@ handle_existing() {
             fi
 
             print_warning "Proceeding despite uncommitted changes..."
+        fi
+
+        # Commits that are on no remote, and stashes, exist only in this directory
+        local unpushed stashes
+        unpushed=$(git -C "$ZCONFIG_DIR" log --oneline HEAD --branches --not --remotes 2>/dev/null)
+        stashes=$(git -C "$ZCONFIG_DIR" stash list 2>/dev/null)
+
+        if [[ -n "$unpushed$stashes" ]]; then
+            print_error "Unpushed commits or stashes detected!"
+            print_warning "The existing installation has work that is not on any remote:"
+            printf "\n"
+            [[ -n "$unpushed" ]] && printf '%s\n' "$unpushed" | head -20
+            [[ -n "$stashes" ]] && printf '%s\n' "$stashes" | head -20
+            printf "\n"
+            print_warning "Continuing will permanently delete it!"
+
+            local answer
+            printf "${r}!${x} Are you sure you want to continue and lose this work? [yes/NO] "
+            read -r answer
+
+            if [[ "$answer" != "yes" ]]; then
+                rm -rf "$ZCONFIG_STAGING"
+                print_info "Installation cancelled. Your work is safe."
+                print_info "Push your commits first: ${g}cd $ZCONFIG_DIR && git push${x}"
+                return 1
+            fi
+
+            print_warning "Proceeding despite unpushed work..."
         fi
     fi
 

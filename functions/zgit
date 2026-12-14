@@ -11,9 +11,9 @@ local -A _fn=(
             ${c}status${x} fetches all remotes first (in parallel), so it shows whether
             each repository is up to date, ahead (not pushed), behind (pull needed)
             or diverged, plus local changes (staged, modified, untracked, conflicts)."
-    [version]="0.6.1"
+    [version]="0.6.2"
     [created]="2025"
-    [modified]="2026-11-01"
+    [modified]="2026-12-14"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
@@ -35,7 +35,7 @@ local -a _fn_commands=(
     "list|List all repositories with branch and remote"
     "pull|Fetch, then pull --rebase --autostash repos that are behind"
     "push|Commit and push all repos"
-    "push-force|Force push current directory to origin/main"
+    "push-force|Force push main of the current directory (asks first)"
     "reset|Hard reset all repos to their remote default branch"
     "status|Fetch and show sync state and local changes of all repos"
     "sync|Merge remote changes and push all repos"
@@ -206,12 +206,47 @@ case "$cmd" in
         ;;
 
     push-force)
-        printc "Running force push sequence on CURRENT directory..." $y
+        # Only main, so that another branch can never replace it
+        local current
+        current=$(git symbolic-ref --quiet --short HEAD 2>/dev/null)
+        if [[ $current != main ]]; then
+            printe "push-force works only on branch main (current: ${current:-none})."
+            return 1
+        fi
+        # git add would mark conflicts as resolved and commit their markers
+        get_git_status "$(git rev-parse --show-toplevel)" >/dev/null || return 1
+        if [[ -n ${reply[9]} ]]; then
+            printe "A ${reply[9]} is in progress; finish or abort it first."
+            return 1
+        fi
+        # A fresh remote state shows what would be lost, and is what
+        # --force-with-lease compares with
+        if ! git fetch --quiet origin +refs/heads/main:refs/remotes/origin/main; then
+            printe "Cannot fetch main from origin."
+            return 1
+        fi
+        local expected lost changes
+        expected=$(git rev-parse refs/remotes/origin/main) || return 1
+        lost=$(git log --oneline HEAD..$expected)
 
-        git add --all
-        git commit -m "update"
-        git rebase --continue 2>/dev/null
-        git push origin HEAD:main --force
+        changes=$(git status --short --untracked-files=all)
+
+        printw "This overwrites main on origin with the repository in $PWD."
+        if [[ -n $changes ]]; then
+            printw "These local changes will be committed:"
+            print -r -- "$changes"
+        fi
+        if [[ -n $lost ]]; then
+            printw "These remote commits will be lost:"
+            print -r -- "$lost"
+        fi
+        confirm "Force push to main?" || return 1
+
+        git add --all || return 1
+        if ! git diff --cached --quiet; then
+            git commit -m "update" || return 1
+        fi
+        git push --force-with-lease=main:$expected origin HEAD:main || return 1
         ;;
 
     reset)

@@ -8,7 +8,7 @@ local -A _fn=(
     [desc]="Updates zconfig repository, installed plugins, and system packages.
             By default updates only zconfig. Use ${p}-a${x}/${p}--all${x} to update everything.
             After pulling zconfig changes, functions and lib are reloaded in the current shell."
-    [version]="0.7.1"
+    [version]="0.7.2"
     [created]="2025"
     [modified]="2026-12-14"
     [license]="MIT"
@@ -181,9 +181,16 @@ _zupdate_apt() {
 
     (( quiet )) || printi "Running apt-get upgrade..."
     sudo $=envopt apt-get $=aptopt upgrade | grep -Ev "$filter_noise"
+    if (( pipestatus[1] != 0 )); then
+        printe "apt-get upgrade failed."
+        return 1
+    fi
 
     (( quiet )) || printi "Running apt-get dist-upgrade..."
-    sudo $=envopt apt-get $=aptopt dist-upgrade
+    if ! sudo $=envopt apt-get $=aptopt dist-upgrade; then
+        printe "apt-get dist-upgrade failed."
+        return 1
+    fi
 
     (( quiet )) || printi "Cleaning up..."
     sudo apt-get $=aptopt clean

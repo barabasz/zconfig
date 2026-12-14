@@ -11,7 +11,7 @@ The `fn.zsh` library provides a declarative way to define function metadata, arg
 
 ## Quick Start
 
-For brevity, this Quick Start example defines only the `_fn_args` array that it actually uses; in production functions, it is recommended to declare `_fn_opts`, `_fn_commands`, and `_fn_examples` locally as empty arrays when they are unused, to prevent accidental reuse of values from another function or the global scope. The local associative array `_fn` must always be declared (otherwise `_fn_init` reports a definition error and returns 3), and the local associative arrays `opts=()` and `args=()` must always be defined because `_fn_init` populates them with the parsed options and positional arguments. The `-h/--help` and `-v/--version` options are added automatically from the function metadata; their output goes to stdout, so `fn --help | less` works.
+For brevity, this Quick Start example defines only the `_fn_args` array that it actually uses; in production functions, it is recommended to declare unused arrays too (see [Best Practices](#best-practices)). The local associative array `_fn` must always be declared (otherwise `_fn_init` reports a definition error and returns 3), and the local associative arrays `opts=()` and `args=()` must always be defined because `_fn_init` populates them with the parsed options and positional arguments. The `-h/--help` and `-v/--version` options are added automatically from the function metadata; their output goes to stdout, so `fn --help | less` works.
 
 
 ```zsh
@@ -607,5 +607,5 @@ For more information use `myfunc --help`
 4. **Add examples** - helps users understand common usage patterns
 5. **Use `[notes]`** - for important caveats or additional information
 6. **Check flag presence with `${+opts[flag]}`** - not `${opts[flag]}`
-7. **Always declare `_fn_args`, `_fn_opts`, `_fn_commands`, and `_fn_examples` locally** - define unused arrays as empty, for example `local -a _fn_opts=()`, to prevent values from another function or the global scope from being reused accidentally
+7. **Always declare `_fn_args`, `_fn_opts`, `_fn_commands`, and `_fn_examples` locally** - define unused arrays as empty, for example `local -a _fn_opts=()`, so that the function shows its whole interface. `_fn_init` ignores an array that the function does not assign, even if a calling command or the global scope defines it
 

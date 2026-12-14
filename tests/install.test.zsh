@@ -56,6 +56,44 @@ assert_eq "$(cat $sandbox/home/.config/zsh/.zshenv)" "new" "installation is repl
 local -a backups=($sandbox/home/.config/zsh.bak.*(N/))
 assert_eq "${#backups}" 1 "backup is created"
 
+## Work that exists only in the old directory is removed only after "yes"
+
+# Usage: _install_guard <answer> <git command in the old clone...>
+# The old installation is a real clone with a clean tree; returns the status
+_install_guard() {
+    local home=$sandbox/guard dir=$sandbox/guard/.config/zsh
+    rm -rf $home
+    mkdir -p $home/.config
+    git clone -q $origin $dir
+    ( cd $dir && export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+      eval "${(j:; :)@[2,-1]}" ) >/dev/null 2>&1
+    print -r -- $1 | HOME=$home FUNCS=$install_funcs bash -c '
+        eval "$FUNCS"
+        print_header() { :; }; print_success() { :; }; print_info() { :; }
+        print_warning() { :; }; print_error() { :; }; confirm_no() { return 1; }
+        ZCONFIG_DIR=$HOME/.config/zsh ZCONFIG_STAGING=$HOME/.config/zsh.new ZSHENV_LINK=$HOME/.zshenv
+        mkdir -p "$ZCONFIG_STAGING"
+        handle_existing
+    ' >/dev/null 2>&1
+}
+local old_dir=$sandbox/guard/.config/zsh
+local commit='print x > new; git add new; git commit -qm work'
+_install_guard no :
+assert_eq "$status" 0 "nothing to lose: no question"
+assert_fail test -e $old_dir
+_install_guard no $commit
+assert_eq "$status" 1 "unpushed commit stops the installation"
+assert_ok test -f $old_dir/new
+assert_fail test -e $old_dir.new
+_install_guard no 'git checkout -qb side' $commit 'git checkout -q -'
+assert_eq "$status" 1 "unpushed commit on another branch"
+_install_guard no 'print x >> .zshenv' 'git stash -q'
+assert_eq "$status" 1 "stash stops the installation"
+assert_ok test -d $old_dir
+_install_guard yes $commit
+assert_eq "$status" 0 "confirmed loss continues"
+assert_fail test -e $old_dir
+
 ## dasel reports its version through a subcommand only
 local stubs=$sandbox/stubs
 mkdir -p $stubs

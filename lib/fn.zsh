@@ -308,6 +308,19 @@ _fn_check_required() {
     return 1
 }
 
+# _fn_is_foreign - Check if a definition array belongs to another command
+# zsh scoping is dynamic: an array that the current command does not assign may
+# come from a command higher in the call stack (lns called by zapp would accept
+# the options of zapp) or from the global scope. Every function that reads the
+# arrays after such a check hides foreign ones with a local.
+# Usage: _fn_is_foreign <array_name>
+# Reads: _fn[_caller], the name of the current command, set by _fn_init
+# Returns: 0 if foreign, 1 if assigned by the command or unknown
+_fn_is_foreign() {
+    local body=${functions[${_fn[_caller]:-_}]:-}
+    [[ -n $body && $body != *[[:space:]]$1(|+)=* ]]
+}
+
 # _fn_has_args - Check if _fn_args is defined and non-empty
 # Returns: 0 if has arguments, 1 otherwise
 _fn_has_args() {
@@ -638,6 +651,8 @@ _fn_usage_line() {
 
 # _fn_usage_short - Print short usage (for errors)
 _fn_usage_short() {
+    _fn_is_foreign _fn_args && local -a _fn_args=()
+    _fn_is_foreign _fn_opts && local -a _fn_opts=(${(f)_fn[_opts]})
     local name=${_fn[name]}
 
     # Show usage line if we have any args or opts defined
@@ -687,6 +702,10 @@ _fn_color_example() {
 # _fn_usage - Generate and print full usage/help message
 # Reads: _fn, _fn_args, _fn_opts, _fn_examples
 _fn_usage() {
+    _fn_is_foreign _fn_args && local -a _fn_args=()
+    _fn_is_foreign _fn_opts && local -a _fn_opts=(${(f)_fn[_opts]})
+    _fn_is_foreign _fn_commands && local -a _fn_commands=()
+    _fn_is_foreign _fn_examples && local -a _fn_examples=()
     local name=${_fn[name]}
     local version=${_fn[version]:-""}
     local author=${_fn[author]:-""}
@@ -1001,6 +1020,15 @@ _fn_init() {
         unset "_fn[info]"
     fi
 
+    # Hide arrays of other commands; see _fn_is_foreign
+    _fn[_caller]=${funcstack[2]:-}
+    _fn_is_foreign _fn_args && local -a _fn_args=()
+    _fn_is_foreign _fn_opts && local -a _fn_opts=()
+    _fn_is_foreign _fn_commands && local -a _fn_commands=()
+    _fn_is_foreign _fn_examples && local -a _fn_examples=()
+    # Not declared anywhere: local here, a global would leak into later commands
+    (( ${+_fn_opts} )) || local -a _fn_opts=()
+
     # Auto-add -v/--version and -h/--help options
     local _has_version_val=0 _has_info=0 _has_desc=0 _has_notes=0
     local _orig_has_opts=0 _orig_has_args=0 _orig_has_examples=0
@@ -1035,9 +1063,6 @@ _fn_init() {
             [[ "${_chk_fld[2]}" == "H" ]] && _has_H=1
         done
     fi
-
-    # Ensure _fn_opts exists
-    (( ${+_fn_opts} )) || typeset -ga _fn_opts=()
 
     # Determine version short option
     # If user defined "version" in _fn_opts, use their short; otherwise auto-add
@@ -1083,6 +1108,9 @@ _fn_init() {
             _fn_opts=( "help||Show this help message" "${_fn_opts[@]}" )
         fi
     fi
+
+    # For help printed when _fn_opts is hidden or not declared by the caller
+    _fn[_opts]=${(F)_fn_opts}
 
     # Pre-scan for -h/--help and -v/--version (priority over other parsing)
     # This ensures help/version work even if placed after options that expect values

@@ -34,9 +34,7 @@ if [[ $OSTYPE == darwin* ]]; then
     }
 fi
 
-## Editors and pager
-export EDITOR='nvim'
-export VISUAL='code'
+## Pager (editors are set in inc/editor.zsh, once PATH is ready)
 export PAGER='less -r'
 
 ## Shell parameters

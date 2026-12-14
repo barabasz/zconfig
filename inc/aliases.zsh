@@ -74,8 +74,8 @@ alias ytdl='yt-dlp'
 # bat -> cat
 (( ${+commands[bat]} )) && alias bat='bat -n' cat='bat'
 
-# cal (BSD style)
-(( ${+commands[cal]} )) && alias cal='cal -m3'
+# cal: three months (-m takes a month in BSD cal, so it must not be used here)
+(( ${+commands[cal]} )) && alias cal='cal -3'
 
 # eza -> ls
 if (( ${+commands[eza]} )); then
@@ -93,7 +93,7 @@ fi
 (( ${+commands[gdate]} )) && alias date='gdate'
 
 # gsed -> sed (macOS)
-if is_macos && (( ${+commands[gsed]} )); then
+if [[ $OSTYPE == darwin* ]] && (( ${+commands[gsed]} )); then
     alias sed='gsed'
 fi
 
@@ -108,13 +108,6 @@ fi
 
 # pip3 -> pip
 (( ${+commands[pip3]} )) && alias pip='pip3' pipi='pip install' pipu='pip uninstall' pipf='pip freeze'
-
-# zoxide -> cd
-if (( ${+commands[zoxide]} )); then
-    alias cd='z'
-    alias cd..='z ..'
-    alias zz='z -'
-fi
 
 # shell files tracking - keep at the end
 zfile_track_end ${0:A}
