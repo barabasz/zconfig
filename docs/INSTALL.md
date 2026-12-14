@@ -52,7 +52,7 @@ Messages are in English, and regional formats (dates, numbers, sorting) use `pl_
 ZCONFIG_LOCALE=de_DE.UTF-8 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/barabasz/zconfig/HEAD/install.sh)"
 ```
 
-The installer saves a non-default choice as `ZSH_LOCALE` in `~/.config/zsh/local.zsh`, a file for settings of one machine that git ignores. A reinstallation starts without it, so give the variable again. After the installation, edit that file instead; on Linux the shell generates a missing locale when `sudo` needs no password.
+The installer saves a non-default choice as `ZSH_LOCALE` in `~/.config/zsh/local.zsh`, a file for settings of one machine that git ignores. A reinstallation starts without it, so give the variable again. After the installation, edit that file instead; on Linux an interactive shell generates a missing locale when `sudo` needs no password.
 
 ## Manual Installation
 

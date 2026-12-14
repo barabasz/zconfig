@@ -4,6 +4,12 @@
 # Shell files tracking - keep at the top
 zfile_track_start "$ZDOTDIR/.zshrc"
 
+# Zsh modules (needed by completion, lib/, keys and plugins)
+source "$ZSH_INC_DIR/modules.zsh"
+
+# Command history (after /etc/zshrc, which resets history settings on macOS)
+source "$ZSH_INC_DIR/history.zsh"
+
 # Options configuration
 (( ZSH_LOAD_OPTIONS )) && source "$ZSH_INC_DIR/options.zsh"
 
@@ -35,7 +41,7 @@ if (( ZSH_LOAD_USER_FUNCS )); then
 fi
 
 # Aliases
-(( ZSH_LOAD_ALIASES )) && source $ZSH_INC_DIR/aliases.zsh
+(( ZSH_LOAD_ALIASES )) && source "$ZSH_INC_DIR/aliases.zsh"
 
 # Key bindings
 (( ZSH_LOAD_KEYS )) && source "$ZSH_INC_DIR/keys.zsh"
@@ -52,7 +58,10 @@ fi
 # Auto-compile changed files (for next shell startup)
 (( ZSH_AUTOCOMPILE )) && compile_zsh_config -q
 
-# shell files tracking - keep at the end
+# Clean up bootstrap helper defined in inc/path.zsh
+unset -f _zconfig_setup_path 2>/dev/null
+
+# Shell files tracking - keep at the end
 zfile_track_end "$ZDOTDIR/.zshrc"
 
 # Ensure successful sourcing

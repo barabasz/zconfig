@@ -112,8 +112,8 @@ chmod +x $sandbox/stubs-sudo/sudo
 
 # Usage: _locale_shell <home>
 _locale_shell() {
-    env -u ZSH_LOCALE -u ZDOTDIR HOME=$1 PATH=$sandbox/stubs-sudo:$PATH INC=$REPO_DIR/inc zsh -fc '
-        source $INC/zfiles.zsh; source $INC/env.zsh; source $INC/locales.zsh
+    env -u ZSH_LOCALE -u ZDOTDIR -u XDG_CONFIG_HOME HOME=$1 PATH=$sandbox/stubs-sudo:$PATH INC=$REPO_DIR/inc zsh -fc '
+        source $INC/zfiles.zsh; source $INC/xdg.zsh; source $INC/zconfig.zsh; source $INC/locales.zsh
         print -r -- "$LC_TIME $LC_MESSAGES"
     '
 }

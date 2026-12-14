@@ -28,7 +28,7 @@ local -a _fn_opts=(
     "logout|o|.zlogout"
     "aliases|a|inc/aliases.zsh"
     "colors|C|inc/colors.zsh"
-    "completions|c|inc/completions.zsh"
+    "completion|c|inc/completion.zsh"
     "hashdirs|d|inc/hashdirs.zsh"
     "env|E|inc/env.zsh"
     "history|H|inc/history.zsh"
@@ -36,10 +36,13 @@ local -a _fn_opts=(
     "keys|k|inc/keys.zsh"
     "locales|L|inc/locales.zsh"
     "modules|m|inc/modules.zsh"
+    "options|O|inc/options.zsh"
     "path|p|inc/path.zsh"
     "plugins|P|inc/plugins.zsh"
     "prompt|t|inc/prompt.zsh"
     "xdg|x|inc/xdg.zsh"
+    "zconfig|z|inc/zconfig.zsh"
+    "zfiles|Z|inc/zfiles.zsh"
 )
 
 local -a _fn_examples=(

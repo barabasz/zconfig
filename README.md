@@ -57,7 +57,7 @@ Whether you are a Zsh power user or just taking your first steps in the terminal
 
 ## Configuration Variables
 
-All configuration variables are defined in `inc/env.zsh` with sensible defaults. Override them by setting before shell startup (e.g., `ZSH_DEBUG=0 zsh`).
+All configuration variables are defined in `inc/zconfig.zsh` with sensible defaults. Override them by setting before shell startup (e.g., `ZSH_DEBUG=0 zsh`).
 
 | Variable | Default | Description |
 |----------|---------|-------------|

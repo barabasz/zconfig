@@ -5,101 +5,51 @@
 zfile_track_start ${0:A}
 
 ##
-# Zsh-config core environment variables
+# Core environment variables
+# Depends on: inc/xdg.zsh
 ##
 
-# Configuration version 
-export ZSH_CONFIG_VERSION="20261107v1"
+## Directory aliases (derived from XDG where applicable)
+export CONFDIR=${XDG_CONFIG_HOME:-$HOME/.config}
+export CACHEDIR=${XDG_CACHE_HOME:-$HOME/.local/cache}
+export DATADIR=${XDG_DATA_HOME:-$HOME/.local/share}
+export STATEDIR=${XDG_STATE_HOME:-$HOME/.local/state}
+export BINDIR=${XDG_BIN_HOME:-$HOME/.local/bin}
 
-# zconfig directories
-export CONFDIR=$HOME/.config
-export ZDOTDIR=$CONFDIR/zsh
-export ZSH_CACHE_DIR=$ZDOTDIR/cache
-export ZSH_INC_DIR=$ZDOTDIR/inc
-export ZSH_LIB_DIR=$ZDOTDIR/lib
-export ZSH_APPS_DIR=$ZDOTDIR/apps
-export ZSH_FUNCS_DIR=$ZDOTDIR/functions
-export ZSH_PLUGINS_DIR=$ZDOTDIR/plugins
-
-# Settings of this machine, not tracked by git; variables below keep their values
-[[ -r $ZDOTDIR/local.zsh ]] && source $ZDOTDIR/local.zsh
-
-# System directories
 export LOCALDIR=$HOME/.local
 export TMPDIR=$LOCALDIR/tmp
 export TMP=$TMPDIR
 export TEMP=$TMPDIR
 export VENVDIR=$LOCALDIR/venv
-export BINDIR=$LOCALDIR/bin
 export LIBDIR=$LOCALDIR/lib
-export CACHEDIR=$LOCALDIR/cache
-export DATADIR=$LOCALDIR/share
-export STATEDIR=$LOCALDIR/state
 
-# User directories
-# See also inc/xdg.zsh for XDG variables
-export DLDIR=$HOME/Downloads
-export DOCDIR=$HOME/Documents
+export DLDIR=${XDG_DOWNLOAD_DIR:-$HOME/Downloads}
+export DOCDIR=${XDG_DOCUMENTS_DIR:-$HOME/Documents}
 
-# Java
+## Java
 if [[ $OSTYPE == darwin* ]]; then
-    TARGET_JAVA_HOME="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
-    if [[ -d "$TARGET_JAVA_HOME" ]]; then
-        export JAVA_HOME="$TARGET_JAVA_HOME"
-    fi
+    () {
+        local target_java_home="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
+        [[ -d "$target_java_home" ]] && export JAVA_HOME="$target_java_home"
+    }
 fi
 
+## Editors and pager
+export EDITOR='nvim'
+export VISUAL='code'
+export PAGER='less -r'
+
+## Shell parameters
 # Don't consider certain characters part of the word
 WORDCHARS='_-'
 
 # Time format for the 'time' command
 TIMEFMT=$'\nreal\t%E\nuser\t%U\nsys\t%S\ncpu\t%P'
 
-# Regional formats (see inc/locales.zsh)
-export ZSH_LOCALE=${ZSH_LOCALE:-pl_PL.UTF-8}
-
-# Library files configuration
-export ZSH_LOAD_LIB=${ZSH_LOAD_LIB:-1}           # set to 1 to load library files from lib/
-export ZSH_AUTOCOMPILE=${ZSH_AUTOCOMPILE:-1}     # set to 1 to enable auto-compilation of zsh scripts
-export ZSH_LOAD_APPS=${ZSH_LOAD_APPS:-1}         # set to 1 to load app configurations from apps/
-export ZSH_LOAD_USER_FUNCS=${ZSH_LOAD_USER_FUNCS:-1} # set to 1 to load functions from functions/
-export ZSH_LOAD_SHELL_FUNCS=${ZSH_LOAD_SHELL_FUNCS:-1} # set to 1 to autoload shell functions like zargs and zmv
-export ZSH_LOAD_PLUGINS=${ZSH_LOAD_PLUGINS:-1}   # set to 1 to load plugins from plugins/
-export ZSH_PLUGINS_AUTOINSTALL=${ZSH_PLUGINS_AUTOINSTALL:-1}  # set to 1 to auto-install missing plugins
-export ZSH_LOAD_KEYS=${ZSH_LOAD_KEYS:-1}         # set to 1 to load key bindings from keys.zsh
-export ZSH_LOAD_ALIASES=${ZSH_LOAD_ALIASES:-1}   # set to 1 to load aliases from aliases.zsh
-export ZSH_LOAD_COLORS=${ZSH_LOAD_COLORS:-1}     # set to 1 to load colors from colors.zsh
-export ZSH_LOAD_COMPLETION=${ZSH_LOAD_COMPLETION:-1} # set to 1 to load completion configuration from completion.zsh
-export ZSH_LOAD_HASHDIRS=${ZSH_LOAD_HASHDIRS:-1} # set to 1 to load directory hashes from hashdirs.zsh
-export ZSH_LOAD_OPTIONS=${ZSH_LOAD_OPTIONS:-1}   # set to 1 to load shell options from options.zsh
-## Debug and info messages
-export ZSH_DEBUG=${ZSH_DEBUG:-1}                 # set to 1 to enable zsh debug messages
-export ZSH_ZFILE_DEBUG=${ZSH_ZFILE_DEBUG:-0}     # set to 1 to enable zfile sourcing debug messages
-export ZSH_LOGIN_INFO=${ZSH_LOGIN_INFO:-0}       # set to 1 to print login info messages
-export ZSH_SYS_INFO=${ZSH_SYS_INFO:-0}           # set to 1 to print system info messages
-
-# History (for options see inc/options.zsh)
-export HISTFILE=$ZDOTDIR/.zsh_history
-export HISTSIZE=10000
-export SAVEHIST=10000
-
-# Editors and pager
-export EDITOR='nvim'
-export VISUAL='code'
-export PAGER='less -r'
-
-# Logging configuration
+## Logging configuration
 export LOG_SHOW_ICONS=1  # log.sh: 1 for icons, 0 for nothing
 export LOG_COLOR_TEXTS=1 # log.sh: 1 for colors, 0 for white
 export LOG_EMOJI_ICONS=0 # log.sh: 1 for emoji, 0 for text
 
-# zdoc configuration
-export ZDOC_MAX_WIDTH=120  # max line width for zdoc viewer
-export ZDOC_MIN_WIDTH=60   # min line width for zdoc viewer
-
-# Execs
-export EXECS_SPINNER_FRAMES=('⣷' '⣯' '⣟' '⡿' '⢿' '⣻' '⣽' '⣾')
-export EXECS_SPINNER_DELAY=0.10
-
-# shell files tracking - keep at the end
+# Shell files tracking - keep at the end
 zfile_track_end ${0:A}

@@ -3,22 +3,22 @@
 #
 # Shell files tracking initialization - keep at the top
 source "$HOME/.config/zsh/inc/zfiles.zsh"
-zfile_track_start ${0:A}
+zfile_track_start "${${(%):-%x}:A}"
 
-# Zsh-config core environment variables
-source "$HOME/.config/zsh/inc/env.zsh"
+# XDG Base Directory Specification
+source "$HOME/.config/zsh/inc/xdg.zsh"
 
-# Zsh module loading
-source "$ZSH_INC_DIR/modules.zsh"
+# zconfig framework configuration
+source "$HOME/.config/zsh/inc/zconfig.zsh"
 
-# XDG directories
-source "$ZSH_INC_DIR/xdg.zsh"
+# Core environment variables
+source "$ZSH_INC_DIR/env.zsh"
 
-# PATH
+# PATH and fpath configuration
 source "$ZSH_INC_DIR/path.zsh"
 
 # Locale
 source "$ZSH_INC_DIR/locales.zsh"
 
 # Shell files tracking - keep at the end
-zfile_track_end ${0:A}
+zfile_track_end "${${(%):-%x}:A}"

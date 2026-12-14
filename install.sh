@@ -34,7 +34,7 @@ ZSHENV_LINK="$HOME/.zshenv"
 # Linux timezone; set it empty to keep the timezone of the system
 ZCONFIG_TIMEZONE=${ZCONFIG_TIMEZONE-Europe/Warsaw}
 
-# Regional formats; the default must match ZSH_LOCALE in inc/env.zsh
+# Regional formats; the default must match ZSH_LOCALE in inc/zconfig.zsh
 DEFAULT_LOCALE="pl_PL.UTF-8"
 ZCONFIG_LOCALE=${ZCONFIG_LOCALE:-$DEFAULT_LOCALE}
 
@@ -1393,7 +1393,7 @@ activate_repository() {
     fi
 }
 
-# Shells started later must know the choice too: inc/env.zsh reads local.zsh,
+# Shells started later must know the choice too: inc/zconfig.zsh reads local.zsh,
 # which git ignores, so the installation stays free of uncommitted changes.
 save_locale() {
     [[ "$ZCONFIG_LOCALE" == "$DEFAULT_LOCALE" ]] && return 0

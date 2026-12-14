@@ -106,7 +106,7 @@ done
 
 local _mod
 local -a _req_modules=(
-    zfiles env modules xdg path locales options colors
+    zfiles xdg zconfig env path locales modules history options colors
     completion icons prompt aliases keys hashdirs plugins
 )
 for _mod in $_req_modules; do

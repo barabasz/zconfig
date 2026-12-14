@@ -141,3 +141,96 @@ rm -rf $rmln_dir
 
 # Exported colors from inc/colors.zsh must not leak into tests
 assert_eq "$r$g$y$b$p$c$w$x" "" "color variables are empty in tests"
+
+## Startup modules (xdg, zconfig, env, path, history, zfiles)
+
+# XDG overrides propagate to directory aliases; ZDOTDIR stays at $HOME/.config/zsh
+# and XDG_RUNTIME_DIR stays unset
+local xdg_out
+xdg_out=$(env -u XDG_RUNTIME_DIR HOME=/t/home ZDOTDIR=/t/home \
+    XDG_CONFIG_HOME=/t/cfg XDG_CACHE_HOME=/t/cache XDG_DATA_HOME=/t/data \
+    XDG_STATE_HOME=/t/state XDG_BIN_HOME=/t/bin INC=$REPO_DIR/inc zsh -fc '
+    source $INC/zfiles.zsh
+    source $INC/xdg.zsh
+    source $INC/zconfig.zsh
+    source $INC/env.zsh
+    print -r -- "$CONFDIR|$CACHEDIR|$DATADIR|$STATEDIR|$BINDIR|$ZDOTDIR|${+XDG_RUNTIME_DIR}|${+TARGET_JAVA_HOME}"
+')
+assert_eq "$xdg_out" "/t/cfg|/t/cache|/t/data|/t/state|/t/bin|/t/home/.config/zsh|0|0" "XDG overrides propagate while ZDOTDIR stays anchored to HOME"
+
+# Real .zshenv survives alien ZDOTDIR=$HOME (e.g. VS Code integration) and custom XDG_CONFIG_HOME
+local zshenv_home=$(mktemp -d)
+mkdir -p $zshenv_home/.config
+ln -s $REPO_DIR $zshenv_home/.config/zsh
+ln -s $zshenv_home/.config/zsh/.zshenv $zshenv_home/.zshenv
+local zshenv_out
+zshenv_out=$(env HOME=$zshenv_home ZDOTDIR=$zshenv_home XDG_CONFIG_HOME=/t/cfg \
+    zsh -c 'print -r -- "$ZDOTDIR|$ZSH_INC_DIR|$CONFDIR"' 2>&1)
+assert_eq "$zshenv_out" "$zshenv_home/.config/zsh|$zshenv_home/.config/zsh/inc|/t/cfg" ".zshenv with ZDOTDIR=\$HOME and custom XDG_CONFIG_HOME"
+zshenv_out=$(env -u ZDOTDIR HOME=$zshenv_home XDG_CONFIG_HOME=/t/cfg \
+    zsh -c 'print -r -- "$ZDOTDIR|$ZSH_INC_DIR|$CONFDIR"' 2>&1)
+assert_eq "$zshenv_out" "$zshenv_home/.config/zsh|$zshenv_home/.config/zsh/inc|/t/cfg" ".zshenv with unset ZDOTDIR and custom XDG_CONFIG_HOME"
+rm -rf $zshenv_home
+
+# inc/path.zsh does not leak temporaries and restores priority order on re-apply (after path_helper)
+local path_home=$(mktemp -d)
+mkdir -p $path_home/.local/venv/python/bin $path_home/.cargo/bin $path_home/.local/bin
+local path_out
+path_out=$(env HOME=$path_home XDG_BIN_HOME=$path_home/.local/bin INC=$REPO_DIR/inc zsh -fc '
+    source $INC/zfiles.zsh
+    source $INC/xdg.zsh
+    source $INC/zconfig.zsh
+    source $INC/env.zsh
+    source $INC/path.zsh
+    local first_path=$PATH
+    # Simulate /etc/zprofile (path_helper) pushing /usr/bin ahead of user paths
+    path=(/usr/bin /bin $path)
+    _zconfig_setup_path
+    local after_reapply=$PATH
+    _zconfig_setup_path
+    local after_second=$PATH
+    local -i i_venv=${path[(Ie)$VENVDIR/python/bin]}
+    local -i i_cargo=${path[(Ie)$HOME/.cargo/bin]}
+    local -i i_bin=${path[(Ie)$BINDIR]}
+    local -i i_usr=${path[(Ie)/usr/bin]}
+    local order_ok=0
+    (( i_venv > 0 && i_venv < i_cargo && i_cargo < i_bin && i_bin < i_usr )) && order_ok=1
+    local idemp=0
+    [[ $after_reapply == $after_second ]] && idemp=1
+    print -r -- "${+path_components}|$order_ok|$idemp|${+functions[_zconfig_setup_path]}"
+')
+assert_eq "$path_out" "0|1|1|1" "inc/path.zsh restores priority order cleanly without leaks"
+rm -rf $path_home
+
+# inc/history.zsh sets history variables and options
+local hist_out
+hist_out=$(INC=$REPO_DIR/inc ZDOTDIR=/t/zdot zsh -fc '
+    source $INC/zfiles.zsh
+    source $INC/history.zsh
+    print -r -- "$HISTFILE|$HISTSIZE|$SAVEHIST|${options[sharehistory]}|${options[banghist]}"
+')
+assert_eq "$hist_out" "/t/zdot/.zsh_history|10000|10000|on|off" "inc/history.zsh configures history"
+
+# inc/zfiles.zsh skips zsh/datetime in non-interactive shells
+local dt_loaded
+dt_loaded=$(INC=$REPO_DIR/inc zsh -fc '
+    source $INC/zfiles.zsh
+    zmodload -e zsh/datetime && print loaded || print skipped
+')
+assert_eq "$dt_loaded" "skipped" "inc/zfiles.zsh skips zsh/datetime in non-interactive shells"
+
+# Every file referenced in functions/zconfig _fn_opts exists in the repository
+local -a zcfg_missing=()
+local zcfg_line zcfg_path
+local -i in_zcfg_opts=0
+for zcfg_line in "${(@f)$(cat $REPO_DIR/functions/zconfig)}"; do
+    [[ $zcfg_line == *"_fn_opts=("* ]] && { in_zcfg_opts=1; continue }
+    (( in_zcfg_opts )) || continue
+    [[ $zcfg_line =~ '^[[:space:]]*\)' ]] && break
+    if [[ $zcfg_line =~ '^[[:space:]]*"[^|]+\|[^|]+\|([^"]+)"' ]]; then
+        zcfg_path=$match[1]
+        [[ -f $REPO_DIR/$zcfg_path ]] || zcfg_missing+=($zcfg_path)
+    fi
+done
+assert_eq "${zcfg_missing[*]}" "" "all files listed in functions/zconfig exist"
+

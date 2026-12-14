@@ -18,20 +18,22 @@ Part of [zconfig](../README.md) documentation.
 ├── docs/                # All other documentation
 │
 ├── inc/                 # Core configuration modules
-│   ├── env.zsh             # Core configuration variables
 │   ├── zfiles.zsh          # File tracking infrastructure
-│   ├── modules.zsh         # Zsh module loading (zmodload)
 │   ├── xdg.zsh             # XDG Base Directories
-│   ├── colors.zsh          # ANSI color codes
-│   ├── icons.zsh           # Icon/glyph exports
+│   ├── zconfig.zsh         # zconfig framework configuration
+│   ├── env.zsh             # Core environment variables
+│   ├── path.zsh            # PATH and fpath configuration
+│   ├── locales.zsh         # Locale settings
+│   ├── modules.zsh         # Zsh module loading (zmodload)
+│   ├── history.zsh         # Command history configuration
 │   ├── options.zsh         # Shell options (setopt/unsetopt)
+│   ├── colors.zsh          # ANSI color codes
+│   ├── completion.zsh      # Completion configuration
+│   ├── icons.zsh           # Icon/glyph exports
 │   ├── prompt.zsh          # Fallback prompt
-│   ├── path.zsh            # PATH configuration
-│   ├── hashdirs.zsh        # Named directory hashes
 │   ├── aliases.zsh         # Aliases
 │   ├── keys.zsh            # Key bindings
-│   ├── completion.zsh      # Completion configuration
-│   ├── locales.zsh         # Locale settings
+│   ├── hashdirs.zsh        # Named directory hashes
 │   └── plugins.zsh         # Plugin loading
 │
 ├── lib/                 # Helper function library (interactive shells only)
@@ -83,21 +85,21 @@ Part of [zconfig](../README.md) documentation.
 
 The only zconfig file in the home directory is the symlink `~/.zshenv` → `~/.config/zsh/.zshenv`. All other files must be in the installation directory, `~/.config/zsh`.
 
-Zsh always reads `~/.zshenv` first. `inc/env.zsh` then sets `ZDOTDIR` to the installation directory, so zsh reads the remaining startup files from there.
+Zsh always reads `~/.zshenv` first. `inc/zconfig.zsh` then sets `ZDOTDIR` to the installation directory, so zsh reads the remaining startup files from there.
 
 ## Startup Order
 
 | Step | File | Loaded for | What it does |
 |------|------|------------|--------------|
-| 1 | `.zshenv` | Every shell | Sources `inc/`: `zfiles`, `env`, `modules`, `xdg`, `path`, `locales` |
-| 2 | `.zprofile` | Login shells | Placeholder for login initialization |
+| 1 | `.zshenv` | Every shell | Sources `inc/`: `zfiles`, `xdg`, `zconfig`, `env`, `path`, `locales` |
+| 2 | `.zprofile` | Login shells | On macOS, re-applies `PATH` priority after `/etc/zprofile` (`path_helper`) |
 | 3 | `.zshrc` | Interactive shells | See below |
 | 4 | `.zlogin` | Login shells | Cleanup, optional system and login info |
 | 5 | `.zlogout` | Login shells, on exit | Placeholder for logout cleanup |
 
 `.zshrc` runs these steps in order:
 
-1. `inc/`: `options`, `colors`, `completion`, `icons`, `prompt`
+1. `inc/`: `modules`, `history`, `options`, `colors`, `completion`, `icons`, `prompt`
 2. Zsh shell functions (`zargs`, `zmv`)
 3. `lib/`
 4. `functions/`

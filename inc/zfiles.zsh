@@ -6,7 +6,7 @@
 # Shell files tracking infrastructure
 ##
 
-zmodload zsh/datetime
+[[ -o interactive ]] && zmodload zsh/datetime
 
 [[ -o interactive ]] && {
     typeset -A ZFILES
@@ -54,5 +54,5 @@ source_zsh_dir() {
     done
 }
 
-# shell files tracking - keep at the end
+# Shell files tracking - keep at the end
 zfile_track_end ${0:A}

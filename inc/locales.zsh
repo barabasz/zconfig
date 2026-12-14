@@ -65,10 +65,10 @@ __ensure_locales() {
     fi
 }
 
-if [[ "$OSTYPE" != darwin* ]]; then
+if [[ -o interactive && "$OSTYPE" != darwin* ]]; then
     __ensure_locales
-    unset -f __ensure_locales
 fi
+unset -f __ensure_locales
 
-# shell files tracking - keep at the end
+# Shell files tracking - keep at the end
 zfile_track_end ${0:A}

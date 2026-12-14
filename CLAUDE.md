@@ -32,9 +32,9 @@ Targets: current macOS and Debian-based Linux (mainly Ubuntu Server).
 
 `~/.zshenv` is a symlink to `~/.config/zsh/.zshenv`, and it is the only zconfig file in the home directory. Everything else must stay in the installation directory, `~/.config/zsh` (`$ZDOTDIR`).
 
-1. **`.zshenv`** (every shell) sources `inc/`: `zfiles`, `env`, `modules`, `xdg`, `path`, `locales`.
-2. **`.zprofile`** (login shells) is a placeholder.
-3. **`.zshrc`** (interactive shells) loads, in order: `inc/` basics, `lib/`, `functions/`, aliases, keys, `apps/`, hashes, plugins, then compiles changed files.
+1. **`.zshenv`** (every shell) sources `inc/`: `zfiles`, `xdg`, `zconfig`, `env`, `path`, `locales`.
+2. **`.zprofile`** (login shells) re-applies `PATH` priority on macOS after `/etc/zprofile` (`path_helper`).
+3. **`.zshrc`** (interactive shells) loads, in order: `inc/` (`modules`, `history`, `options`, ...), `lib/`, `functions/`, aliases, keys, `apps/`, hashes, plugins, then compiles changed files.
 4. **`.zlogin`** (login shells) does cleanup and optional info.
 
 A new file in `lib/`, `apps/` or `functions/` loads automatically: `source_zsh_dir` sources every `*.zsh` in the first two, and `functions/` is autoloaded. Files in `inc/` and `plugins/` must be added by hand to a startup file or to `inc/plugins.zsh`. Details are in [docs/STRUCTURE.md](docs/STRUCTURE.md#startup-order).
