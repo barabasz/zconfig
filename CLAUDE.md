@@ -100,7 +100,7 @@ CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and ma
 
 - **Never run it for real on a working machine.** It replaces `~/.config/zsh` and `~/.zshenv`, the very directory you are working in. Run it with a throw-away home instead: `env -i HOME=<sandbox> USER=$USER SHELL=/bin/zsh TERM=$TERM PATH=<path> bash install.sh </dev/null`. First check what the change does outside `$HOME`.
 - **Real from-scratch tests are done by the user,** on a clean Ubuntu VM. Ask for such a run when a change needs it, especially for `sudo`, `apt`, locales and `chsh`, which a sandbox on macOS doesn't exercise.
-- **A push to `main` is a release.** The install one-liner fetches `install.sh` from `HEAD`, so it reaches users at once.
+- **A push to `main` reaches users at once.** The install one-liner and `zupdate` both use `main`, not the tagged releases.
 - **It must run on macOS `/bin/bash` 3.2,** which is old and differs from current bash.
 - **By default it asks no questions** (`INTERACTIVE=0`): an existing installation is removed without a backup, after only a check for uncommitted changes, unpushed commits and stashes.
 - **Customization goes through variables only.** The one-liner stays as simple as it is, every option has a default, and a variable (`ZCONFIG_*`) only overrides it.
