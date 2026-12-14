@@ -934,10 +934,11 @@ _fn_usage() {
     [[ -n "$footer" ]] && print "$footer"
 
     if _fn_zconfig_version; then
+        local _fn_zconfig_repo="GitHub: ${c}barabasz/zconfig${x}"
         if [[ -n ${reply[2]} ]]; then
-            print "Part of ${g}zconfig${x} ${c}${reply[1]}${x} (${reply[2]})"
+            print "Part of ${g}zconfig${x} ${c}${reply[1]}${x} (${reply[2]}) ${_fn_zconfig_repo}"
         else
-            print "Part of ${g}zconfig${x} ${c}${reply[1]}${x}"
+            print "Part of ${g}zconfig${x} ${c}${reply[1]}${x} ${_fn_zconfig_repo}"
         fi
     fi
 
