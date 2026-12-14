@@ -12,20 +12,9 @@ local _cargo_dir="${CARGO_HOME:-$HOME/.cargo}"
 # Shell files tracking - keep at the top (after guards)
 zfile_track_start ${0:A}
 
-# Rust environment detected. Safe to export global variables.
+# Rust environment detected (PATH priority is handled by inc/path.zsh)
 export CARGO_HOME="$_cargo_dir"
 export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-
-# Safely add Cargo bin to PATH
-path_remove "$CARGO_HOME/bin"
-path_prepend "$CARGO_HOME/bin"
-
-# Re-apply python venv on top if active (so Python venv always wins!)
-local venv_bin="$VENVDIR/python/bin"
-if [[ -d "$venv_bin" ]]; then
-    path_remove "$venv_bin"
-    path_prepend "$venv_bin"
-fi
 
 # Shell files tracking - keep at the end
 zfile_track_end ${0:A}

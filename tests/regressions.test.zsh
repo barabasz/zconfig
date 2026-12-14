@@ -244,10 +244,123 @@ fnver() {
 get_git_version "$REPO_DIR" >/dev/null
 local fn_ref=${reply[1]} fn_date=${reply[2]}
 assert_eq "$(ZDOTDIR=$REPO_DIR fnver -v)" "fnver 1.2.3 (zconfig $fn_ref, $fn_date)" "fn -v includes zconfig version"
-assert_eq "${#${(@M)${(@f)$(ZDOTDIR=$REPO_DIR fnver -h)}:#"Part of zconfig $fn_ref ($fn_date)"}}" 1 "fn -h includes zconfig version"
+assert_eq "${#${(@M)${(@f)$(ZDOTDIR=$REPO_DIR fnver -h)}:#"Part of zconfig $fn_ref ($fn_date)"*}}" 1 "fn -h includes zconfig version"
 local fn_nogit=$(mktemp -d)
 assert_eq "$(ZDOTDIR=$fn_nogit fnver -v)" "fnver 1.2.3" "fn -v falls back when ZDOTDIR is not a git repo"
 assert_eq "${#${(@M)${(@f)$(ZDOTDIR=$fn_nogit fnver -h)}:#Part of zconfig*}}" 0 "fn -h omits zconfig line outside git repo"
 rm -rf $fn_nogit
 unfunction fnver
+
+## source_cached_init (lib/compile.zsh)
+local sci_dir=$(mktemp -d)
+local sci_dep=$sci_dir/dep
+local sci_cache=$sci_dir/sub/init.zsh
+local sci_count=$sci_dir/count
+print "dep1" > $sci_dep
+print 0 > $sci_count
+_sci_gen() {
+    local -i n=$(cat $sci_count)
+    print $(( n + 1 )) > $sci_count
+    print "SCI_VAL=v$(( n + 1 ))"
+}
+# First run generates, compiles and sources
+assert_ok source_cached_init "$sci_cache" "$sci_dep" -- _sci_gen
+assert_eq "$SCI_VAL" "v1" "source_cached_init: first run sources generated code"
+assert_ok test -f "${sci_cache}.zwc"
+assert_eq "$(cat $sci_count)" "1" "source_cached_init: ran generator once"
+# Second run uses cache without calling generator
+SCI_VAL=""
+assert_ok source_cached_init "$sci_cache" "$sci_dep" -- _sci_gen
+assert_eq "$SCI_VAL" "v1" "source_cached_init: second run reuses cache"
+assert_eq "$(cat $sci_count)" "1" "source_cached_init: generator not re-run when fresh"
+# Missing .zwc is rebuilt without re-running generator
+rm -f "${sci_cache}.zwc"
+assert_ok source_cached_init "$sci_cache" "$sci_dep" -- _sci_gen
+assert_ok test -f "${sci_cache}.zwc"
+assert_eq "$(cat $sci_count)" "1" "source_cached_init: missing .zwc recompiled without regenerating"
+# Newer dependency triggers rebuild
+touch -t 202001010000 "$sci_cache"
+assert_ok source_cached_init "$sci_cache" "$sci_dep" -- _sci_gen
+assert_eq "$SCI_VAL" "v2" "source_cached_init: newer dep triggers rebuild"
+assert_eq "$(cat $sci_count)" "2" "source_cached_init: generator ran again"
+# Swapped symlink to an older-mtime binary (Homebrew upgrade) triggers rebuild
+local sci_v1=$sci_dir/bin_v1 sci_v2=$sci_dir/bin_v2 sci_link=$sci_dir/tool
+print "v1" > $sci_v1
+print "v2" > $sci_v2
+touch -t 202001010000 "$sci_v1" "$sci_v2"
+ln -s "$sci_v1" "$sci_link"
+local sci_sym_cache=$sci_dir/sym_init.zsh
+assert_ok source_cached_init "$sci_sym_cache" "$sci_link" -- _sci_gen
+assert_eq "$SCI_VAL" "v3" "source_cached_init: initial symlink build"
+ln -sf "$sci_v2" "$sci_link"
+assert_ok source_cached_init "$sci_sym_cache" "$sci_link" -- _sci_gen
+assert_eq "$SCI_VAL" "v4" "source_cached_init: swapped symlink with older target triggers rebuild"
+# Failed rebuild keeps and still loads previous working cache
+SCI_VAL=""
+touch -t 202001010000 "$sci_cache"
+assert_ok source_cached_init "$sci_cache" "$sci_dep" -- false
+assert_eq "$SCI_VAL" "v2" "source_cached_init: failed rebuild still loads previous cache"
+assert_eq "${${(@f)$(cat $sci_cache)}[-1]}" "SCI_VAL=v2" "source_cached_init: failed rebuild keeps previous cache content"
+# Failed initial build (no previous cache) returns 1
+assert_fail source_cached_init "$sci_dir/missing_init.zsh" "$sci_dep" -- false
+assert_rc 2 source_cached_init "$sci_cache" "$sci_dep"
+rm -rf $sci_dir
+unset SCI_VAL
+unfunction _sci_gen
+
+## inc/completion.zsh refreshes dump after 24h and detects new fpath completions
+local comp_dir=$(mktemp -d)
+mkdir -p $comp_dir/cache $comp_dir/fpath
+local comp_out
+comp_out=$(env CACHEDIR=$comp_dir/cache FDIR=$comp_dir/fpath INC=$REPO_DIR/inc zsh -fc '
+    source $INC/zfiles.zsh
+    # Only the directory with compinit: insecure system dirs would abort it without a terminal
+    fpath=($FDIR $^fpath/compinit(N:h))
+    # 1. Cold run builds dump
+    source $INC/completion.zsh
+    [[ -s $CACHEDIR/zcompdump && -f $CACHEDIR/zcompdump.zwc ]] || { print "fail:cold"; exit 1 }
+    # 2. Age dump past 24h: next run must refresh its mtime so subsequent runs stay fast
+    touch -t 202001010000 $CACHEDIR/zcompdump
+    source $INC/completion.zsh
+    local -a refreshed=($CACHEDIR/zcompdump(N.mh-24L+0))
+    (( ${#refreshed} )) || { print "fail:refresh"; exit 1 }
+    # 3. Adding a new completion file to an fpath dir while dump is still fresh (<24h)
+    #    must still trigger full compinit via the fpath -nt dump check
+    sleep 1
+    print "#compdef _ztest_new_cmd\n_ztest_new_cmd() { :; }" > $FDIR/_ztest_new_cmd
+    source $INC/completion.zsh
+    (( ${+_comps[_ztest_new_cmd]} )) || { print "fail:newcomp"; exit 1 }
+    print "ok"
+')
+assert_eq "$comp_out" "ok" "inc/completion.zsh refreshes after 24h and picks up new fpath completions"
+rm -rf $comp_dir
+
+## apps/ssh.zsh keeps existing SSH_AUTH_SOCK and skips missing socket
+local ssh_home=$(mktemp -d)
+local ssh_out
+ssh_out=$(env CONFDIR=$ssh_home SSH_AUTH_SOCK=/tmp/agent.sock REPO=$REPO_DIR zsh -fc '
+    source $REPO/tests/run.zsh --lib-only
+    source $REPO/apps/ssh.zsh
+    print -r -- "$SSH_AUTH_SOCK"
+')
+assert_eq "$ssh_out" "/tmp/agent.sock" "apps/ssh.zsh preserves existing SSH_AUTH_SOCK"
+ssh_out=$(env -u SSH_AUTH_SOCK CONFDIR=$ssh_home REPO=$REPO_DIR zsh -fc '
+    source $REPO/tests/run.zsh --lib-only
+    source $REPO/apps/ssh.zsh
+    print -r -- "${+SSH_AUTH_SOCK}"
+')
+assert_eq "$ssh_out" "0" "apps/ssh.zsh does not export non-existent socket"
+rm -rf $ssh_home
+
+## inc/path.zsh respects custom CARGO_HOME
+local cargo_home=$(mktemp -d)
+mkdir -p $cargo_home/bin
+local cargo_pos
+cargo_pos=$(env CARGO_HOME=$cargo_home INC=$REPO_DIR/inc zsh -fc '
+    source $INC/zfiles.zsh; source $INC/xdg.zsh; source $INC/zconfig.zsh; source $INC/env.zsh; source $INC/path.zsh
+    local -i ic=${path[(Ie)$CARGO_HOME/bin]} iu=${path[(Ie)/usr/bin]}
+    (( ic > 0 && ic < iu )) && print ok || print bad
+')
+assert_eq "$cargo_pos" "ok" "inc/path.zsh places custom CARGO_HOME/bin before /usr/bin"
+rm -rf $cargo_home
 

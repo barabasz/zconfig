@@ -89,6 +89,20 @@ heavytool() {
 }
 ```
 
+## Cached Init Script Pattern
+
+For tools whose init script must run on startup (hooks, keybindings, prompt),
+cache and compile the generated output with `source_cached_init` instead of
+running `eval "$(tool init zsh)"` every time:
+
+```zsh
+# apps/mytool.zsh, between the tracking calls
+source_cached_init "$ZSH_CACHE_DIR/mytool_init.zsh" "${commands[mytool]}" -- mytool init zsh
+```
+
+Pass additional dependency files (such as a theme or config file) before `--`
+so edits trigger a rebuild automatically.
+
 ## Plugin with Configuration
 
 ```zsh

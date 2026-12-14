@@ -9,7 +9,33 @@ zfile_track_start ${0:A}
 ##
 
 autoload -Uz compinit
-compinit -d $CACHEDIR/zcompdump
+() {
+    setopt localoptions noaliases
+    local dump="$CACHEDIR/zcompdump"
+    [[ -d ${dump:h} ]] || mkdir -p "${dump:h}"
+
+    # Run full compinit (with compaudit) when the dump is missing, older than
+    # 24h, or any fpath directory changed (e.g. after brew install)
+    local -a fresh=($dump(N.mh-24L+0))
+    if (( ${#fresh} )); then
+        local dir
+        for dir in $fpath; do
+            [[ $dir -nt $dump ]] && { fresh=(); break }
+        done
+    fi
+    if (( ${#fresh} )); then
+        compinit -C -d "$dump"
+    else
+        compinit -d "$dump"
+        # compinit leaves a valid dump untouched, so refresh mtime for the 24h window
+        [[ -f $dump ]] && touch "$dump"
+    fi
+
+    # Compile dump to .zwc when newer so loading it on startup is faster too
+    if [[ -s $dump && ( ! -f $dump.zwc || $dump -nt $dump.zwc ) ]]; then
+        LC_ALL=C zcompile "$dump" 2>/dev/null
+    fi
+}
 
 zstyle ':completion:*:*:*:*:*' menu select
 zstyle ':completion:*' auto-description 'specify: %d'
@@ -25,5 +51,5 @@ zstyle ':completion:*' use-compctl false
 zstyle ':completion:*' verbose true
 zstyle ':completion:*:kill:*' command 'ps -u $USER -o pid,%cpu,tty,cputime,cmd'
 
-# shell files tracking - keep at the end
+# Shell files tracking - keep at the end
 zfile_track_end ${0:A}

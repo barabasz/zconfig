@@ -182,5 +182,73 @@ clean_zsh_config() {
     prints "Compiled files cleaned."
 }
 
+## Cached init scripts
+
+# Generate, compile, and source a cached shell init script (e.g. fzf, oh-my-posh, zoxide)
+# Rebuilds when missing, when a resolved dependency path changes (e.g. Homebrew upgrade
+# swapping a symlink to an older-built binary), or when any dependency file is newer.
+# If a rebuild fails and a previous cache exists, the previous cache is still sourced.
+# Usage: source_cached_init <cache_file> <dep_file>... -- <command> [args...]
+# Example: source_cached_init "$ZSH_CACHE_DIR/zoxide_init.zsh" "${commands[zoxide]}" -- zoxide init zsh
+# Returns: 0 success (including fallback to previous cache), 1 failed with no cache, 2 invalid usage
+source_cached_init() {
+    (( ARGC >= 4 )) || { _lib_usage "source_cached_init <cache_file> <dep>... -- <cmd> [args...]"; return }
+    local _sci_cache=$1
+    shift
+    local -a _sci_deps=()
+    while (( ARGC )) && [[ $1 != -- ]]; do
+        _sci_deps+=("$1")
+        shift
+    done
+    (( ARGC >= 2 )) && [[ $1 == -- ]] || { _lib_usage "source_cached_init <cache_file> <dep>... -- <cmd> [args...]"; return }
+    shift
+
+    local _sci_dir=${_sci_cache:h}
+    [[ -d $_sci_dir ]] || mkdir -p "$_sci_dir" || return 1
+
+    # Fingerprint resolved paths so symlink swaps (e.g. Homebrew Cellar versions) invalidate the cache
+    local -a _sci_resolved=(${_sci_deps:A})
+    local _sci_header="# zconfig-cache: ${(j:|:)_sci_resolved}"
+
+    local -i _sci_rebuild=0
+    local _sci_dep _sci_first=""
+    if [[ ! -s $_sci_cache ]]; then
+        _sci_rebuild=1
+    else
+        IFS= read -r _sci_first < "$_sci_cache"
+        if [[ $_sci_first != $_sci_header ]]; then
+            _sci_rebuild=1
+        else
+            for _sci_dep in $_sci_deps; do
+                if [[ -f $_sci_dep && $_sci_dep -nt $_sci_cache ]]; then
+                    _sci_rebuild=1
+                    break
+                fi
+            done
+        fi
+    fi
+
+    if (( _sci_rebuild )); then
+        local _sci_out
+        if _sci_out=$("$@") && [[ -n $_sci_out ]]; then
+            local _sci_tmp="${_sci_cache}.tmp.$$"
+            if print -r -- "$_sci_header" >| "$_sci_tmp" && print -r -- "$_sci_out" >> "$_sci_tmp"; then
+                if command mv -f -- "$_sci_tmp" "$_sci_cache"; then
+                    compile_file "$_sci_cache"
+                else
+                    command rm -f -- "$_sci_tmp"
+                fi
+            else
+                command rm -f -- "$_sci_tmp"
+            fi
+        fi
+        [[ -s $_sci_cache ]] || return 1
+    elif needs_compile "$_sci_cache"; then
+        compile_file "$_sci_cache"
+    fi
+
+    source "$_sci_cache"
+}
+
 # Shell files tracking - keep at the end
 zfile_track_end ${0:A}

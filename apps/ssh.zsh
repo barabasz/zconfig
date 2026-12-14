@@ -10,7 +10,8 @@ is_installed ssh || return
 zfile_track_start ${0:A}
 
 export SSH_HOME="$CONFDIR/ssh"
-export SSH_AUTH_SOCK="$SSH_HOME/ssh_auth.sock"
+# Keep an existing agent socket (launchd, ssh -A forwarding, 1Password, gpg-agent)
+[[ -z ${SSH_AUTH_SOCK:-} && -S "$SSH_HOME/ssh_auth.sock" ]] && export SSH_AUTH_SOCK="$SSH_HOME/ssh_auth.sock"
 
 # Shell files tracking - keep at the end
 zfile_track_end ${0:A}

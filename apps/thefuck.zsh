@@ -11,8 +11,8 @@ zfile_track_start ${0:A}
 
 fuck() {
     unfunction fuck
-    eval $(thefuck --alias)
-    fuck $@
+    eval "$(thefuck --alias)"
+    fuck "$@"
 }
 
 # Shell files tracking - keep at the end

@@ -21,9 +21,6 @@ alias help='zhelp'
 # Applications - Unconditional Aliases
 # (Defining these is virtually free. If the tool is missing, the alias just fails when run)
 
-# 7zip
-alias 7z='7zz'
-
 # Brew
 alias brewu='brew update && brew upgrade && brew missing && brew autoremove && brew cleanup && brew doctor'
 
@@ -70,6 +67,9 @@ alias ytdl='yt-dlp'
 
 ## Shadowing Aliases (Require checks)
 # We use direct hash lookup (( ${+commands[cmd]} )) which is faster than calling is_installed function
+
+# 7zz -> 7z
+(( ${+commands[7zz]} )) && alias 7z='7zz'
 
 # bat -> cat
 (( ${+commands[bat]} )) && alias bat='bat -n' cat='bat'

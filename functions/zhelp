@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Display helpful commands and documentation for zconfig"
     [desc]="Shows an overview of useful zconfig commands, plugin management
             tools, and documentation resources."
-    [version]="0.3.6"
+    [version]="0.3.7"
     [created]="2025"
-    [modified]="2026-02-02"
+    [modified]="2026-12-14"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -24,7 +24,7 @@ _zhelp_header() {
 }
 
 _zhelp_print() {
-    for cmd in ${(k)help_cmds}; do
+    for cmd in ${(ko)help_cmds}; do
         printf "  ${g}%-15s${x}  %s\n" "$cmd" "${help_cmds[$cmd]}"
     done
 }
@@ -39,15 +39,20 @@ printt "Zsh-Config Help" $y $g
 # Useful Commands
 _zhelp_header "Useful Commands"
 help_cmds=(
-    "zdoc"       "View zconfig documentation"
+    "zapp"       "Install applications and link their configuration"
+    "zcheck"     "Check zconfig installation and health"
     "zconfig"    "Edit zsh config files"
-    "zcheck"     "Check zconfig for errors"
-    "zinfo"      "Display help for zconfig functions"
+    "zdoc"       "View zconfig documentation"
+    "zdotfiles"  "Clone the dotfiles repository with app configuration"
     "zfiles"     "Show loaded shell files with status and load time"
+    "zgit"       "Git wrapper for bulk operations on repositories"
+    "zinfo"      "Display version, path, and description of any command"
     "zman"       "List all zconfig functions"
     "zspeed"     "Measure zsh startup performance"
-    "zupdate"    "Update zconfig and all plugins"
+    "zupdate"    "Update zconfig, plugins, and system packages"
     "zwhere"     "Find where a command is defined"
+    "myip"       "Show local (LAN) and public (WAN) IP addresses"
+    "sslinfo"    "Inspect SSL/TLS certificates"
 )
 _zhelp_print
 

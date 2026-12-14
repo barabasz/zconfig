@@ -19,14 +19,14 @@ _zconfig_setup_path() {
 
     ## Highest priority (venvs and language runtimes)
     path_components+=(
-        $VENVDIR/python/bin(N) # 1. Main Python venv
-        $HOME/.cargo/bin(N)    # 2. Rust / Cargo
+        $VENVDIR/python/bin(N)             # 1. Main Python venv
+        ${CARGO_HOME:-$HOME/.cargo}/bin(N) # 2. Rust / Cargo
     )
 
     ## Platform-specific paths and Homebrew completions
     if [[ $OSTYPE == darwin* ]]; then
         path_components+=(
-            /opt/homebrew/opt/python@3.14/libexec/bin(N) # 3. Homebrew Python fallback (before /usr/bin)
+            /opt/homebrew/opt/python@3/libexec/bin(N) # 3. Homebrew Python fallback (before /usr/bin)
             /opt/homebrew/bin(N)
             /opt/homebrew/sbin(N)
             $BINDIR(N)

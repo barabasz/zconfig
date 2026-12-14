@@ -9,7 +9,7 @@ is_installed zoxide || return
 # Shell files tracking - keep at the top (after guards)
 zfile_track_start ${0:A}
 
-eval "$(zoxide init zsh)"
+source_cached_init "$ZSH_CACHE_DIR/zoxide_init.zsh" "${commands[zoxide]}" -- zoxide init zsh
 
 # Shell files tracking - keep at the end
 zfile_track_end ${0:A}
