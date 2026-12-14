@@ -314,8 +314,10 @@ mkdir -p $comp_dir/cache $comp_dir/fpath
 local comp_out
 comp_out=$(env CACHEDIR=$comp_dir/cache FDIR=$comp_dir/fpath INC=$REPO_DIR/inc zsh -fc '
     source $INC/zfiles.zsh
-    # Only the directory with compinit: insecure system dirs would abort it without a terminal
-    fpath=($FDIR $^fpath/compinit(N:h))
+    # Only the system dirs with compinit and _main_complete (separate on Debian/Ubuntu);
+    # skipping site-functions avoids insecure dirs aborting compinit without a terminal
+    typeset -U fpath
+    fpath=($FDIR $^fpath/(compinit|_main_complete)(N:h))
     # 1. Cold run builds dump
     source $INC/completion.zsh
     [[ -s $CACHEDIR/zcompdump && -f $CACHEDIR/zcompdump.zwc ]] || { print "fail:cold"; exit 1 }
