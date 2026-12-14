@@ -572,6 +572,7 @@ Notes
   Timestamps use ISO 8601 format...
 
 function_name ver. 1.0.0 (2026-02-02) © 2025-2026 Your Name (license: MIT)
+Part of zconfig v1.1.0 (2026-02-02)
 This function is defined in /path/to/function
 ```
 

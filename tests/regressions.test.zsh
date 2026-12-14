@@ -234,3 +234,20 @@ for zcfg_line in "${(@f)$(cat $REPO_DIR/functions/zconfig)}"; do
 done
 assert_eq "${zcfg_missing[*]}" "" "all files listed in functions/zconfig exist"
 
+## fn.zsh -v and -h include zconfig git version when available
+fnver() {
+    local -A _fn=([info]="test" [version]="1.2.3")
+    local -a _fn_args=() _fn_opts=() _fn_commands=() _fn_examples=()
+    local -A opts=() args=()
+    _fn_init "$@" || return $REPLY
+}
+get_git_version "$REPO_DIR" >/dev/null
+local fn_ref=${reply[1]} fn_date=${reply[2]}
+assert_eq "$(ZDOTDIR=$REPO_DIR fnver -v)" "fnver 1.2.3 (zconfig $fn_ref, $fn_date)" "fn -v includes zconfig version"
+assert_eq "${#${(@M)${(@f)$(ZDOTDIR=$REPO_DIR fnver -h)}:#"Part of zconfig $fn_ref ($fn_date)"}}" 1 "fn -h includes zconfig version"
+local fn_nogit=$(mktemp -d)
+assert_eq "$(ZDOTDIR=$fn_nogit fnver -v)" "fnver 1.2.3" "fn -v falls back when ZDOTDIR is not a git repo"
+assert_eq "${#${(@M)${(@f)$(ZDOTDIR=$fn_nogit fnver -h)}:#Part of zconfig*}}" 0 "fn -h omits zconfig line outside git repo"
+rm -rf $fn_nogit
+unfunction fnver
+

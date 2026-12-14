@@ -8,7 +8,7 @@ zfile_track_start ${0:A}
 # Function metadata and argument parsing library
 # Provides standardized help generation, option parsing, argument validation, and type checking.
 # Depends on: print.zsh (printe, printi), color variables ($r, $g, $y, $c, $p, $x),
-#             zsh/parameter (functions_source)
+#             zsh/parameter (functions_source); optional: git.zsh (get_git_version)
 # Documentation: docs/FN.md
 ##
 
@@ -933,14 +933,39 @@ _fn_usage() {
 
     [[ -n "$footer" ]] && print "$footer"
 
+    if _fn_zconfig_version; then
+        if [[ -n ${reply[2]} ]]; then
+            print "Part of ${g}zconfig${x} ${c}${reply[1]}${x} (${reply[2]})"
+        else
+            print "Part of ${g}zconfig${x} ${c}${reply[1]}${x}"
+        fi
+    fi
+
     local file=$(_fn_get_file)
     [[ -n "$file" ]] && print "This function is defined in ${c}${file}${x}"
+}
+
+# Get zconfig repository version for -h and -v output (internal)
+# Usage: _fn_zconfig_version
+# Sets: REPLY and reply=(ref date) from get_git_version
+# Returns: 0 available, 1 unavailable
+_fn_zconfig_version() {
+    [[ -n ${ZDOTDIR:-} ]] && (( ${+functions[get_git_version]} )) || return 1
+    get_git_version "$ZDOTDIR" >/dev/null
 }
 
 # _fn_version - Print version string
 _fn_version() {
     if [[ -n "${_fn[version]}" ]]; then
-        print "$g${_fn[name]}$x ${_fn[version]}"
+        local zver=""
+        if _fn_zconfig_version; then
+            if [[ -n ${reply[2]} ]]; then
+                zver=" (zconfig ${reply[1]}, ${reply[2]})"
+            else
+                zver=" (zconfig ${reply[1]})"
+            fi
+        fi
+        print "$g${_fn[name]}$x ${_fn[version]}${zver}"
     else
         print "$g${_fn[name]}$x: version not set"
     fi
