@@ -38,11 +38,11 @@ local -i rc port server_pid=0
 # Usage: _zget_serve <port>   Request headers go to $tmp/request
 _zget_serve() {
     local -i fd
-    local line target type extra code
+    local line target type extra code body
     ztcp -l $1 || return 1
     local -i listener=$REPLY
     while ztcp -a $listener; do
-        fd=$REPLY target="" type=image/jpeg extra="" code="200 OK"
+        fd=$REPLY target="" type=image/jpeg extra="" code="200 OK" body=data
         : > $tmp/request
         while IFS= read -r -u $fd line; do
             line=${line%$'\r'}
@@ -56,11 +56,13 @@ _zget_serve() {
             /hidden*) code="302 Found" extra=$'Location: /.zlogin\r\n' ;;
             /cdn*) code="302 Found" extra=$'Location: /0a1b2c\r\n' ;;
             /named*) extra=$'Content-Disposition: attachment; filename="report.pdf"\r\n' type=application/pdf ;;
-            /webp*) type=image/webp ;;
-            /login*) type="text/html; charset=utf-8" ;;
+            # The declared type is wrong on purpose: the content decides
+            /webp*) type=image/png body=$'RIFF\x04\0\0\0WEBPVP8 ' ;;
+            /status/*) code="${target:t} Test" ;;
+            /login*|/wiki/*) type="text/html; charset=utf-8" ;;
             /short*) extra=$'Content-Length: 100\r\n' ;;
         esac
-        print -rn -u $fd -- "HTTP/1.1 $code"$'\r\n'"Content-Type: $type"$'\r\n'"${extra}Connection: close"$'\r\n\r\n'"data" 2>/dev/null
+        print -rn -u $fd -- "HTTP/1.1 $code"$'\r\n'"Content-Type: $type"$'\r\n'"${extra}Connection: close"$'\r\n\r\n'"$body" 2>/dev/null
         ztcp -c $fd
     done
 }
@@ -161,17 +163,56 @@ assert_eq "$rc $(_zget_files)" "1 " "interrupted download"
 _zget_run file:///etc/hosts
 assert_eq "$rc $(_zget_files)" "2 " "only http, https and ftp"
 
-## Type of the content
+## Format and extension
 
-_zget_run $base/webp.jpg
-assert_eq "$rc ${${(M)out:#*sent image/webp, not a .jpg*}:+warned}" "0 warned" "WebP under a .jpg name"
+_zget_reset
+_zget_run "$base/webp/cat.jpg?w=8"
+assert_eq "$rc $(_zget_files) ${${(M)out:#*sent WebP instead of .jpg*}:+warned}" "0 cat.webp warned" "real extension of an image"
+assert_eq "${${(M)out:#*asks for this format*}:+hint}" "" "no hint if the URL does not ask for WebP"
+_zget_run -f "$base/webp/cat.jpg?q=w_8/f_webp"
+assert_eq "${${(M)out:#*asks for this format*}:+hint}" hint "hint if the URL asks for WebP"
+_zget_reset
+_zget_run -o cat.png $base/webp/cat.jpg
+assert_eq "$(_zget_files) ${${(M)out:#*sent WebP, not a .png*}:+warned}" "cat.png warned" "the name from --output is kept"
+_zget_reset
+_zget_run -o cat $base/webp/cat.jpg
+assert_eq "$rc $(_zget_files) ${${(M)out:#*sent*}:+warned}" "0 cat " "--output without an extension"
+_zget_reset
+_zget_run $base/webp/123
+assert_eq "$(_zget_files)" 123.webp "missing extension of an image"
+_zget_reset
+_zget_run "$base/wiki/User:Chepry?skin=x"
+assert_eq "$(_zget_files)" User:Chepry.html "missing extension of a web page"
+_zget_reset
+_zget_run $base/wiki/Dr._House
+assert_eq "$(_zget_files)" Dr._House.html "a dot does not always start an extension"
+_zget_reset
 _zget_run $base/login.zip
-assert_eq "${${(M)out:#*sent text/html, not a .zip*}:+warned}" warned "web page instead of a file"
+assert_eq "$(_zget_files) ${${(M)out:#*sent a web page, not a .zip*}:+warned}" "login.zip warned" "web page instead of a file"
+
+## Error messages
+
+# Usage: _error_check <expected text> <url>   One line, without messages of curl
+_error_check() {
+    _zget_run $2
+    assert_eq "${out%$'\n'REPLY=*}" "ERR $1" "message for $2"
+}
+local ICO_ERROR=ERR PRINT_ICON_SPACE=" "
+_error_check "Access denied (403): $base/status/403" $base/status/403
+_error_check "Not found (404): $base/status/404" $base/status/404
+_error_check "Too many requests, try again later (429): $base/status/429" $base/status/429
+_error_check "The server refused the request (400): $base/status/400" $base/status/400
+_error_check "Server error (503): $base/status/503" $base/status/503
+_error_check "Download interrupted: $base/short.jpg" $base/short.jpg
+_error_check "Cannot connect to: 127.0.0.1:1" http://127.0.0.1:1/a
+_error_check "Not a URL: wwfwdwd (zget accepts only http, https, ftp and ftps)" wwfwdwd
+_error_check "Not a URL: example.com/a.png. Did you mean https://example.com/a.png?" example.com/a.png
+
 _zget_reset
 _zget_run -q $base/image.jpg
 assert_eq "$rc $out" "0 REPLY=image.jpg" "--quiet prints nothing"
 _zget_run -q $base/webp.jpg
-assert_eq "${${(M)out:#*image/webp*}:+warned}" warned "--quiet keeps warnings"
+assert_eq "${${(M)out:#*WebP*}:+warned}" warned "--quiet keeps warnings"
 
 ## Clipboard
 
@@ -186,5 +227,5 @@ assert_eq "$rc ${${(M)out:#*secret*}:+shown}" "1 " "other clipboard content is n
 kill $server_pid 2>/dev/null
 wait $server_pid 2>/dev/null
 rm -rf $tmp
-unfunction _name_check _zget_serve _zget_run _zget_files _zget_reset
+unfunction _error_check _name_check _zget_serve _zget_run _zget_files _zget_reset
 _CLIP_COPY_CMD=() _CLIP_PASTE_CMD=()

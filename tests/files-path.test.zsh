@@ -56,3 +56,22 @@ path_remove "$tmp/[ab]"
 assert_eq "${path[*]}" "$tmp/a $tmp/b" "remove with [ab] is exact"
 path=($saved_path)
 command rm -r -- $tmp
+
+## get_image_type looks at the content, not at the name
+local img=$(mktemp)
+local -A heads=(
+    jpg $'\xff\xd8\xff\xe0\0\x10JFIF\0\x01'  png $'\x89PNG\r\n\x1a\n\0\0\0\rIHDR'
+    gif 'GIF89a123456'  webp $'RIFF\x24\xff\0\0WEBPVP8 '  avif $'\0\0\0\x20ftypavif\0\0'
+)
+local kind
+for kind in ${(k)heads}; do
+    print -rn -- "$heads[$kind]" > $img
+    assert_eq "$(get_image_type $img)" $kind "get_image_type: $kind"
+done
+print -n "text" > $img
+assert_rc 1 get_image_type $img
+: > $img
+assert_rc 1 get_image_type $img
+rm -f $img
+assert_rc 1 get_image_type $img
+assert_rc 2 get_image_type

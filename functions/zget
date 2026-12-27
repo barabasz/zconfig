@@ -6,14 +6,18 @@
 local -A _fn=(
     [info]="Download a file from a URL to the current directory"
     [desc]="Saves the file under the name given by the server, or taken from the URL.
-            Without an argument, the URL is taken from the clipboard."
-    [version]="0.1.0"
+            Without an argument, the URL is taken from the clipboard.
+            Images are saved with the extension of their real format, unless
+            the name is given with --output."
+    [version]="0.2.0"
     [created]="2026-12-27"
     [modified]="2026-12-27"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="curl"
-    [notes]="Protocol (https://) is added automatically if missing.
+    [notes]="The URL must start with http://, https://, ftp:// or ftps://.
+            Pages that require signing in cannot be downloaded: zget has no access
+            to the cookies of a browser.
             REPLY is set to the path of the saved file."
 )
 
@@ -46,7 +50,8 @@ local -i force=${+opts[force]} quiet=${+opts[quiet]}
 
 ## URL
 
-local url=${args[url]:-}
+local url=${args[url]:-} host
+local url_pattern='(#i)(http|https|ftp|ftps)://[^[:space:]]##'
 if [[ -z $url ]]; then
     _clip_detect
     if (( ${#_CLIP_PASTE_CMD} )); then
@@ -56,20 +61,29 @@ if [[ -z $url ]]; then
         read -r "url?URL: "
     fi
     url=${${url##[[:space:]]#}%%[[:space:]]#}
-    # Neither guessed nor printed: the clipboard may hold a password
-    if [[ $url != (#i)(http|https|ftp)://[^[:space:]]## ]]; then
+    # Not printed: the clipboard may hold a password
+    if [[ $url != ${~url_pattern} ]]; then
         printe "No URL given, and none in the clipboard."
         return 1
     fi
     (( quiet )) || printi "URL: ${c}${url//\\/\\\\}${x}"
 fi
-[[ $url == *://* ]] || url="https://$url"
-if [[ $url != (#i)(http|https|ftp)://[^[:space:]]## ]]; then
-    printe "Invalid URL: ${c}${url//\\/\\\\}${x}"
+local shown_url="${c}${url//\\/\\\\}${x}"
+if [[ $url != ${~url_pattern} ]]; then
+    if [[ $url == [[:alnum:].-]##.[[:alpha:]](#c2,)(|:<->)(|[/?\#][^[:space:]]#) ]]; then
+        printe "Not a URL: $shown_url. Did you mean ${c}https://${url//\\/\\\\}${x}?"
+    else
+        printe "Not a URL: $shown_url (zget accepts only http, https, ftp and ftps)"
+    fi
     return 2
 fi
 
 ## Target
+
+# Image extensions and the formats they stand for
+local -A formats=(jpg jpg jpeg jpg jpe jpg jfif jpg png png apng png gif gif webp webp avif avif)
+local -A labels=(jpg JPEG png PNG gif GIF webp WebP avif AVIF)
+local html='(text/html|application/xhtml+xml)'
 
 # An empty name means: known only after the download
 local dir=. name=""
@@ -121,23 +135,56 @@ local target="" tmp_dir=""
     # Headers stay the default ones of curl: a browser's Accept header makes
     # servers send WebP instead of the requested JPEG or PNG
     local -a curl_opts=(--fail --location --globoff --output $tmp_dir/file --dump-header $tmp_dir/headers)
+    local -a info
+    local out_format='%{http_code}\n%{url_effective}\n%{content_type}\n%{errormsg}'
+    local -i curl_status
     if (( quiet )) || [[ ! -t 2 ]]; then
-        curl_opts+=(--silent --show-error)
+        info=("${(@f)$(command curl $curl_opts --silent --write-out $out_format -- "$url" 2>/dev/null)}")
+        curl_status=$status
     else
-        curl_opts+=(--progress-bar)
+        # Erase the progress bar and any message of curl afterwards: remember
+        # the position and clear everything from there. Room for a few lines is
+        # made first, because scrolling would shift the remembered position
+        print -nu2 '\n\n\n\n\e[4A\e7'
+        info=("${(@f)$(command curl $curl_opts --progress-bar --write-out $out_format -- "$url")}")
+        curl_status=$status
+        print -nu2 '\e8\e[J'
     fi
-    local info
-    info=$(command curl $curl_opts --write-out '%{url_effective}\n%{content_type}' -- "$url")
-    if (( status != 0 )); then
-        printe "Download failed: ${c}${url//\\/\\\\}${x}"
+    local final_url=$info[2] mime=${(L)info[3]%%[;[:space:]]*}
+    if (( curl_status != 0 )); then
+        host=${${${final_url:-$url}#*://}%%[/?\#]*}
+        host="${c}${${host##*@}//\\/\\\\}${x}"
+        # FTP has its own response codes
+        local -i code=0
+        [[ $final_url == (#i)http* ]] && code=$info[1]
+        # The HTTP code goes first: for the same answer of the server, the exit
+        # status of curl depends on the version of HTTP
+        case $code in
+            401|403) printe "Access denied ($code): $shown_url" ;;
+            404|410) printe "Not found ($code): $shown_url" ;;
+            429) printe "Too many requests, try again later ($code): $shown_url" ;;
+            4??) printe "The server refused the request ($code): $shown_url" ;;
+            5??) printe "Server error ($code): $shown_url" ;;
+            *)
+                case $curl_status:$code in
+                    6:*) printe "Host not found: $host" ;;
+                    (7|28):*) printe "Cannot connect to: $host" ;;
+                    (51|60):*) printe "Certificate problem: $host" ;;
+                    23:*) printe "Cannot write the file (disk full?)" ;;
+                    18:*|(55|56|92):2??) printe "Download interrupted: $shown_url" ;;
+                    *) printe "Download failed: ${${(j: :)info[4,-1]}//\\/\\\\} (curl $curl_status)" ;;
+                esac
+                ;;
+        esac
         return 1
     fi
-    local final_url=${info%%$'\n'*} mime=${(L)${info#*$'\n'}%%[;[:space:]]*}
     # An empty response leaves no file
     [[ -e $tmp_dir/file ]] || : > $tmp_dir/file
 
     ## File name
 
+    local image="" wrong_ext=""
+    get_image_type $tmp_dir/file >/dev/null && image=$REPLY
     if [[ -z $name ]]; then
         # Every redirect adds its own block of headers; only the last one counts
         local line disposition=""
@@ -160,6 +207,17 @@ local target="" tmp_dir=""
             [[ $name != $own_name ]] && name=${name##.#}
         fi
         : ${name:=index.html}
+
+        # In "Dr._House" or "v1.2" the part after the dot is not an extension
+        local own_ext=${(L)name:e}
+        [[ $own_ext == [[:alnum:]](#c1,8) && $own_ext != <-> ]] || own_ext=""
+        if [[ -z $own_ext && -n $image ]]; then
+            name+=.$image
+        elif [[ -z $own_ext && $mime == ${~html} ]]; then
+            name+=.html
+        elif [[ -n $image && -n $formats[$own_ext] && $formats[$own_ext] != $image ]]; then
+            name=${name:r}.$image wrong_ext=$own_ext
+        fi
         target=$dir/$name
         target=${${target#./}//\/\///}
         _zget_check_target || return 1
@@ -185,16 +243,18 @@ if (( ! quiet )); then
 fi
 
 # Servers may send another image format, or a web page (e.g. a login form)
-# instead of a file. Other types are not compared: servers often describe
-# files in general terms, such as application/octet-stream
-local ext=${(L)target:e} expected=""
-case $ext in
-    jpg|jpeg) expected="image/(jpeg|jpg|pjpeg)" ;;
-    png|gif|webp|avif) expected="image/(x-|)$ext" ;;
-esac
-if [[ -n $expected && $mime == image/* && $mime != ${~expected} ]] ||
-   [[ -n $ext && $ext != (*htm*|php|asp|aspx|jsp) && $mime == (text/html|application/xhtml+xml) ]]; then
-    printw "The server sent ${c}${mime}${x}, not a ${c}.${ext}${x} file."
+# instead of a file
+local ext=${(L)target:e}
+if [[ -n $wrong_ext ]]; then
+    printw "The server sent $labels[$image] instead of ${c}.${wrong_ext}${x}, so the extension was changed."
+elif [[ -n $image && -n $formats[$ext] && $formats[$ext] != $image ]]; then
+    wrong_ext=$ext
+    printw "The server sent $labels[$image], not a ${c}.${ext}${x} file."
+elif [[ -n $ext && $ext != (*htm*|php|asp|aspx|jsp) && $mime == ${~html} ]]; then
+    printw "The server sent a web page, not a ${c}.${ext}${x} file."
+fi
+if [[ -n $wrong_ext && $image == (webp|avif) && $url == *\?*(#i)$image* ]] && (( ! quiet )); then
+    printi "The URL asks for this format; try it without the part after \"?\"."
 fi
 
 REPLY=${target:a}

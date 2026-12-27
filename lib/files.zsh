@@ -6,7 +6,7 @@ zfile_track_start ${0:A}
 
 ##
 # Filesystem helper functions
-# Depends on: zsh/stat (zstat), math.zsh (format_bytes, used by format_size)
+# Depends on: zsh/stat (zstat), zsh/system (sysread), math.zsh (format_bytes, used by format_size)
 # Getters print the result and also set REPLY (use REPLY to avoid subshells)
 ##
 
@@ -132,6 +132,29 @@ get_file_size() {
     local -a stats
     zstat -A stats +size -- "$1" 2>/dev/null || return 1
     REPLY=$stats[1]
+    print -r -- "$REPLY"
+}
+
+# Get the type of an image from its first bytes, whatever its name says
+# Usage: get_image_type <file>
+# Example: get_image_type photo.png -> webp
+# Output: jpg, png, gif, webp or avif (stdout); also sets REPLY
+# Returns: 0 success, 1 not a readable file or another type, 2 invalid usage
+get_image_type() {
+    (( ARGC == 1 )) || return 2
+    REPLY=""
+    [[ -f $1 && -r $1 ]] || return 1
+    # Bytes, not characters
+    local LC_ALL=C head=""
+    sysread -s 12 head < "$1"
+    case $head in
+        $'\xff\xd8\xff'*) REPLY=jpg ;;
+        $'\x89PNG\r\n\x1a\n'*) REPLY=png ;;
+        GIF8[79]a*) REPLY=gif ;;
+        RIFF????WEBP) REPLY=webp ;;
+        ????ftypavi[fs]) REPLY=avif ;;
+        *) return 1 ;;
+    esac
     print -r -- "$REPLY"
 }
 
