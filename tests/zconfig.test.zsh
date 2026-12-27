@@ -395,6 +395,11 @@ assert_ok _has "$out" $'\nzshrc.zsh: ' $'\nlib/: none\n' $'\nfunctions/: missing
 lines=(${(f)${${out#*\[settings\]$'\n'}%%$'\n\n'*}})
 get_zconfig_settings >/dev/null
 assert_eq "${(j: :)${lines%%:*}}" "${(j: :)${reply%%|*}}" "info --raw lists every setting"
+# Numbers are formatted with LC_NUMERIC=C, but the locale section shows the user's value
+out=$(LANG=en_US.UTF-8 LC_NUMERIC=pl_PL.UTF-8 zconfig info --raw 2>&1)
+assert_ok _has "$out" $'\nLC_NUMERIC: pl_PL.UTF-8\n'
+out=$(LANG=en_US.UTF-8 LC_NUMERIC= zconfig info --raw 2>&1)
+assert_fail _has "$out" $'\nLC_NUMERIC: '
 out=$(unset ZSH_SYS_INFO; zconfig info --raw 2>&1)
 assert_ok _has "$out" $'\nZSH_SYS_INFO: unset (default: 0)\n'
 # Without --raw, but redirected: no colors, and no icon of printi either

@@ -439,6 +439,18 @@ for content in _fn_usage _fn_usage_short; do
 done
 unfunction fndecl fnbare fnouter fnlate
 
+## terminal_program: TERM_PROGRAM first, then what kitty, iTerm2 over ssh and others leave
+_tp() { env -u TERM_PROGRAM -u TERM_PROGRAM_VERSION -u LC_TERMINAL -u LC_TERMINAL_VERSION \
+            -u KITTY_WINDOW_ID -u ALACRITTY_WINDOW_ID -u WT_SESSION TERM=dumb "$@" \
+            zsh -fc "source ${(q)REPO_DIR}/tests/run.zsh --lib-only; terminal_program; print rc=\$status" }
+assert_eq "$(_tp TERM_PROGRAM=iTerm.app TERM_PROGRAM_VERSION=3.5 KITTY_WINDOW_ID=1)" $'iTerm.app 3.5\nrc=0' "terminal_program: TERM_PROGRAM wins"
+assert_eq "$(_tp LC_TERMINAL=iTerm2)" $'iTerm2\nrc=0' "terminal_program: LC_TERMINAL over ssh"
+assert_eq "$(_tp TERM=xterm-kitty)" $'kitty\nrc=0' "terminal_program: kitty from TERM"
+assert_eq "$(_tp KITTY_WINDOW_ID=3)" $'kitty\nrc=0' "terminal_program: kitty from KITTY_WINDOW_ID"
+assert_eq "$(_tp)" $'unknown\nrc=1' "terminal_program: unknown"
+assert_rc 2 terminal_program extra
+unfunction _tp
+
 ## lns never overwrites an earlier backup
 autoload -Uz lns rename-fonts zupdate urlinfo
 local keep=$(mktemp -d)

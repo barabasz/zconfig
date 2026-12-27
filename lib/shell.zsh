@@ -340,6 +340,34 @@ terminal_type() {
     print -r -- "$REPLY"
 }
 
+# Get the terminal program, e.g. for a bug report
+# kitty, Alacritty and Windows Terminal do not set TERM_PROGRAM, and over ssh
+# only TERM and iTerm2's LC_TERMINAL usually arrive, so these are checked too.
+# Usage: terminal_program
+# Output: name and version if known, e.g. "iTerm.app 3.5.0", "kitty" (stdout); also sets REPLY
+# Returns: 0 success, 1 unknown (REPLY="unknown"), 2 invalid usage
+terminal_program() {
+    (( ARGC == 0 )) || return 2
+    if [[ -n ${TERM_PROGRAM:-} ]]; then
+        REPLY="$TERM_PROGRAM${TERM_PROGRAM_VERSION:+ $TERM_PROGRAM_VERSION}"
+    elif [[ -n ${LC_TERMINAL:-} ]]; then
+        REPLY="$LC_TERMINAL${LC_TERMINAL_VERSION:+ $LC_TERMINAL_VERSION}"
+    elif [[ -n ${KITTY_WINDOW_ID:-} || ${TERM:-} == xterm-kitty ]]; then
+        REPLY=kitty
+    elif [[ -n ${ALACRITTY_WINDOW_ID:-} || ${TERM:-} == alacritty ]]; then
+        REPLY=Alacritty
+    elif [[ ${TERM:-} == xterm-ghostty ]]; then
+        REPLY=ghostty
+    elif [[ -n ${WT_SESSION:-} ]]; then
+        REPLY="Windows Terminal"
+    else
+        REPLY=unknown
+        print -r -- "$REPLY"
+        return 1
+    fi
+    print -r -- "$REPLY"
+}
+
 # Check if stdout is a terminal that supports at least 8 colors (terminfo)
 # Usage: is_color_terminal
 # Returns: 0 true, 1 false, 2 invalid usage

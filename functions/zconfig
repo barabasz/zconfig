@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}info${x} describes this installation, e.g. to paste into a bug report, and
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="1.1.1"
+    [version]="1.1.2"
     [created]="2025"
     [modified]="2026-12-27"
     [license]="MIT"
@@ -264,7 +264,9 @@ _zconfig_info() {
         plain=1
         local r="" g="" y="" b="" p="" c="" w="" x=""
     fi
-    # The same numbers in every locale, e.g. for diff between machines
+    # The same numbers in every locale, e.g. for diff between machines;
+    # the user's own value is kept for the locale section
+    local numeric=${LC_NUMERIC:-}
     local LC_NUMERIC=C
     local -a secs keys vals
     local sec value when var entry name
@@ -315,7 +317,8 @@ _zconfig_info() {
     _zconfig_info_add zsh $ZSH_VERSION
     _zconfig_info_add SHELL ${SHELL:-unset}
     _zconfig_info_add TERM ${TERM:-unset}
-    _zconfig_info_add terminal "${TERM_PROGRAM:-unknown}${TERM_PROGRAM_VERSION:+ $TERM_PROGRAM_VERSION}"
+    terminal_program >/dev/null
+    _zconfig_info_add terminal $REPLY
     [[ -o login ]] && value=yes || value=no
     _zconfig_info_add login $value
     [[ -o interactive ]] && value=yes || value=no
@@ -348,7 +351,8 @@ _zconfig_info() {
     _zconfig_info_add LC_ALL ${LC_ALL:-unset}
     for var in LC_CTYPE LC_NUMERIC LC_TIME LC_COLLATE LC_MONETARY LC_MESSAGES LC_PAPER \
                LC_NAME LC_ADDRESS LC_TELEPHONE LC_MEASUREMENT LC_IDENTIFICATION; do
-        [[ -n ${(P)var:-} && ${(P)var} != ${LANG:-} ]] && _zconfig_info_add $var ${(P)var}
+        [[ $var == LC_NUMERIC ]] && value=$numeric || value=${(P)var:-}
+        [[ -n $value && $value != ${LANG:-} ]] && _zconfig_info_add $var $value
     done
 
     sec=dirs
