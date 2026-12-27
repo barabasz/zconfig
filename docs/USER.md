@@ -28,6 +28,22 @@ The `zconfig` command shows the state of these files, and creates or edits them 
 | `zconfig function`, `app`, `lib` | Lists the files of that kind |
 | `zconfig init` | Creates the missing settings files and the empty `lib/`, `functions/` and `apps/` |
 
+For example, `zconfig status` in a shell started before `apps/bat.zsh` was created:
+
+```
+User configuration ~/.config/zconfig
+  zconfig.zsh  loaded        0.09 ms
+  zshenv.zsh   loaded        0.08 ms
+  zshrc.zsh    loaded        0.07 ms
+  zlogin.zsh   not loaded    (login shells only)
+  zlogout.zsh  exists        (loads on logout)
+  lib/         2 libraries   2 loaded  0.21 ms
+  functions/   3 functions   1 hidden by zconfig: zupdate
+  apps/        1 app config  0 loaded  (created after this shell started)
+```
+
+A directory without files shows `none`, and one that does not exist `missing`. Without `$ZCONFDIR`, the header is followed by a hint to run `zconfig init`.
+
 - **A missing file is created when you edit it**, from a short template in `templates/user/` of the repository, which says when the file loads and links here. An existing file opens at once, and is never overwritten.
 - **A name you type is checked first**, so that a typo such as `zconfig function zpdate` creates nothing by mistake. For `function`, `app` and `lib`, `zconfig` validates the name, warns about a conflict with zconfig, and then asks, e.g. `Function 'zpdate' does not exist in ~/.config/zconfig/functions. Create it? [y/N]`. Only `y` creates the file; any other answer ends with status 1 and no change. Without a terminal, e.g. in a script, it does not ask: it reports that the file does not exist and returns 1. The settings files have fixed names, so they are created without a question, as is everything `init` creates.
 - **Names** are letters, digits, `_` and `-`, starting with a letter or digit, so a file can never land outside `$ZCONFDIR`. A command with a name that zconfig uses is still created, with a warning, because it would not be used (see [Extensions](#extensions)).

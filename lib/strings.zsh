@@ -431,6 +431,22 @@ str_repeat() {
     print -r -- "$REPLY"
 }
 
+# Format a count with the singular or the plural form of a word
+# Zero takes the plural ("0 files"); without a plural form, it is <singular>s.
+# Usage: str_plural <count> <singular> [<plural>]
+# Example: str_plural 2 library libraries -> "2 libraries"
+# Output: "<count> <form>" (stdout); also sets REPLY
+# Returns: 0 success, 2 invalid usage
+str_plural() {
+    (( ARGC == 2 || ARGC == 3 )) && [[ $1 == (-|)<-> ]] || return 2
+    if (( ${1#-} == 1 )); then
+        REPLY="$1 $2"
+    else
+        REPLY="$1 ${3:-${2}s}"
+    fi
+    print -r -- "$REPLY"
+}
+
 # Pad string to length
 # Usage: str_pad <text> <length> [char] [left|right|center]
 # Example: str_pad "Hello" 10 "-" left -> "-----Hello"

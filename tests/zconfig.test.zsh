@@ -96,7 +96,8 @@ local -a lines
 _zc_reset
 out=$(_zc)
 assert_eq "${out[-4,-1]}" "rc=0" "status without ZCONFDIR succeeds"
-assert_ok _has "$out" "does not exist" "zconfig init" 
+assert_eq "${${(f)out}[1]}" "User configuration ~/.config/zconfig" "status header without ZCONFDIR"
+assert_ok _has "$out" "does not exist" "zconfig init"
 assert_fail test -e $ZCONFDIR
 
 ## init creates the five settings files and three empty directories, nothing else
@@ -298,16 +299,64 @@ assert_eq "${lines[1]}" "User configuration ~/.config/zconfig" "status header"
 assert_eq "$(_zc_row "$out" zconfig.zsh)" " zconfig.zsh loaded 1.50 ms" "status: a loaded file and its time"
 assert_eq "$(_zc_row "$out" zshenv.zsh)" " zshenv.zsh not loaded (did not finish loading)" "status: a file that failed"
 assert_eq "$(_zc_row "$out" zshrc.zsh)" " zshrc.zsh not loaded (created after this shell started)" "status: a file newer than the shell"
-assert_eq "$(_zc_row "$out" zlogin.zsh)" " zlogin.zsh missing " "status: a missing file"
+assert_eq "$(_zc_row "$out" zlogin.zsh)" " zlogin.zsh missing" "status: a missing file"
 assert_eq "$(_zc_row "$out" zlogout.zsh)" " zlogout.zsh exists (loads on logout)" "status: zlogout loads on logout"
-assert_eq "$(_zc_row "$out" lib/)" " lib/ 1 file 1 loaded 0.25 ms" "status: lib/ count and time"
-assert_eq "$(_zc_row "$out" functions/)" " functions/ 1 command 1 hidden by zconfig: zupdate" "status: hidden commands"
-assert_eq "$(_zc_row "$out" apps/)" " apps/ 1 file 0 loaded (created after this shell started)" "status: apps/ not loaded yet"
+assert_eq "$(_zc_row "$out" lib/)" " lib/ 1 library 1 loaded 0.25 ms" "status: lib/ count and time"
+assert_eq "$(_zc_row "$out" functions/)" " functions/ 1 function 1 hidden by zconfig: zupdate" "status: hidden commands"
+assert_eq "$(_zc_row "$out" apps/)" " apps/ 1 app config 0 loaded (created after this shell started)" "status: apps/ not loaded yet"
+
+# Usage: _zc_columns <status output> <column>
+# Prints the distinct offsets at which a column starts, in rows that have it;
+# columns are separated by two or more spaces, and the first starts after "  "
+_zc_columns() {
+    local line
+    local -a parts offsets
+    for line in "${(@f)1}"; do
+        [[ $line == "  "* ]] || continue
+        parts=(${(ps:\t:)${line//  ##/$'\t'}})
+        (( ${#parts} >= $2 )) || continue
+        offsets+=(${line[(i)${(b)parts[$2]}*]})
+    done
+    print -r -- ${(u)offsets}
+}
+lines=(${(f)out})
+assert_eq "${#${(M)lines:#* }}" 0 "status: no spaces at the end of a line"
+local -a offsets
+offsets=($(_zc_columns "$out" 2))
+assert_eq "${#offsets}" 1 "status: the state column is aligned"
+offsets=($(_zc_columns "$out" 3))
+assert_eq "${#offsets}" 1 "status: times and reasons start in one column"
+offsets=($(_zc_columns "$out" 4))
+assert_eq "${#offsets}" 1 "status: directory times are aligned"
+
+# Plural forms, and none for an empty directory
+create_user_file lib more >/dev/null
+create_user_file function other >/dev/null
+create_user_file app other >/dev/null
+out=$(LC_ALL=C _zc)
+assert_eq "$(_zc_row "$out" lib/)" " lib/ 2 libraries 1 loaded 0.25 ms (created after this shell started)" "status: libraries"
+assert_eq "$(_zc_row "$out" functions/)" " functions/ 2 functions 1 hidden by zconfig: zupdate" "status: functions"
+assert_eq "$(_zc_row "$out" apps/)" " apps/ 2 app configs 0 loaded (created after this shell started)" "status: app configs"
+# Details of different lengths ("10 loaded", "0 loaded") still align the times
+for name in l{1..9}; do
+    create_user_file lib $name >/dev/null
+    ZFILES[$ZCONFDIR/lib/$name.zsh]=1
+done
+ZFILES[$ZCONFDIR/lib/more.zsh]=1
+out=$(LC_ALL=C _zc)
+assert_eq "$(_zc_row "$out" lib/)" " lib/ 11 libraries 11 loaded 0.25 ms" "status: many libraries"
+offsets=($(_zc_columns "$out" 4))
+assert_eq "${#offsets}" 1 "status: times align after details of different lengths"
+rm -f $ZCONFDIR/functions/*
+out=$(LC_ALL=C _zc)
+assert_eq "$(_zc_row "$out" functions/)" " functions/ none" "status: an empty directory is none"
+lines=(${(f)out})
+assert_eq "${#${(M)lines:#* }}" 0 "status: no spaces at the end of a line with none"
 out=$(ZSH_LOAD_APPS=0 LC_ALL=C _zc)
-assert_eq "$(_zc_row "$out" apps/)" " apps/ 1 file 0 loaded (ZSH_LOAD_APPS=0)" "status: a flag that turns apps/ off"
+assert_eq "$(_zc_row "$out" apps/)" " apps/ 2 app configs 0 loaded (ZSH_LOAD_APPS=0)" "status: a flag that turns apps/ off"
 rm -rf $ZCONFDIR/apps
 out=$(LC_ALL=C _zc)
-assert_eq "$(_zc_row "$out" apps/)" " apps/ missing " "status: a missing directory"
+assert_eq "$(_zc_row "$out" apps/)" " apps/ missing" "status: a missing directory"
 
 ## get_user_file maps kinds to paths
 _zc_reset

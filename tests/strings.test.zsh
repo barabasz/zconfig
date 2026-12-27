@@ -33,6 +33,18 @@ assert_eq "$(str_index_of hello l)" 3 "str_index_of (1-based)"
 ## misc
 assert_eq "$(str_reverse abc)" cba "reverse"
 assert_eq "$(str_repeat ab 3)" ababab "repeat"
+assert_eq "$(str_plural 1 function)" "1 function" "plural: one"
+assert_eq "$(str_plural 2 function)" "2 functions" "plural: regular"
+assert_eq "$(str_plural 0 file)" "0 files" "plural: zero is plural"
+assert_eq "$(str_plural 2 library libraries)" "2 libraries" "plural: irregular"
+assert_eq "$(str_plural 1 library libraries)" "1 library" "plural: irregular singular"
+assert_eq "$(str_plural 3 "app config")" "3 app configs" "plural: words with spaces"
+assert_eq "$(str_plural -1 degree)" "-1 degree" "plural: minus one"
+str_plural 5 day >/dev/null
+assert_eq "$REPLY" "5 days" "plural: REPLY"
+assert_rc 2 str_plural x file
+assert_rc 2 str_plural 1
+assert_rc 2 str_plural 1 a b c
 assert_eq "$(substring 'hello world' 6 5)" world "substring"
 assert_eq "$(str_replace_all a-b-c - +)" a+b+c "replace_all"
 assert_eq "$(get_version 'zsh 5.9 (x86_64)')" 5.9 "get_version"

@@ -10,7 +10,7 @@ local -A _fn=(
             template when you edit it (after a question, for a name you type),
             and an existing one is never overwritten.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="1.0.0"
+    [version]="1.0.1"
     [created]="2025"
     [modified]="2026-12-27"
     [license]="MIT"
@@ -120,86 +120,106 @@ _zconfig_list() {
     fi
 }
 
-# Usage: _zconfig_row <label> <state> <details>
-_zconfig_row() {
-    local color=$x
-    case $2 in
-        loaded)       color=$g ;;
-        "not loaded") color=$y ;;
-        missing)      color=$w ;;
-    esac
-    printf "  ${c}%-13s${x} ${color}%-14s${x} %s\n" "$1" "$2" "$3"
-}
-
+# Usage: _zconfig_status
+# Rows have up to four columns: name, state, details, and for directories the
+# load time or reason; each column is as wide as its longest entry
 _zconfig_status() {
     local dir_label=$zconf_label
     if [[ -L $ZCONFDIR ]]; then
         get_tilde_path ${ZCONFDIR:A} >/dev/null
         dir_label+=" $y→$x $REPLY"
     fi
+    print "User configuration $c$dir_label$x"
     if [[ ! -d $ZCONFDIR ]]; then
-        printi "No user configuration: $dir_label does not exist"
-        printi "Create it with ${g}zconfig init${x} (see ${g}zdoc user${x})"
+        printi "It does not exist yet: create it with ${g}zconfig init${x} (see ${g}zdoc user${x})"
         return 0
     fi
-    print "User configuration $c$dir_label$x"
 
-    local name file details state
+    local -a names states details extras
+    local name file state detail extra
     for name in zconfig zshenv zshrc zlogin zlogout; do
         file=$ZCONFDIR/$name.zsh
         get_user_load_state $file >/dev/null
-        state=${reply[1]} details=""
+        state=${reply[1]} detail=""
         if [[ $state == loaded ]]; then
-            printf -v details "%6.2f ms" ${ZFILES_TIME[$file]:-0}
+            printf -v detail "%.2f ms" ${ZFILES_TIME[$file]:-0}
         elif [[ ${reply[2]:-} == "loads on logout" ]]; then
-            state=exists details="(${reply[2]})"
+            state=exists detail="(${reply[2]})"
         elif [[ -n ${reply[2]:-} ]]; then
-            details="(${reply[2]})"
+            detail="(${reply[2]})"
         fi
-        _zconfig_row $name.zsh "$state" "$details"
+        names+=($name.zsh) states+=($state) details+=("$detail") extras+=("")
     done
 
+    local -A singular=(lib library function function app "app config")
+    local -A plural=(lib libraries function functions app "app configs")
     local kind dir
     local -a files reasons
     integer loaded
     float ms
     for kind dir in lib lib function functions app apps; do
+        detail="" extra=""
         if [[ ! -d $ZCONFDIR/$dir ]]; then
-            _zconfig_row $dir/ missing ""
-            continue
-        fi
-        get_user_files $kind >/dev/null
-        files=($reply)
-        if [[ $kind == function ]]; then
-            state="${#files} command"
+            state=missing
+        elif ! get_user_files $kind >/dev/null; then
+            state=none
         else
-            state="${#files} file"
-        fi
-        (( ${#files} == 1 )) || state+=s
-        details=""
-        if [[ $kind == function ]]; then
-            if (( ! ${ZSH_LOAD_LIB:-1} )); then
-                details="(ZSH_LOAD_LIB=0)"
-            elif (( ! ${ZSH_LOAD_USER_FUNCS:-1} )); then
-                details="(ZSH_LOAD_USER_FUNCS=0)"
-            elif get_user_conflicts >/dev/null; then
-                details="${#reply} hidden by zconfig: ${(j:, :)${reply%%|*}}"
-            fi
-        elif (( ${#files} )); then
-            loaded=0 ms=0 reasons=()
-            for file in $files; do
-                if get_user_load_state $file >/dev/null; then
-                    (( loaded++ ))
-                    (( ms += ${ZFILES_TIME[$file]:-0} ))
-                elif [[ -n ${reply[2]:-} ]]; then
-                    reasons+=(${reply[2]})
+            files=($reply)
+            str_plural ${#files} ${singular[$kind]} ${plural[$kind]} >/dev/null
+            state=$REPLY
+            if [[ $kind == function ]]; then
+                if (( ! ${ZSH_LOAD_LIB:-1} )); then
+                    detail="(ZSH_LOAD_LIB=0)"
+                elif (( ! ${ZSH_LOAD_USER_FUNCS:-1} )); then
+                    detail="(ZSH_LOAD_USER_FUNCS=0)"
+                elif get_user_conflicts >/dev/null; then
+                    detail="${#reply} hidden by zconfig: ${(j:, :)${reply%%|*}}"
                 fi
-            done
-            details="$loaded loaded"
-            (( loaded )) && printf -v details "%-12s %6.2f ms" "$loaded loaded" $ms
-            (( ${#reasons} )) && details+="  (${(j:, :)${(u)reasons}})"
+            else
+                loaded=0 ms=0 reasons=()
+                for file in $files; do
+                    if get_user_load_state $file >/dev/null; then
+                        (( loaded++ ))
+                        (( ms += ${ZFILES_TIME[$file]:-0} ))
+                    elif [[ -n ${reply[2]:-} ]]; then
+                        reasons+=(${reply[2]})
+                    fi
+                done
+                detail="$loaded loaded"
+                (( loaded )) && printf -v extra "%.2f ms" $ms
+                (( ${#reasons} )) && extra+="${extra:+ }(${(j:, :)${(@u)reasons}})"
+            fi
         fi
-        _zconfig_row $dir/ "$state" "$details"
+        names+=($dir/) states+=($state) details+=("$detail") extras+=("$extra")
+    done
+
+    # The details column is as wide as the longest entry followed by another column
+    integer i w_name=0 w_state=0 w_detail=0
+    for (( i = 1; i <= ${#names}; i++ )); do
+        (( ${#names[i]} > w_name )) && w_name=${#names[i]}
+        (( ${#states[i]} > w_state )) && w_state=${#states[i]}
+        [[ -n ${extras[i]} ]] && (( ${#details[i]} > w_detail )) && w_detail=${#details[i]}
+    done
+    local color line
+    for (( i = 1; i <= ${#names}; i++ )); do
+        case ${states[i]} in
+            loaded)       color=$g ;;
+            "not loaded") color=$y ;;
+            missing|none) color=$w ;;
+            *)            color="" ;;
+        esac
+        line="  $c${(r:w_name:)names[i]}$x  "
+        if [[ -z ${details[i]} && -z ${extras[i]} ]]; then
+            line+="$color${states[i]}$x"
+        else
+            line+="$color${(r:w_state:)states[i]}$x  "
+            if [[ -n ${extras[i]} ]]; then
+                line+="${(r:w_detail:)details[i]}  ${extras[i]}"
+            else
+                line+=${details[i]}
+            fi
+        fi
+        print -r -- $line
     done
 }
 

@@ -8,7 +8,7 @@ zfile_track_start ${0:A}
 # Zsh file compilation functions
 # Compiles .zsh files to .zwc bytecode for faster loading.
 # zsh always loads the newest of file and file.zwc, so a stale .zwc is never used.
-# Depends on: print.zsh (output), zsh/stat (zstat)
+# Depends on: print.zsh (output), strings.zsh (str_plural), zsh/stat (zstat)
 ##
 
 ## Low-level functions
@@ -68,11 +68,13 @@ compile_dir() {
     done
 
     if (( ! quiet )); then
-        (( compiled )) && printd "Compiled $compiled file(s) in ${dir:t}"
-        (( failed )) && printw "$failed file(s) failed to compile in ${dir:t}: ${failed_files[*]}"
+        (( compiled )) && str_plural $compiled file >/dev/null && printd "Compiled $REPLY in ${dir:t}"
+        (( failed )) && str_plural $failed file >/dev/null &&
+            printw "$REPLY failed to compile in ${dir:t}: ${failed_files[*]}"
     elif (( failed && ZSH_DEBUG )); then
         # Even in quiet mode, show failures when debugging
-        printw "$failed file(s) failed in ${c}${dir:t}${x}: ${failed_files[*]}"
+        str_plural $failed file >/dev/null
+        printw "$REPLY failed in ${c}${dir:t}${x}: ${failed_files[*]}"
     fi
     (( failed == 0 ))
 }
@@ -107,7 +109,7 @@ compile_functions_dir() {
         (( ZSH_DEBUG )) && printe "Failed to compile functions digest: ${c}$digest${x}"
         return 1
     }
-    (( ZSH_DEBUG && ! quiet )) && printd "Compiled ${#files} function(s) into ${digest:t}"
+    (( ZSH_DEBUG && ! quiet )) && str_plural ${#files} function >/dev/null && printd "Compiled $REPLY into ${digest:t}"
     return 0
 }
 
@@ -125,7 +127,8 @@ clean_dir() {
     local -a zwc_files=($dir/*.zwc(N.D))
     (( ${#zwc_files} )) || return 0
     command rm -f -- $zwc_files || return 1
-    printd "Cleaned ${#zwc_files} compiled file(s) from ${dir:t}"
+    str_plural ${#zwc_files} "compiled file" >/dev/null
+    printd "Cleaned $REPLY from ${dir:t}"
 }
 
 ## Config-level functions
