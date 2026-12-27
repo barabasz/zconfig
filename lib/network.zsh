@@ -579,6 +579,48 @@ download() {
     fi
 }
 
+# Get the file name to save a downloaded URL under
+# The name from the server comes first; it is untrusted, so directories and
+# leading dots are removed from it
+# Usage: get_url_filename <url> [content_disposition_header_value]
+# Example: get_url_filename "https://example.com/a%20b.png?w=800" -> a b.png
+# Output: file name (stdout); also sets REPLY
+# Returns: 0 success, 1 the URL has no file name, 2 invalid usage
+get_url_filename() {
+    (( ARGC >= 1 && ARGC <= 2 )) || return 2
+    setopt localoptions extendedglob
+    local disposition=${2:-} name="" encoded=""
+    local -a match mbegin mend
+    local key='(|*[;[:space:]])filename' eq='[[:space:]]#=[[:space:]]#'
+
+    # The filename* form carries non-ASCII names and wins over filename
+    if [[ $disposition == (#bi)${~key}\*${~eq}utf-8\'[^\']#\'([^\;[:space:]]##)* ]]; then
+        encoded=$match[2]
+    elif [[ $disposition == (#bi)${~key}${~eq}\"([^\"]##)\"* ||
+            $disposition == (#bi)${~key}${~eq}([^\"\;[:space:]]##)* ]]; then
+        name=$match[2]
+    fi
+    if [[ -n $encoded ]]; then
+        # In a file name "+" is not a space
+        url_decode "${encoded//+/%2B}" >/dev/null
+        name=$REPLY
+    fi
+    name=${${${name##*[/\\]}//[[:cntrl:]]/}##.#}
+
+    if [[ -z $name ]]; then
+        # A slash after "?" or "#" does not belong to the path
+        name=${${1%%\#*}%%\?*}
+        name=${name#*://}
+        [[ $name == */* ]] && name=${name##*/} || name=""
+        url_decode "${name//+/%2B}" >/dev/null
+        name=${${REPLY##*/}//[[:cntrl:]]/}
+        [[ $name == (.|..) ]] && name=""
+    fi
+    REPLY=$name
+    [[ -n $name ]] || return 1
+    print -r -- "$REPLY"
+}
+
 # Scan common TCP ports on a host (each probe uses ZSH_NET_TIMEOUT)
 # Usage: scan_ports <host>
 # Output: open ports (stdout)

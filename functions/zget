@@ -1,0 +1,200 @@
+# Part of zconfig · https://github.com/barabasz/zconfig · MIT License
+#
+# Download a file from a URL to the current directory
+# Use 'zget --help' for more information.
+
+local -A _fn=(
+    [info]="Download a file from a URL to the current directory"
+    [desc]="Saves the file under the name given by the server, or taken from the URL.
+            Without an argument, the URL is taken from the clipboard."
+    [version]="0.1.0"
+    [created]="2026-12-27"
+    [modified]="2026-12-27"
+    [license]="MIT"
+    [author]="Andrzej Barabasz"
+    [required]="curl"
+    [notes]="Protocol (https://) is added automatically if missing.
+            REPLY is set to the path of the saved file."
+)
+
+local -a _fn_args=(
+    "url|URL to download (default: from the clipboard)|o"
+)
+
+local -a _fn_opts=(
+    "output|o|File or directory to save to (directories are created)|path"
+    "force|f|Overwrite an existing file without confirmation"
+    "quiet|q|Show only warnings and errors"
+)
+
+local -a _fn_commands=()
+
+local -a _fn_examples=(
+    "zget https://example.com/image.png|Save as image.png"
+    "zget|Download the URL from the clipboard"
+    "zget -o cat.png https://example.com/image.png|Save as cat.png"
+    "zget -o images/ https://example.com/image.png|Save as images/image.png"
+    "zget https://example.com/a.zip && extract \$REPLY|Download and extract"
+)
+
+local -A opts=() args=()
+_fn_init "$@" || return $REPLY
+REPLY=""
+
+setopt localoptions extendedglob
+local -i force=${+opts[force]} quiet=${+opts[quiet]}
+
+## URL
+
+local url=${args[url]:-}
+if [[ -z $url ]]; then
+    _clip_detect
+    if (( ${#_CLIP_PASTE_CMD} )); then
+        url=$(clip_paste)
+    elif [[ -t 0 ]]; then
+        # No clipboard to read, e.g. over SSH
+        read -r "url?URL: "
+    fi
+    url=${${url##[[:space:]]#}%%[[:space:]]#}
+    # Neither guessed nor printed: the clipboard may hold a password
+    if [[ $url != (#i)(http|https|ftp)://[^[:space:]]## ]]; then
+        printe "No URL given, and none in the clipboard."
+        return 1
+    fi
+    (( quiet )) || printi "URL: ${c}${url//\\/\\\\}${x}"
+fi
+[[ $url == *://* ]] || url="https://$url"
+if [[ $url != (#i)(http|https|ftp)://[^[:space:]]## ]]; then
+    printe "Invalid URL: ${c}${url//\\/\\\\}${x}"
+    return 2
+fi
+
+## Target
+
+# An empty name means: known only after the download
+local dir=. name=""
+if (( ${+opts[output]} )); then
+    if [[ -z $opts[output] ]]; then
+        printe "Option --output requires a path."
+        return 2
+    elif [[ -d $opts[output] || $opts[output] == */ ]]; then
+        dir=$opts[output]
+    else
+        dir=${opts[output]:h} name=${opts[output]:t}
+    fi
+fi
+
+# Ask about the target, if needed (uses variables of the caller)
+_zget_check_target() {
+    local shown="${c}${target//\\/\\\\}${x}"
+    [[ -e $target || -L $target ]] || return 0
+    if [[ ! -f $target ]]; then
+        printe "Not a regular file: $shown"
+        return 1
+    fi
+    (( force )) || confirm "File $shown exists. Overwrite?"
+}
+
+# The nearest existing directory: missing ones are created only after
+# a successful download
+local base=$dir
+while [[ ! -e $base ]]; do base=${base:h}; done
+
+local target="" tmp_dir=""
+{
+    if [[ -n $name ]]; then
+        target=$dir/$name
+        target=${target#./}
+        _zget_check_target || return 1
+    fi
+
+    ## Download
+
+    # On the same disk as the target, so that moving the file is instant and
+    # an interrupted download never leaves a partial file under the final name
+    if ! tmp_dir=$(command mktemp -d "$base/.zget.XXXXXX" 2>/dev/null); then
+        printe "Cannot write to directory: ${c}${base//\\/\\\\}${x}"
+        return 1
+    fi
+
+    # --globoff: brackets and braces in a URL are literal
+    # Headers stay the default ones of curl: a browser's Accept header makes
+    # servers send WebP instead of the requested JPEG or PNG
+    local -a curl_opts=(--fail --location --globoff --output $tmp_dir/file --dump-header $tmp_dir/headers)
+    if (( quiet )) || [[ ! -t 2 ]]; then
+        curl_opts+=(--silent --show-error)
+    else
+        curl_opts+=(--progress-bar)
+    fi
+    local info
+    info=$(command curl $curl_opts --write-out '%{url_effective}\n%{content_type}' -- "$url")
+    if (( status != 0 )); then
+        printe "Download failed: ${c}${url//\\/\\\\}${x}"
+        return 1
+    fi
+    local final_url=${info%%$'\n'*} mime=${(L)${info#*$'\n'}%%[;[:space:]]*}
+    # An empty response leaves no file
+    [[ -e $tmp_dir/file ]] || : > $tmp_dir/file
+
+    ## File name
+
+    if [[ -z $name ]]; then
+        # Every redirect adds its own block of headers; only the last one counts
+        local line disposition=""
+        if [[ -f $tmp_dir/headers ]]; then
+            while IFS= read -r line; do
+                line=${line%$'\r'}
+                case $line in
+                    HTTP/*) disposition="" ;;
+                    (#i)content-disposition:*) disposition=${line#*:} ;;
+                esac
+            done < $tmp_dir/headers
+        fi
+        local own_name=""
+        get_url_filename "$url" >/dev/null && own_name=$REPLY
+        get_url_filename "$final_url" "$disposition" >/dev/null && name=$REPLY
+        if [[ $name != $own_name ]]; then
+            # A redirect to an address without a file name, e.g. of a CDN
+            [[ -z $disposition && -z ${name:e} && -n ${own_name:e} ]] && name=$own_name
+            # Only the user may ask for a hidden file, not the server
+            [[ $name != $own_name ]] && name=${name##.#}
+        fi
+        : ${name:=index.html}
+        target=$dir/$name
+        target=${${target#./}//\/\///}
+        _zget_check_target || return 1
+    fi
+
+    ## Save
+
+    if ! command mkdir -p -- "$dir" || ! command mv -f -- "$tmp_dir/file" "$target"; then
+        printe "Cannot save file: ${c}${target//\\/\\\\}${x}"
+        return 1
+    fi
+} always {
+    [[ -n $tmp_dir ]] && command rm -rf -- "$tmp_dir"
+    unfunction _zget_check_target
+}
+
+## Summary
+
+if (( ! quiet )); then
+    get_file_size "$target" >/dev/null
+    format_size $REPLY >/dev/null
+    prints "Saved ${c}${target//\\/\\\\}${x} ($REPLY)"
+fi
+
+# Servers may send another image format, or a web page (e.g. a login form)
+# instead of a file. Other types are not compared: servers often describe
+# files in general terms, such as application/octet-stream
+local ext=${(L)target:e} expected=""
+case $ext in
+    jpg|jpeg) expected="image/(jpeg|jpg|pjpeg)" ;;
+    png|gif|webp|avif) expected="image/(x-|)$ext" ;;
+esac
+if [[ -n $expected && $mime == image/* && $mime != ${~expected} ]] ||
+   [[ -n $ext && $ext != (*htm*|php|asp|aspx|jsp) && $mime == (text/html|application/xhtml+xml) ]]; then
+    printw "The server sent ${c}${mime}${x}, not a ${c}.${ext}${x} file."
+fi
+
+REPLY=${target:a}

@@ -1,0 +1,188 @@
+# Part of zconfig · https://github.com/barabasz/zconfig · MIT License
+#
+# Tests for functions/zget and get_url_filename; files are served by a small
+# local HTTP server written in zsh, so no network is needed
+
+## File names from URLs and headers
+
+# Usage: _name_check <expected> <url> [content_disposition]
+_name_check() { assert_eq "$(get_url_filename "${@:2}")" "$1" "file name: ${*:2}" }
+_name_check image.png 'https://example.com/a/image.png'
+_name_check image.png 'https://example.com/image.png?w=8&u=/x/y.jpg#top'
+_name_check 'a b+c.png' 'https://example.com/a%20b+c.png'
+_name_check żaba.png 'https://example.com/%C5%BCaba.png'
+_name_check b.png 'https://example.com/a%2Fb.png'
+_name_check .gitignore 'https://example.com/.gitignore'
+_name_check r.pdf 'https://example.com/x' 'attachment; filename="r.pdf"'
+_name_check r.pdf 'https://example.com/x' 'attachment; FileName = r.pdf; size=3'
+_name_check żaba.pdf 'https://example.com/x' "attachment; filename=\"zaba.pdf\"; filename*=UTF-8''%C5%BCaba.pdf"
+_name_check passwd 'https://example.com/x' 'attachment; filename="../../etc/passwd"'
+_name_check zshrc 'https://example.com/x' 'attachment; filename=".zshrc"'
+_name_check x.zip 'https://example.com/x.zip' 'inline'
+assert_rc 1 get_url_filename 'https://example.com'
+assert_rc 1 get_url_filename 'https://example.com/?file=/a.png'
+assert_rc 1 get_url_filename 'https://example.com/..'
+assert_rc 2 get_url_filename
+
+## Local HTTP server
+
+fpath=($REPO_DIR/functions $fpath)
+autoload -Uz zget
+
+local tmp=$(mktemp -d)
+local out
+local -i rc port server_pid=0
+
+# Usage: _zget_serve <port>   Request headers go to $tmp/request
+_zget_serve() {
+    local -i fd
+    local line target type extra code
+    ztcp -l $1 || return 1
+    local -i listener=$REPLY
+    while ztcp -a $listener; do
+        fd=$REPLY target="" type=image/jpeg extra="" code="200 OK"
+        : > $tmp/request
+        while IFS= read -r -u $fd line; do
+            line=${line%$'\r'}
+            [[ -z $line ]] && break
+            [[ -z $target ]] && target=${line[(w)2]}
+            print -r -- "$line" >> $tmp/request
+        done
+        case $target in
+            /missing*) code="404 Not Found" ;;
+            /moved*) code="302 Found" extra=$'Location: /real.jpg\r\n' ;;
+            /hidden*) code="302 Found" extra=$'Location: /.zlogin\r\n' ;;
+            /cdn*) code="302 Found" extra=$'Location: /0a1b2c\r\n' ;;
+            /named*) extra=$'Content-Disposition: attachment; filename="report.pdf"\r\n' type=application/pdf ;;
+            /webp*) type=image/webp ;;
+            /login*) type="text/html; charset=utf-8" ;;
+            /short*) extra=$'Content-Length: 100\r\n' ;;
+        esac
+        print -rn -u $fd -- "HTTP/1.1 $code"$'\r\n'"Content-Type: $type"$'\r\n'"${extra}Connection: close"$'\r\n\r\n'"data" 2>/dev/null
+        ztcp -c $fd
+    done
+}
+
+repeat 20; do
+    port=$(( 20000 + RANDOM % 20000 ))
+    is_port_open 127.0.0.1 $port 1 || break
+done
+_zget_serve $port >/dev/null 2>&1 &
+server_pid=$!
+wait_for_port 127.0.0.1 $port 5 >/dev/null 2>&1
+local base=http://127.0.0.1:$port
+
+# Usage: _zget_run <zget arguments>   Runs in $tmp/dir; sets out and rc
+# The answer to a question is taken from $answer
+local answer=1
+_zget_run() {
+    out=$(
+        confirm() { print -r -- "ASKED"; return $answer }
+        export no_proxy=127.0.0.1
+        cd $tmp/dir && zget "$@" 2>&1
+        rc=$status
+        print -r -- "REPLY=${REPLY#${tmp:a}/dir/}"
+        exit $rc
+    )
+    rc=$status
+}
+# Usage: _zget_files   Prints all files and directories in $tmp/dir
+_zget_files() { ( cd $tmp/dir && print -r -- **/*(DN) ) }
+_zget_reset() { rm -rf $tmp/dir; mkdir $tmp/dir }
+
+## Names
+
+_zget_reset
+_zget_run "$base/image.jpg?w=8&h=6"
+assert_eq "$rc $(_zget_files) $(cat $tmp/dir/image.jpg)" "0 image.jpg data" "file from a URL"
+assert_eq "${out##*REPLY=}" image.jpg "REPLY is the path of the file"
+assert_eq "${${(M)out:#*Saved image.jpg*4 B*}:+ok}" ok "summary"
+assert_eq "$(grep -i '^accept:' $tmp/request)" "Accept: */*" "no browser headers, which make servers send WebP"
+( umask 022; _zget_run -f $base/image.jpg )
+assert_eq "$(cd $tmp/dir && print -r -- *(f644N))" image.jpg "permissions follow umask"
+_zget_reset
+_zget_run $base/moved
+assert_eq "$(_zget_files)" real.jpg "name after a redirect"
+_zget_reset
+_zget_run $base/hidden
+assert_eq "$(_zget_files)" zlogin "a server cannot create a hidden file"
+_zget_reset
+_zget_run $base/cdn/cat.jpg
+assert_eq "$(_zget_files)" cat.jpg "redirect to an address without an extension"
+_zget_reset
+_zget_run $base/named
+assert_eq "$(_zget_files)" report.pdf "name from Content-Disposition"
+_zget_reset
+_zget_run $base
+assert_eq "$(_zget_files)" index.html "URL without a file name"
+_zget_reset
+_zget_run "$base/a_[1]{b}.jpg"
+assert_eq "$(_zget_files)" "a_[1]{b}.jpg" "brackets and braces are literal"
+
+## Option --output
+
+_zget_reset
+_zget_run -o cat.jpg $base/image.jpg
+assert_eq "$(_zget_files)" cat.jpg "output file"
+_zget_run -o new/sub/ $base/image.jpg
+assert_eq "$rc $(cat $tmp/dir/new/sub/image.jpg)" "0 data" "output to a new directory"
+_zget_run -o new $base/image.jpg
+assert_eq "$rc $(cat $tmp/dir/new/image.jpg)" "0 data" "output to an existing directory"
+_zget_run -o cat.jpg/x/ $base/image.jpg
+assert_eq "$rc" 1 "a file in place of a directory"
+
+## Existing files
+
+_zget_reset
+print -n old > $tmp/dir/image.jpg
+_zget_run $base/image.jpg
+assert_eq "$rc $(cat $tmp/dir/image.jpg) $(_zget_files)" "1 old image.jpg" "answer no keeps the file"
+: > $tmp/request
+_zget_run -o image.jpg $base/image.jpg
+assert_eq "$rc $(cat $tmp/request)" "1 " "a known name is checked before the download"
+answer=0
+_zget_run $base/image.jpg
+assert_eq "$rc $(cat $tmp/dir/image.jpg)" "0 data" "answer yes overwrites"
+print -n old > $tmp/dir/image.jpg
+_zget_run -f $base/image.jpg
+assert_eq "$rc $(cat $tmp/dir/image.jpg) ${${(M)out:#*ASKED*}:+asked}" "0 data " "--force does not ask"
+_zget_run -f -o /dev/null $base/image.jpg
+assert_eq "$rc" 1 "a device is not replaced"
+
+## Failures leave nothing behind
+
+_zget_reset
+_zget_run -o new/ $base/missing.jpg
+assert_eq "$rc $(_zget_files)" "1 " "error 404"
+_zget_run $base/short.jpg
+assert_eq "$rc $(_zget_files)" "1 " "interrupted download"
+_zget_run file:///etc/hosts
+assert_eq "$rc $(_zget_files)" "2 " "only http, https and ftp"
+
+## Type of the content
+
+_zget_run $base/webp.jpg
+assert_eq "$rc ${${(M)out:#*sent image/webp, not a .jpg*}:+warned}" "0 warned" "WebP under a .jpg name"
+_zget_run $base/login.zip
+assert_eq "${${(M)out:#*sent text/html, not a .zip*}:+warned}" warned "web page instead of a file"
+_zget_reset
+_zget_run -q $base/image.jpg
+assert_eq "$rc $out" "0 REPLY=image.jpg" "--quiet prints nothing"
+_zget_run -q $base/webp.jpg
+assert_eq "${${(M)out:#*image/webp*}:+warned}" warned "--quiet keeps warnings"
+
+## Clipboard
+
+_CLIP_COPY_CMD=(true) _CLIP_PASTE_CMD=(print -r -- " $base/image.jpg ")
+_zget_reset
+_zget_run
+assert_eq "$rc $(_zget_files)" "0 image.jpg" "URL from the clipboard"
+_CLIP_PASTE_CMD=(print -r -- secret)
+_zget_run
+assert_eq "$rc ${${(M)out:#*secret*}:+shown}" "1 " "other clipboard content is not used or shown"
+
+kill $server_pid 2>/dev/null
+wait $server_pid 2>/dev/null
+rm -rf $tmp
+unfunction _name_check _zget_serve _zget_run _zget_files _zget_reset
+_CLIP_COPY_CMD=() _CLIP_PASTE_CMD=()
