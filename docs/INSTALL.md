@@ -159,38 +159,6 @@ Then set your shell back to bash (if desired):
 chsh -s /bin/bash
 ```
 
-## Moving from ~/.config/zsh
-
-Versions before the code moved to `~/.local/share/zconfig` kept everything in `~/.config/zsh`. The installer does not touch that directory. On such a machine:
-
-1. **Check** that the old directory has no work of yours that exists nowhere else:
-
-   ```zsh
-   git -C ~/.config/zsh status --short
-   git -C ~/.config/zsh log --oneline --branches --not --remotes
-   ```
-
-2. **Install** with the [one-liner](#quick-install-recommended). It replaces `~/.zshenv` with a link to the new directory.
-
-3. **Move your settings** from `~/.config/zsh/local.zsh`: `ZSH_*` variables to `~/.config/zconfig/zconfig.zsh`, other exports to `~/.config/zconfig/zshenv.zsh` (see [USER.md](USER.md)).
-
-4. **Move the history**, from a new shell, with no other zsh session open. The new history may already have some lines, so both are joined:
-
-   ```zsh
-   cat ~/.config/zsh/.zsh_history ~/.local/state/zsh/history(N) >| ~/.local/state/zsh/history.new
-   mv ~/.local/state/zsh/history.new ~/.local/state/zsh/history
-   ```
-
-5. **Open a new terminal window**, and check the installation with `zcheck`. A shell started from an old one, or inside a tmux server started before, inherits old values such as `XDG_CACHE_HOME=~/.local/cache`.
-
-6. **Remove the old directories** once everything works. Plugins are installed again and caches are built again on their own:
-
-   ```zsh
-   rm -rf ~/.config/zsh ~/.local/cache
-   ```
-
-   Keep `~/.local/cache` if other programs use it.
-
 ## How to install curl
 
 ### macOS

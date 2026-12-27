@@ -24,7 +24,7 @@
 
 ## Configuration
 
-SCRIPT_VERSION="0.9.0"
+SCRIPT_VERSION="0.9.1"
 SCRIPT_DATE="2026-12-27"
 ZCONFIG_REPO="https://github.com/barabasz/zconfig.git"
 ZSHENV_LINK="$HOME/.zshenv"
@@ -51,9 +51,6 @@ ZCONFIG_STAGING="$ZCONFIG_DIR.new"
 
 # User configuration: the installer writes only a missing zconfig.zsh there
 ZCONFDIR="$XDG_CONFIG_HOME/zconfig"
-
-# Code directory of earlier versions, no longer used
-OLD_ZCONFIG_DIR="$HOME/.config/zsh"
 
 # Ensure directories exist
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_BIN_HOME" "$XDG_LIB_HOME" "$XDG_TMP_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" || exit 1
@@ -837,7 +834,8 @@ prompt_start_zsh() {
     if confirm "Start zsh now?"; then
         print_info "Starting zsh..."
         printf "\n"
-        exec zsh
+        # ZDOTDIR of the calling shell may point to another clone; .zshenv sets its own
+        exec env -u ZDOTDIR zsh
     else
         print_info "Run '${g}exec zsh${x}' or open a new terminal to start using $ZCONFIG"
     fi
@@ -1299,7 +1297,7 @@ minimize_login_info() {
 
 ## Installation steps
 
-# A zconfig code directory, of the current or an older version
+# A zconfig code directory, which the installer may replace
 is_zconfig_dir() {
     [[ -f "$1/.zshenv" && -f "$1/inc/zfiles.zsh" ]]
 }
@@ -1312,12 +1310,6 @@ handle_existing() {
     print_header "Checking for existing installation"
 
     local has_existing=0
-
-    # The old code directory is left alone; moving away from it is a manual step
-    if [[ "$OLD_ZCONFIG_DIR" != "$ZCONFIG_DIR" ]] && is_zconfig_dir "$OLD_ZCONFIG_DIR"; then
-        print_warning "Old installation found: $c$OLD_ZCONFIG_DIR$x (no longer used)"
-        print_info "To move history and settings from it, see docs/INSTALL.md (Moving from ~/.config/zsh)"
-    fi
 
     # Never remove a directory that is not zconfig, e.g. a mistyped ZCONFIG_DIR
     if [[ -e "$ZCONFIG_DIR" ]] && ! is_zconfig_dir "$ZCONFIG_DIR" && ! is_empty_dir "$ZCONFIG_DIR"; then

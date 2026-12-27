@@ -36,7 +36,7 @@ _install_run() {
         spin() { shift; "$@"; }
         confirm_no() { [[ $ANSWER == yes ]]; }
         ZCONFIG_DIR=$HOME/.local/share/zconfig ZCONFIG_STAGING=$HOME/.local/share/zconfig.new
-        OLD_ZCONFIG_DIR=$HOME/.config/zsh ZSHENV_LINK=$HOME/.zshenv ZCONFIG_REPO=$REPO
+        ZSHENV_LINK=$HOME/.zshenv ZCONFIG_REPO=$REPO
         cd "$HOME" || exit 1
         clone_repository && handle_existing && activate_repository
     ' ) >/dev/null 2>&1
@@ -298,5 +298,18 @@ assert_eq "$(_apt_run 3)" "0 4" "apt waits for the lock"
 assert_eq "$(_apt_run 0 100)" "100 1" "other apt errors are not retried"
 assert_eq "$(_apt_run 2 100)" "100 3" "an error after the lock is not retried"
 assert_eq "$(_apt_run 99)" "100 60" "apt gives up after 60 attempts"
+
+## The new shell does not inherit ZDOTDIR of another clone
+local start_code=$(sed -n '/^prompt_start_zsh() {/,/^}/p' $REPO_DIR/install.sh)
+mkdir -p $sandbox/fakebin
+print -r -- '#!/bin/sh
+printf "%s\n" "${ZDOTDIR-unset}"' > $sandbox/fakebin/zsh
+chmod +x $sandbox/fakebin/zsh
+local start_out=$(ZDOTDIR=$sandbox/other PATH=$sandbox/fakebin:$PATH FUNCS=$start_code bash -c '
+    eval "$FUNCS"
+    confirm() { return 0; }; print_info() { :; }
+    prompt_start_zsh
+')
+assert_eq "${${(f)start_out}[-1]}" unset "exec zsh drops ZDOTDIR of the calling shell"
 
 rm -rf $sandbox
