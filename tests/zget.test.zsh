@@ -29,7 +29,9 @@ assert_rc 2 get_url_filename
 fpath=($REPO_DIR/functions $fpath)
 autoload -Uz zget
 
+# Without symlinks (/var on macOS), to compare it with REPLY
 local tmp=$(mktemp -d)
+tmp=${tmp:A}
 local out
 local -i rc port server_pid=0
 
@@ -81,7 +83,7 @@ _zget_run() {
         export no_proxy=127.0.0.1
         cd $tmp/dir && zget "$@" 2>&1
         rc=$status
-        print -r -- "REPLY=${REPLY#${tmp:a}/dir/}"
+        print -r -- "REPLY=${REPLY#$tmp/dir/}"
         exit $rc
     )
     rc=$status
