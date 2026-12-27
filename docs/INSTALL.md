@@ -28,15 +28,23 @@ The installer will:
 7. Install utilities: `bat`, `curl`, `dasel`, `dig`, `eza`, `fzf`, `gh`, `glow`, `grep`, `htop`, `kitty-terminfo`, `lsof`, `man`, `sed`, `tldr`, `tmux`, `tput`, `yazi`, `yq`, `zoxide`, `zsh`
 8. Install `oh-my-posh` prompt theme engine
 9. Clone the repository to a staging directory
-10. Replace any existing installation (backup/remove) with the new clone, keeping `.zsh_history`
-11. Create symlink `~/.zshenv` → `~/.config/zsh/.zshenv`
+10. Replace any existing installation (backup/remove) with the new clone
+11. Create symlink `~/.zshenv` → `~/.local/share/zconfig/.zshenv`
 12. Minimize login info (Linux: `.hushlogin`, disable MOTD scripts)
 13. Set zsh as your default shell
 14. Start zsh with new configuration
 
-An existing installation with uncommitted changes, unpushed commits or stashes is removed only after you type `yes`.
+An existing installation with uncommitted changes, unpushed commits or stashes is removed only after you type `yes`. A directory that is not zconfig is never removed. Only the code is replaced: your settings in `~/.config/zconfig`, the history and the plugins are elsewhere and stay (see [STRUCTURE.md](STRUCTURE.md#installation-layout)).
 
 Application configuration is a separate, optional step: see [Dotfiles Repository](#dotfiles-repository).
+
+### Installation Directory
+
+The code goes to `~/.local/share/zconfig` (`$XDG_DATA_HOME/zconfig`). Choose another directory with `ZCONFIG_DIR`:
+
+```bash
+ZCONFIG_DIR=~/src/zconfig /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/barabasz/zconfig/HEAD/install.sh)"
+```
 
 ### Timezone
 
@@ -54,7 +62,7 @@ Messages are in English, and regional formats (dates, numbers, sorting) use `pl_
 ZCONFIG_LOCALE=de_DE.UTF-8 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/barabasz/zconfig/HEAD/install.sh)"
 ```
 
-The installer saves a non-default choice as `ZSH_LOCALE` in `~/.config/zsh/local.zsh`, a file for settings of one machine that git ignores. A reinstallation starts without it, so give the variable again. After the installation, edit that file instead; on Linux an interactive shell generates a missing locale when `sudo` needs no password.
+The installer saves a non-default choice as `ZSH_LOCALE` in `~/.config/zconfig/zconfig.zsh` (see [USER.md](USER.md)), but only when that file does not exist yet: an existing file belongs to you, and may be a link to your dotfiles. Then the installer prints the line to add. A reinstallation keeps the file. After the installation, edit that file; on Linux an interactive shell generates a missing locale when `sudo` needs no password.
 
 ## Manual Installation
 
@@ -63,13 +71,13 @@ If you prefer to install manually:
 1. **Clone** the repository:
 
    ```zsh
-   git clone https://github.com/barabasz/zconfig.git ~/.config/zsh
+   git clone https://github.com/barabasz/zconfig.git ~/.local/share/zconfig
    ```
 
-2. **Link** the main configuration file:
+2. **Link** the main configuration file. Any clone works, for example a working copy in `~/GitHub/zconfig`: zconfig runs from the directory this link points to.
 
    ```zsh
-   ln -s ~/.config/zsh/.zshenv ~/.zshenv
+   ln -s ~/.local/share/zconfig/.zshenv ~/.zshenv
    ```
 
 3. **Set** zsh as your default shell (if not already):
@@ -127,13 +135,22 @@ in the current shell (via `reload_zconfig`), so new versions work right away.
 Changes to startup files (`.zshenv`, `.zshrc`, `inc/`, `apps/`, plugin wrappers)
 are listed with a hint to run `reload`.
 
+The update of zconfig stops when an installer (e.g. `conda init`) has changed its
+startup files; see [USER.md](USER.md#changes-by-installers).
+
 ## Uninstalling
 
 To remove zconfig:
 
 ```zsh
 rm ~/.zshenv
-rm -rf ~/.config/zsh
+rm -rf ~/.local/share/zconfig
+```
+
+Your settings, the history, the plugins and the cache stay. To remove them too:
+
+```zsh
+rm -rf ~/.config/zconfig ~/.local/state/zsh ~/.local/share/zsh ~/.cache/zsh
 ```
 
 Then set your shell back to bash (if desired):
@@ -141,6 +158,38 @@ Then set your shell back to bash (if desired):
 ```zsh
 chsh -s /bin/bash
 ```
+
+## Moving from ~/.config/zsh
+
+Versions before the code moved to `~/.local/share/zconfig` kept everything in `~/.config/zsh`. The installer does not touch that directory. On such a machine:
+
+1. **Check** that the old directory has no work of yours that exists nowhere else:
+
+   ```zsh
+   git -C ~/.config/zsh status --short
+   git -C ~/.config/zsh log --oneline --branches --not --remotes
+   ```
+
+2. **Install** with the [one-liner](#quick-install-recommended). It replaces `~/.zshenv` with a link to the new directory.
+
+3. **Move your settings** from `~/.config/zsh/local.zsh`: `ZSH_*` variables to `~/.config/zconfig/zconfig.zsh`, other exports to `~/.config/zconfig/zshenv.zsh` (see [USER.md](USER.md)).
+
+4. **Move the history**, from a new shell, with no other zsh session open. The new history may already have some lines, so both are joined:
+
+   ```zsh
+   cat ~/.config/zsh/.zsh_history ~/.local/state/zsh/history(N) >| ~/.local/state/zsh/history.new
+   mv ~/.local/state/zsh/history.new ~/.local/state/zsh/history
+   ```
+
+5. **Open a new terminal window**, and check the installation with `zcheck`. A shell started from an old one, or inside a tmux server started before, inherits old values such as `XDG_CACHE_HOME=~/.local/cache`.
+
+6. **Remove the old directories** once everything works. Plugins are installed again and caches are built again on their own:
+
+   ```zsh
+   rm -rf ~/.config/zsh ~/.local/cache
+   ```
+
+   Keep `~/.local/cache` if other programs use it.
 
 ## How to install curl
 

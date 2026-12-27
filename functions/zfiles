@@ -7,10 +7,11 @@ local -A _fn=(
     [info]="Show loaded shell files with status and load time"
     [desc]="Displays all sourced shell files in load order, showing their status
             (success/failure), load time in milliseconds, and source directory.
+            Files of the user, from \$ZCONFDIR, have the directory 'user' or 'user/<subdir>'.
             Color-coded by load time: green (<1ms), white (1-5ms), yellow (5-10ms), red (>10ms)."
-    [version]="0.9.6"
+    [version]="0.10.0"
     [created]="2024-06-15"
-    [modified]="2026-12-14"
+    [modified]="2026-12-27"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Requires ZFILES_ORDER, ZFILES, and ZFILES_TIME arrays populated by zfile_track_start/end."
@@ -61,8 +62,14 @@ for filepath in $ZFILES_ORDER; do
     else
         name_color=$c
         indent="  "
-        folder="${filepath:h:t}"
-        folder_color=$w
+        zfile_dir $filepath
+        folder=$REPLY
+        # Files of the user ($ZCONFDIR) can have the same names as zconfig's
+        if [[ $folder == user* ]]; then
+            folder_color=$p
+        else
+            folder_color=$w
+        fi
     fi
 
     # Print line

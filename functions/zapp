@@ -10,9 +10,9 @@ local -A _fn=(
             or any combination of them. Dependencies and bundles are processed recursively.
 
             remove/unlink never remove or modify real files stored in GHCONFDIR."
-    [version]="0.1.5"
+    [version]="0.1.6"
     [created]="2026-10-04"
-    [modified]="2026-10-04"
+    [modified]="2026-12-27"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="dasel"
@@ -106,7 +106,7 @@ if [[ "$action" == install || "$action" == remove ]]; then
 fi
 
 local confdir="${CONFDIR:-${XDG_CONFIG_HOME:-$HOME/.config}}"
-local zdotdir="${ZDOTDIR:-$confdir/zsh}"
+local zdotdir="$ZDOTDIR"
 local recipes_dir="${ZSH_RECIPES_DIR:-$zdotdir/recipes}"
 local recipe_file="$recipes_dir/$app_id.kdl"
 

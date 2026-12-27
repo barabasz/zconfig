@@ -34,14 +34,36 @@ zfile_track_end() {
     local filepath=$1
     ZFILES[$filepath]=1
     ZFILES_TIME[$filepath]=$(( (EPOCHREALTIME - ZFILES_START[$filepath]) * 1000 ))
-    (( ZSH_ZFILE_DEBUG == 1 )) && zfile_source_time ${filepath:t} $ZFILES_TIME[$filepath] || return 0
+    (( ZSH_ZFILE_DEBUG == 1 )) || return 0
+    zfile_dir $filepath
+    if [[ $REPLY == user* ]]; then
+        zfile_source_time $REPLY/${filepath:t} $ZFILES_TIME[$filepath]
+    else
+        zfile_source_time ${filepath:t} $ZFILES_TIME[$filepath]
+    fi
+}
+
+# Get the directory label of a tracked file: "user", or "user/<subdir>", for a
+# file of the user in $ZCONFDIR (which can have the same name as one of zconfig),
+# otherwise the name of its directory; sets REPLY
+zfile_dir() {
+    if [[ -n ${ZCONFDIR:-} && $1 == $ZCONFDIR/* ]]; then
+        local rel=${1#$ZCONFDIR/}
+        if [[ $rel == */* ]]; then
+            REPLY=user/${rel:h}
+        else
+            REPLY=user
+        fi
+    else
+        REPLY=${1:h:t}
+    fi
 }
 
 # Print source time for a file
 zfile_source_time() {
     local file_name="$1"
     local file_time="$2"
-    printf "%-15s — %8.2f ms\n" "$file_name" "$file_time"
+    printf "%-20s — %8.2f ms\n" "$file_name" "$file_time"
 }
 
 # Source all .zsh files in a directory

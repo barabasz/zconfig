@@ -6,15 +6,16 @@
 local -A _fn=(
     [info]="Verify zconfig installation, configuration, and health"
     [desc]="Comprehensive diagnostic tool that checks all aspects of zconfig health:
-            core file structure, syntax validation, environment variables, compilation
-            status, git repository state, and plugin status. Reports pass/fail/warn
-            counts with a final summary.
+            core file structure, startup files changed by installers or never read,
+            user configuration in \$ZCONFDIR, syntax validation, environment variables,
+            compilation status, git repository state, and plugin status. Reports
+            pass/fail/warn counts with a final summary.
 
             By default shows section summaries with errors and warnings.
             Use -v/--verbose for detailed per-item output."
-    [version]="0.1.5"
+    [version]="0.2.0"
     [created]="2026-02-08"
-    [modified]="2026-12-14"
+    [modified]="2026-12-27"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -63,6 +64,8 @@ local -A _dirs=(
     [ZSH_APPS_DIR]="$ZSH_APPS_DIR"
     [ZSH_FUNCS_DIR]="$ZSH_FUNCS_DIR"
     [ZSH_PLUGINS_DIR]="$ZSH_PLUGINS_DIR"
+    [ZSH_PLUGINS_DATA_DIR]="$ZSH_PLUGINS_DATA_DIR"
+    [ZSH_STATE_DIR]="$ZSH_STATE_DIR"
     [ZSH_CACHE_DIR]="$ZSH_CACHE_DIR"
 )
 for _dname in ${(ko)_dirs}; do
@@ -107,7 +110,7 @@ done
 
 local _mod
 local -a _req_modules=(
-    zfiles xdg zconfig env path editor locales modules history options colors
+    zfiles xdg dirs zconfig env path editor locales modules history options colors
     completion icons prompt aliases keys hashdirs plugins
 )
 for _mod in $_req_modules; do
@@ -132,7 +135,79 @@ done
 (( !verbose && !_file_issues )) && prints "All zconfig files are present"
 fi
 
-## 2. Syntax Check
+## 2. Startup Files
+if (( show_all )); then
+print
+printh "Startup Files"
+
+integer _startup_issues=0
+local _cf _line
+
+# Installers such as "conda init" write to $ZDOTDIR/.zshrc, a file of the repository
+if get_changed_startup_files >/dev/null; then
+    local -a _changed=($reply)
+    for _cf in $_changed; do
+        get_user_startup_file $_cf >/dev/null
+        _warn "$_cf is changed (by an installer?): move the additions to ${(D)REPLY}"
+        (( _startup_issues++ ))
+        if (( verbose )); then
+            for _line in ${(f)"$(git -C "$ZDOTDIR" diff -U0 HEAD -- $_cf 2>/dev/null)"}; do
+                [[ $_line == +[^+]* ]] && print -r -- "   $_line"
+            done
+        fi
+    done
+    printi "Then restore them: ${g}git -C ${(D)ZDOTDIR} checkout -- ${_changed}${x}"
+else
+    _ok "Startup files are unchanged"
+fi
+
+# zsh reads startup files from ZDOTDIR only, so these files in $HOME are ignored
+if get_orphaned_startup_files >/dev/null; then
+    local -a _orphans=($reply)
+    for _cf in $_orphans; do
+        get_user_startup_file $_cf >/dev/null
+        _warn "${(D)_cf} is never read: move what you need to ${(D)REPLY}"
+        (( _startup_issues++ ))
+    done
+else
+    _ok "No startup files in the home directory"
+fi
+
+(( !verbose && !_startup_issues )) && prints "Startup files are as installed"
+fi
+
+## 3. User Configuration
+if (( show_all )); then
+print
+printh "User Configuration"
+
+integer _user_issues=0
+local _uf _uname
+
+if [[ -d $ZCONFDIR ]]; then
+    _ok "ZCONFDIR $y→$x $c${(D)ZCONFDIR}$x"
+    for _uf in $ZCONFDIR/(zconfig|zshenv|zshrc|zlogin|zlogout).zsh(N-.); do
+        _ok "User file ${_uf:t}"
+    done
+    # User functions come after zconfig's in fpath, so a zconfig command of the
+    # same name wins; a lib/ function would be replaced by it
+    for _uname in $ZCONFDIR/functions/[^_.]*(N-.:t); do
+        [[ $_uname == *.zwc ]] && continue
+        if [[ -f $ZSH_FUNCS_DIR/$_uname ]]; then
+            _warn "User function '$_uname' is hidden by the zconfig command of the same name"
+            (( _user_issues++ ))
+        elif [[ ${functions_source[$_uname]:-} == $ZSH_LIB_DIR/* ]]; then
+            _warn "User function '$_uname' has the name of a zconfig lib/ function"
+            (( _user_issues++ ))
+        fi
+    done
+    (( !verbose && !_user_issues )) && prints "User configuration has no conflicts"
+else
+    printi "No user configuration (${(D)ZCONFDIR} does not exist)"
+fi
+fi
+
+## 4. Syntax Check
 if (( show_all )); then
 print
 printh "Syntax Check"
@@ -151,6 +226,17 @@ for _sdir in "$ZSH_INC_DIR" "$ZSH_LIB_DIR" "$ZSH_APPS_DIR"; do
             _fail "Syntax error in ${_file:t}: ${_err##*$'\n'}"
         fi
     done
+done
+
+# User files and extensions in $ZCONFDIR
+for _file in $ZCONFDIR/*.zsh(N-.) $ZCONFDIR/(lib|apps)/*.zsh(N-.); do
+    _err=$(zsh -n "$_file" 2>&1)
+    if (( status == 0 )); then
+        (( _syntax_ok++ ))
+    else
+        (( _syntax_fail++ ))
+        _fail "Syntax error in ${(D)_file}: ${_err##*$'\n'}"
+    fi
 done
 
 # Plugin .zsh wrappers
@@ -185,7 +271,7 @@ else
 fi
 fi
 
-## 3. Environment
+## 5. Environment
 if (( show_all || show_env )); then
 print
 printh "Environment"
@@ -243,7 +329,7 @@ fi
 (( !verbose && !_env_issues )) && prints "All required environment variables are set"
 fi
 
-## 4. Compilation Status
+## 6. Compilation Status
 if (( show_all )); then
 print
 printh "Compilation Status"
@@ -269,7 +355,7 @@ else
 fi
 fi
 
-## 5. Git Status
+## 7. Git Status
 if (( show_all || show_git )); then
 print
 printh "Git Status"
@@ -330,12 +416,12 @@ fi
 (( !verbose && !_git_issues )) && prints "Repository is clean and up to date"
 fi
 
-## 6. Plugin Status
+## 8. Plugin Status
 if (( show_all || show_git )); then
 print
 printh "Plugin Status"
 
-local -a _plugin_dirs=($ZSH_PLUGINS_DIR/*(N/))
+local -a _plugin_dirs=($ZSH_PLUGINS_DATA_DIR/*(N/))
 integer _plugin_issues=0
 
 if (( ${#_plugin_dirs} == 0 )); then

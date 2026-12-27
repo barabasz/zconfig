@@ -30,14 +30,14 @@ Targets: current macOS and Debian-based Linux (mainly Ubuntu Server).
 
 ## How It Loads
 
-`~/.zshenv` is a symlink to `~/.config/zsh/.zshenv`, and it is the only zconfig file in the home directory. Everything else must stay in the installation directory, `~/.config/zsh` (`$ZDOTDIR`).
+`~/.zshenv` is a symlink to `$ZDOTDIR/.zshenv`, and it is the only zconfig file in the home directory. `.zshenv` sets `ZDOTDIR` to its own resolved location, so any clone runs; the installer uses `~/.local/share/zconfig`. The code directory holds only the repository: the user's files are in `$ZCONFDIR` (`~/.config/zconfig`), and history, caches and plugin clones in the XDG state, cache and data directories ([docs/STRUCTURE.md](docs/STRUCTURE.md#installation-layout)).
 
-1. **`.zshenv`** (every shell) sources `inc/`: `zfiles`, `xdg`, `zconfig`, `env`, `path`, `editor`, `locales`.
+1. **`.zshenv`** (every shell) sources `inc/`: `zfiles`, `xdg`, `dirs`, the user's `zconfig.zsh`, then `zconfig`, `env`, `path`, `editor`, `locales`, and the user's `zshenv.zsh`.
 2. **`.zprofile`** (login shells) re-applies `PATH` priority on macOS after `/etc/zprofile` (`path_helper`).
-3. **`.zshrc`** (interactive shells) loads, in order: `inc/` (`modules`, `history`, `options`, ...), `lib/`, `functions/`, aliases, keys, `apps/`, hashes, plugins, then compiles changed files.
-4. **`.zlogin`** (login shells) does cleanup and optional info.
+3. **`.zshrc`** (interactive shells) loads, in order: `inc/` (`modules`, `history`, `options`, ...), `lib/`, `functions/`, aliases, keys, `apps/`, hashes, plugins, then compiles changed files, and loads the user's `zshrc.zsh`. Each of `lib/`, `functions/` and `apps/` is followed by the user's directory of the same name.
+4. **`.zlogin`** and **`.zlogout`** (login shells) do cleanup, optional info, and load the user's `zlogin.zsh` or `zlogout.zsh`.
 
-A new file in `lib/`, `apps/` or `functions/` loads automatically: `source_zsh_dir` sources every `*.zsh` in the first two, and `functions/` is autoloaded. Files in `inc/` and `plugins/` must be added by hand to a startup file or to `inc/plugins.zsh`. Details are in [docs/STRUCTURE.md](docs/STRUCTURE.md#startup-order).
+A new file in `lib/`, `apps/` or `functions/` loads automatically: `source_zsh_dir` sources every `*.zsh` in the first two, and `functions/` is autoloaded. Files in `inc/` and `plugins/` must be added by hand to a startup file or to `inc/plugins.zsh`. Details are in [docs/STRUCTURE.md](docs/STRUCTURE.md#startup-order), and the user's files in [docs/USER.md](docs/USER.md).
 
 ## Code at a Glance
 
@@ -46,9 +46,10 @@ A new file in `lib/`, `apps/` or `functions/` loads automatically: `source_zsh_d
 | `inc/` | Core configuration, one concern per file | Sourced, tracked |
 | `lib/` | Helper functions | Sourced, tracked; header with `Usage:`; getters set `REPLY` and print |
 | `apps/` | Extra configuration per application, applied only if that application is installed | Sourced; guard first, then tracking |
-| `functions/` | User commands | Autoloaded: no shebang, tracking or function declaration; `fn.zsh` |
-| `plugins/` | Plugin wrappers (`plugins/*/` are ignored git clones) | Sourced; tracked by the loader |
+| `functions/` | Commands | Autoloaded: no shebang, tracking or function declaration; `fn.zsh` |
+| `plugins/` | Plugin wrappers and standalone plugins (clones are in `$ZSH_PLUGINS_DATA_DIR`) | Sourced; tracked by the loader |
 | `recipes/` | `zapp` recipes: install an application and link its configuration | KDL, see [docs/ZAPP.md](docs/ZAPP.md) |
+| `$ZCONFDIR` | The user's settings files and `lib/`, `functions/`, `apps/` (not in the repository) | Optional, read only; tracked by zconfig; not linted or compiled |
 
 - **Style in one line:** `ARGC`, `status`, `(( ))` for numbers, `[[ ]]` for strings and files, `print` instead of `echo`, path modifiers and expansion flags instead of external tools, `REPLY`/`reply` instead of subshells.
 - **Comments:** `## Section name` for sections, `# Text` for comments, explaining why rather than what. No `# ---` or `# ===` banners. Details are in [docs/ZSH.md](docs/ZSH.md#comments).
@@ -57,6 +58,7 @@ A new file in `lib/`, `apps/` or `functions/` loads automatically: `source_zsh_d
 
 | Topic | Source |
 |-------|--------|
+| The user's settings and extensions (`$ZCONFDIR`) | [docs/USER.md](docs/USER.md) |
 | Directory layout, startup, loading | [docs/STRUCTURE.md](docs/STRUCTURE.md) |
 | Project rules, file templates, adding components | [docs/GUIDELINES.md](docs/GUIDELINES.md) |
 | Zsh coding style, comments, exit codes | [docs/ZSH.md](docs/ZSH.md) |
@@ -94,11 +96,12 @@ CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and ma
 - **`tests/structure.test.zsh` is the lint.** It enforces file templates, comments, forbidden constructs and the docs layout. Fix the code rather than weakening a check.
 - **`zsh -n` really performs `$(<file)` reads,** so a test using them on files created at runtime fails the CI syntax check while passing locally. Use `$(cat file)` in tests, and run `zsh -n` on every new file.
 - **`*.zwc` files are generated** and ignored by git. Never edit them.
-- **Some local data is not in git:** `.zsh_history`, `.zsh_sessions/`, `local.zsh`, `cache/` and plugin clones. Removing the installation directory loses the first three for good.
+- **Nothing but `.zwc` may appear in the code directory.** History, caches and plugin clones have their own directories, and `tests/startup.test.zsh` checks that a shell start adds no other file. Installers that edit `.zshrc` change a file of the repository: `zcheck` and `zupdate` report it.
+- **`$ZCONFDIR` belongs to the user.** zconfig only reads it, never writes, links or compiles there, and none of its files may be assumed to exist.
 
 ### Working on `install.sh`
 
-- **Never run it for real on a working machine.** It replaces `~/.config/zsh` and `~/.zshenv`, the very directory you are working in. Run it with a throw-away home instead: `env -i HOME=<sandbox> USER=$USER SHELL=/bin/zsh TERM=$TERM PATH=<path> bash install.sh </dev/null`. First check what the change does outside `$HOME`.
+- **Never run it for real on a working machine.** It replaces the code directory (`$ZCONFIG_DIR`, by default `~/.local/share/zconfig`) and `~/.zshenv`, which may point to the very clone you are working in. Run it with a throw-away home instead: `env -i HOME=<sandbox> USER=$USER SHELL=/bin/zsh TERM=$TERM PATH=<path> bash install.sh </dev/null`. First check what the change does outside `$HOME`.
 - **Real from-scratch tests are done by the user,** on a clean Ubuntu VM. Ask for such a run when a change needs it, especially for `sudo`, `apt`, locales and `chsh`, which a sandbox on macOS doesn't exercise.
 - **A push to `main` reaches users at once.** The install one-liner and `zupdate` both use `main`, not the tagged releases.
 - **It must run on macOS `/bin/bash` 3.2,** which is old and differs from current bash.

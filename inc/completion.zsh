@@ -11,7 +11,7 @@ zfile_track_start ${0:A}
 autoload -Uz compinit
 () {
     setopt localoptions noaliases
-    local dump="$CACHEDIR/zcompdump"
+    local dump="$ZSH_CACHE_DIR/zcompdump"
     [[ -d ${dump:h} ]] || mkdir -p "${dump:h}"
 
     # Run full compinit (with compaudit) when the dump is missing, older than
@@ -39,8 +39,8 @@ autoload -Uz compinit
 
 zstyle ':completion:*:*:*:*:*' menu select
 zstyle ':completion:*' auto-description 'specify: %d'
-# Completions with a cache (e.g. brew) save it in $ZDOTDIR by default
-zstyle ':completion:*' cache-path "$CACHEDIR/zcompcache"
+# Completions with a cache (e.g. brew) would save it in $ZDOTDIR, the repository
+zstyle ':completion:*' cache-path "$ZSH_CACHE_DIR/zcompcache"
 zstyle ':completion:*' completer _expand _complete
 zstyle ':completion:*' format 'Completing %d'
 zstyle ':completion:*' group-name ''

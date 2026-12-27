@@ -12,6 +12,9 @@ See also:
 
 - Write zsh only; `install.sh` is the only exception (see [ZSH.md](ZSH.md))
 - Keep zconfig self-contained: it must work without any other repository, so handle unset `$GHDIR` and `$GHCONFDIR`
+- Keep the code directory clean: write history, caches and plugin clones to the directories of [STRUCTURE.md](STRUCTURE.md#installation-layout), never to `$ZDOTDIR` (only `.zwc` files are allowed there)
+- Only read `$ZCONFDIR`, the directory of the user ([USER.md](USER.md)): never write, link or compile anything there, and never assume that a file in it exists
+- Never hard-code the path of the code directory: use `$ZDOTDIR` and the `ZSH_*_DIR` variables
 - Before writing a helper, check `lib/` (`zman`, [FUNCTIONS.md](FUNCTIONS.md)); put a new helper in `lib/` if other code can use it
 - Follow the file type rules and templates below
 - Use the `fn.zsh` library for all user-facing functions in `functions/`
@@ -19,7 +22,7 @@ See also:
 - Use `zparseopts` for options of `lib/` functions (not `case`/`getopts`)
 - Guard every integration with an availability check; never assume a tool is installed
 - Use lazy loading for slow tools (see [EXAMPLES.md](EXAMPLES.md#lazy-loading-pattern))
-- Use the plugin loaders for plugins; never commit plugin directories, only wrapper files
+- Use the plugin loaders for plugins; commit only wrapper files, never plugin clones
 - Don't put heavy operations in `.zshenv` (it runs for every shell, including scripts)
 - Keep documentation in `docs/`; only `README.md` and `CLAUDE.md` stay in the root
 - Describe each fact in one place and link to it from others
@@ -33,7 +36,7 @@ See also:
 | `inc/*.zsh` | Yes | No | `#!/bin/zsh` | Config modules (sourced) |
 | `apps/*.zsh` | Yes, after guards | No | `#!/bin/zsh` | App integrations (sourced) |
 | `plugins/*.zsh` | By the plugin loader | No | `#!/bin/zsh` | Plugin wrappers (sourced) |
-| `functions/*` | No | Yes | License header | User commands (autoloaded) |
+| `functions/*` | No | Yes | License header | Commands (autoloaded) |
 | `tests/*.test.zsh` | No | No | License header | Test files |
 | `scripts/*.zsh` | No | No | `#!/usr/bin/env zsh` | Maintenance scripts |
 
@@ -145,9 +148,9 @@ load_plugin <name> <github-user/repo>
 # plugin_command --setup
 ```
 
-Plugin directories (`plugins/<name>/`) are git clones and must be in `.gitignore`.
+Plugins are cloned to `$ZSH_PLUGINS_DATA_DIR/<name>/`, outside the repository; `plugins/` holds only the versioned `<name>.zsh` files.
 
-### User Functions (`functions/`)
+### Commands (`functions/`)
 
 1. Create `functions/{name}` (no extension, no shebang, no tracking)
 2. Start with the header, then write the function body directly (no function declaration):
@@ -173,7 +176,7 @@ Plugin directories (`plugins/<name>/`) are git clones and must be in `.gitignore
 
 ## Bytecode Compilation
 
-Files in `lib/`, `inc/`, `apps/` and the startup files (`.zshrc`, `.zshenv`, ...) are automatically compiled to `.zwc` bytecode on shell startup (when `ZSH_AUTOCOMPILE=1`). All `functions/` are compiled into one digest, `functions.zwc`, which zsh uses for autoloading.
+Files in `lib/`, `inc/`, `apps/` and the startup files (`.zshrc`, `.zshenv`, ...) are automatically compiled to `.zwc` bytecode on shell startup (when `ZSH_AUTOCOMPILE=1`). All `functions/` are compiled into one digest, `functions.zwc`, which zsh uses for autoloading. Files of the user in `$ZCONFDIR` are never compiled.
 
 Only changed files are recompiled (timestamps are compared), and zsh uses a `.zwc` file only when it is newer than its source.
 

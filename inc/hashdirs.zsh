@@ -19,6 +19,7 @@ hash -d tmp=$TMP
 hash -d temp=$TMP
 hash -d venv=$VENVDIR
 hash -d zsh=$ZDOTDIR
+hash -d zconf=$ZCONFDIR
 [[ -n ${HOMEBREW_CELLAR:-} ]] && hash -d cellar=$HOMEBREW_CELLAR
 
 # shell files tracking - keep at the end

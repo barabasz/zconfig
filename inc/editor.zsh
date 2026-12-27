@@ -10,8 +10,8 @@ zfile_track_start ${0:A}
 ##
 
 # Set EDITOR and VISUAL to installed programs only: git, crontab and sudoedit
-# fail when they point to a missing one. Values set earlier, e.g. in local.zsh,
-# are kept as long as their command exists. (internal)
+# fail when they point to a missing one. Inherited values are kept as long as
+# their command exists; $ZCONFDIR/zshenv.zsh runs later and may set others. (internal)
 () {
     local cmd
     # whence -p checks single names, without hashing all of PATH

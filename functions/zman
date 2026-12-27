@@ -1,16 +1,16 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# List all user functions from lib/ and functions/ directories
+# List all functions of zconfig from lib/ and functions/ directories
 # Use 'zman --help' for more information.
 
 local -A _fn=(
-    [info]="List all user functions from lib/ and functions/ directories"
+    [info]="List all functions of zconfig from lib/ and functions/ directories"
     [desc]="Scans the zconfig lib/ and functions/ directories for function definitions
             and displays them with their descriptions. Supports filtering, grouping, and
             markdown export."
-    [version]="0.6.0"
+    [version]="0.6.1"
     [created]="2025"
-    [modified]="2026-11-01"
+    [modified]="2026-12-27"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Functions starting with _ are excluded from the listing.
@@ -43,7 +43,7 @@ if (( ${+opts[group]} && ${+opts[markdown]} )); then
 fi
 
 local keyword="${args[keyword]:-}"
-local zsh_dir="${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}"
+local zsh_dir="$ZDOTDIR"
 local lib_dir="$zsh_dir/lib"
 local func_dir="$zsh_dir/functions"
 

@@ -21,17 +21,46 @@ is_debug() {
 }
 
 # Source all .zsh files in a directory (alphabetical order)
-# Usage: source_zsh_dir <dir>
+# A missing directory is not an error. With -t, each file is tracked by
+# zfile_track_start/end, for files without their own tracking calls ($ZCONFDIR).
+# Usage: source_zsh_dir [-t] <dir>
 # Returns: 0 success, 1 any file failed to source, 2 invalid usage
 source_zsh_dir() {
+    local -a track_opt
+    zparseopts -D t=track_opt
     (( ARGC == 1 )) || return 2
     local f
-    local -i failed=0
+    local -i failed=0 track=${#track_opt}
     # -. : regular files, following symlinks (symlinked configs are sourced too)
     for f in $1/*.zsh(N-.); do
+        (( track )) && zfile_track_start $f
         source "$f" || (( failed++ ))
+        (( track )) && zfile_track_end $f
     done
     (( failed == 0 ))
+}
+
+# Autoload the functions of a directory: every file not starting with _ or .
+# The directory goes first in fpath, or with -a right after another directory,
+# so that a function of the same name there wins. A missing directory is skipped.
+# Usage: autoload_dir [-a <dir_before>] <dir>
+# Returns: 0 success, 2 invalid usage
+autoload_dir() {
+    local -a after_opt
+    zparseopts -D a:=after_opt
+    (( ARGC == 1 )) || return 2
+    local dir=$1 name
+    local -i i
+    [[ -d $dir ]] || return 0
+    fpath=(${fpath:#$dir})
+    if (( ${#after_opt} )) && (( i = ${fpath[(Ie)${after_opt[-1]}]} )); then
+        fpath[i+1,i]=($dir)
+    else
+        fpath=($dir $fpath)
+    fi
+    for name in $dir/[^_.]*(N-.:t); do
+        [[ $name == *.zwc ]] || autoload -Uz $name
+    done
 }
 
 # Concatenate all .zsh files in a directory into a single file

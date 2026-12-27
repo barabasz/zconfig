@@ -5,20 +5,9 @@
 zfile_track_start ${0:A}
 
 ##
-# zconfig framework configuration
+# zconfig framework configuration: defaults of the ZSH_* settings
+# A value set before, in the environment or in $ZCONFDIR/zconfig.zsh, is kept
 ##
-
-## zconfig directories
-export ZDOTDIR=$HOME/.config/zsh
-export ZSH_CACHE_DIR=$ZDOTDIR/cache
-export ZSH_INC_DIR=$ZDOTDIR/inc
-export ZSH_LIB_DIR=$ZDOTDIR/lib
-export ZSH_APPS_DIR=$ZDOTDIR/apps
-export ZSH_FUNCS_DIR=$ZDOTDIR/functions
-export ZSH_PLUGINS_DIR=$ZDOTDIR/plugins
-
-# Settings of this machine, not tracked by git; variables below keep their values
-[[ -r $ZDOTDIR/local.zsh ]] && source $ZDOTDIR/local.zsh
 
 ## Regional formats (see inc/locales.zsh)
 export ZSH_LOCALE=${ZSH_LOCALE:-pl_PL.UTF-8}

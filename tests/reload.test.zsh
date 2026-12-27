@@ -61,6 +61,26 @@ assert_eq "$(rl_lib)" lib2 "lib not reloaded when ZSH_LOAD_LIB=0"
 assert_eq "$(rlfunc)" v2 "functions not reloaded when ZSH_LOAD_USER_FUNCS=0"
 typeset -g ZSH_LOAD_LIB=1 ZSH_LOAD_USER_FUNCS=1
 
+## User lib/ and functions/ in $ZCONFDIR are reloaded too; zconfig's names win
+local saved_zconfdir=${ZCONFDIR-}
+typeset -g ZCONFDIR=$tmp/ucfg
+mkdir -p $ZCONFDIR/lib $ZCONFDIR/functions
+print -r -- 'rl_ulib() { print ulib1 }; typeset -g RL_UVAR=1' > $ZCONFDIR/lib/u.zsh
+print -r -- 'print ufunc1' > $ZCONFDIR/functions/rlufunc
+print -r -- 'print hijacked' > $ZCONFDIR/functions/rlfunc
+autoload_dir -a $ZSH_FUNCS_DIR $ZCONFDIR/functions
+assert_eq "${fpath[(Ie)$ZCONFDIR/functions]}" "$(( ${fpath[(Ie)$ZSH_FUNCS_DIR]} + 1 ))" "user functions right after zconfig's in fpath"
+reload_zconfig -q
+assert_eq "$(rl_ulib) $RL_UVAR $(rlufunc) $(rlfunc)" "ulib1 1 ufunc1 v3" "user lib and functions loaded"
+print -r -- 'rl_ulib() { print ulib2 }' > $ZCONFDIR/lib/u.zsh
+print -r -- 'print ufunc2' > $ZCONFDIR/functions/rlufunc
+rlufunc >/dev/null
+reload_zconfig -q
+assert_eq "$(rl_ulib) $(rlufunc) $(rlfunc)" "ulib2 ufunc2 v3" "user lib and functions reloaded"
+fpath=(${fpath:#$ZCONFDIR/functions})
+rm -rf $ZCONFDIR
+typeset -g ZCONFDIR=$saved_zconfdir
+
 ## The running function may reload itself and finishes with its old body
 # The function rewrites its own file, then reloads from inside itself
 print -rl -- 'print -r -- "print new" > $ZSH_FUNCS_DIR/rlself' 'reload_zconfig -q' 'print old' > $tmp/functions/rlself
@@ -106,12 +126,31 @@ if (( $+commands[git] )); then
     assert_eq "${${out:#*already up to date*}:-match}" match "already up to date reported"
     assert_eq "${(M)out:#*reloaded*}" "" "no reload when already up to date"
 
+    # A startup file changed by an installer stops the update before git pull
+    print -r -- '# >>> conda initialize >>>' >> $tmp/zdot/.zshrc 2>/dev/null ||
+        print -r -- '# >>> conda initialize >>>' > $tmp/zdot/.zshrc
+    git -C $tmp/zdot add .zshrc && git -C $tmp/zdot commit -qm rc && git -C $tmp/zdot push -q origin main 2>/dev/null
+    git -C $tmp/work pull -q 2>/dev/null
+    print -r -- 'conda stuff' >> $tmp/zdot/.zshrc
+    print -r -- 'print up3' > $tmp/work/functions/rlup
+    git -C $tmp/work commit -qam change3 && git -C $tmp/work push -q origin main 2>/dev/null
+    local head_before=$(git -C $tmp/zdot rev-parse HEAD)
+    zupdate >$tmp/out 2>&1
+    out=$(<$tmp/out)
+    assert_eq "${${out:#*Startup files of zconfig are changed: .zshrc*}:-match}" match "changed .zshrc reported"
+    assert_eq "$(git -C $tmp/zdot rev-parse HEAD)" "$head_before" "no pull with a changed .zshrc"
+    assert_eq "$(get_changed_startup_files)" ".zshrc" "get_changed_startup_files"
+    git -C $tmp/zdot checkout -q -- .zshrc
+    assert_fail get_changed_startup_files
+    zupdate >/dev/null 2>&1
+    assert_eq "$(rlup)" up3 "update after the file is restored"
+
     # --no-reload keeps the loaded body
     print -r -- 'print up4' > $tmp/work/functions/rlup
     git -C $tmp/work commit -qam change2 && git -C $tmp/work push -q origin main 2>/dev/null
     rlup >/dev/null
     zupdate --no-reload >/dev/null 2>&1
-    assert_eq "$(rlup)" up2 "--no-reload keeps the old body"
+    assert_eq "$(rlup)" up3 "--no-reload keeps the old body"
 
     typeset -g ZDOTDIR=$saved_zdotdir
 fi

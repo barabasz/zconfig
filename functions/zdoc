@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Display zconfig documentation"
     [desc]="View markdown documentation files from the zconfig repository.
             Supports interactive file selection or direct access by name/number."
-    [version]="0.4.4"
+    [version]="0.4.5"
     [created]="2025"
-    [modified]="2026-11-07"
+    [modified]="2026-12-27"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -34,6 +34,7 @@ local -a docs=(
     "README.md:Main documentation file"
     "docs/STRUCTURE.md:Directory structure overview"
     "docs/INSTALL.md:Installation instructions"
+    "docs/USER.md:Your settings and extensions"
     "docs/EXAMPLES.md:Examples and use cases"
     "docs/FUNCTIONS.md:List of all functions"
     "docs/GUIDELINES.md:Development guidelines"
@@ -44,7 +45,7 @@ local -a docs=(
     "docs/FN.md:Function library documentation"
 )
 
-local zsh_dir="${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}"
+local zsh_dir="$ZDOTDIR"
 
 # Display file using glow or fallback
 _zdoc_display() {

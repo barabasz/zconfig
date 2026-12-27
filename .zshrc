@@ -31,14 +31,14 @@ if (( ZSH_LOAD_SHELL_FUNCS )); then
     autoload -Uz zmv
 fi
 
-# Helper library
+# Helper library, then the user's (see docs/USER.md)
 (( ZSH_LOAD_LIB )) && source_zsh_dir "$ZSH_LIB_DIR"
+(( ZSH_LOAD_LIB )) && source_zsh_dir -t "$ZCONFDIR/lib"
 
-# User functions (like apps/ and plugins/, they are built on lib/)
-if (( ZSH_LOAD_LIB && ZSH_LOAD_USER_FUNCS )); then
-    fpath=($ZSH_FUNCS_DIR $fpath)
-    autoload -Uz $ZSH_FUNCS_DIR/[^_.]*(N.:t)
-fi
+# Commands (like apps/ and plugins/, they are built on lib/), then the user's:
+# right after zconfig's in fpath, so they cannot replace a zconfig command
+(( ZSH_LOAD_LIB && ZSH_LOAD_USER_FUNCS )) && autoload_dir "$ZSH_FUNCS_DIR"
+(( ZSH_LOAD_LIB && ZSH_LOAD_USER_FUNCS )) && autoload_dir -a "$ZSH_FUNCS_DIR" "$ZCONFDIR/functions"
 
 # Aliases
 (( ZSH_LOAD_ALIASES )) && source "$ZSH_INC_DIR/aliases.zsh"
@@ -49,8 +49,9 @@ fi
 # Line editor widgets (before plugins, which wrap them)
 source "$ZSH_INC_DIR/zle.zsh"
 
-# App configurations
+# App configurations, then the user's (a file of the same name adds to zconfig's)
 (( ZSH_LOAD_LIB && ZSH_LOAD_APPS )) && source_zsh_dir "$ZSH_APPS_DIR"
+(( ZSH_LOAD_LIB && ZSH_LOAD_APPS )) && source_zsh_dir -t "$ZCONFDIR/apps"
 
 # Directory hashes
 (( ZSH_LOAD_HASHDIRS )) && source "$ZSH_INC_DIR/hashdirs.zsh"
@@ -63,6 +64,13 @@ source "$ZSH_INC_DIR/zle.zsh"
 
 # Clean up bootstrap helper defined in inc/path.zsh
 unset -f _zconfig_setup_path 2>/dev/null
+
+# User interactive settings, last so that they take precedence
+if [[ -r $ZCONFDIR/zshrc.zsh ]]; then
+    zfile_track_start "$ZCONFDIR/zshrc.zsh"
+    source "$ZCONFDIR/zshrc.zsh"
+    zfile_track_end "$ZCONFDIR/zshrc.zsh"
+fi
 
 # Shell files tracking - keep at the end
 zfile_track_end "$ZDOTDIR/.zshrc"

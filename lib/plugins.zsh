@@ -6,8 +6,9 @@ zfile_track_start ${0:A}
 
 ##
 # Zsh plugin management functions
-# Plugins are stored in $ZSH_PLUGINS_DIR/<name>/ (git clones, ignored in .gitignore).
-# Wrapper files $ZSH_PLUGINS_DIR/<name>.zsh handle loading and configuration.
+# Plugins are git clones in $ZSH_PLUGINS_DATA_DIR/<name>/, outside the repository.
+# Versioned files $ZSH_PLUGINS_DIR/<name>.zsh are wrappers, which load and
+# configure a clone, or standalone plugins.
 # Depends on: compile.zsh (compile_file, needs_compile), print.zsh (output)
 ##
 
@@ -16,15 +17,19 @@ typeset -gA ZPLUGINS_LOADED
 
 ## Internal helpers
 
-# Validate a plugin name, so it can never point outside $ZSH_PLUGINS_DIR (internal)
+# Validate a plugin name, so it can never point outside $ZSH_PLUGINS_DATA_DIR
+# or $ZSH_PLUGINS_DIR (internal)
 # Allowed: letters, digits, ".", "_", "-"; must start with a letter or digit.
 # Usage: _plugin_name_ok <name>
-# Returns: 0 valid, 2 invalid name or ZSH_PLUGINS_DIR not set
+# Returns: 0 valid, 2 invalid name or a plugin directory not set
 _plugin_name_ok() {
-    if [[ -z $ZSH_PLUGINS_DIR ]]; then
-        printe "ZSH_PLUGINS_DIR is not set."
-        return 2
-    fi
+    local var
+    for var in ZSH_PLUGINS_DATA_DIR ZSH_PLUGINS_DIR; do
+        if [[ -z ${(P)var:-} ]]; then
+            printe "$var is not set."
+            return 2
+        fi
+    done
     if [[ ! $1 =~ '^[[:alnum:]][[:alnum:]._-]*$' ]]; then
         printe "Invalid plugin name: '$1'"
         return 2
@@ -52,7 +57,7 @@ _plugin_source() {
 _plugin_each() {
     local name
     local -i failed=0
-    local -a dirs=($ZSH_PLUGINS_DIR/*(N/:t))
+    local -a dirs=($ZSH_PLUGINS_DATA_DIR/*(N/:t))
     if (( ! ${#dirs} )); then
         printi "No plugins installed."
         return 0
@@ -84,7 +89,7 @@ compile_plugin() {
     (( ARGC == 1 )) || { _lib_usage "compile_plugin <name>"; return }
     _plugin_name_ok "$1" || return
     local name=$1 file
-    local target=$ZSH_PLUGINS_DIR/$name
+    local target=$ZSH_PLUGINS_DATA_DIR/$name
     local -i compiled=0 failed=0
 
     [[ -d $target ]] || { printe "Plugin '$name' not found."; return 1 }
@@ -118,7 +123,7 @@ clean_plugin() {
     (( ARGC == 1 )) || { _lib_usage "clean_plugin <name>"; return }
     _plugin_name_ok "$1" || return
     local name=$1
-    local target=$ZSH_PLUGINS_DIR/$name
+    local target=$ZSH_PLUGINS_DATA_DIR/$name
 
     [[ -d $target ]] || { printe "Plugin '$name' not found."; return 1 }
 
@@ -150,7 +155,7 @@ install_plugin() {
     _plugin_name_ok "$1" || return
     (( ${+commands[git]} )) || { printe "git is not installed."; return 127 }
     local name=$1 repo=$2
-    local target=$ZSH_PLUGINS_DIR/$name
+    local target=$ZSH_PLUGINS_DATA_DIR/$name
 
     if [[ -e $target ]]; then
         printe "Plugin '$name' already installed at $target"
@@ -163,6 +168,7 @@ install_plugin() {
     (( ${#branch_opt} )) && clone_args+=(--branch "${branch_opt[-1]}")
 
     printi "Installing plugin '$name' from $url..."
+    [[ -d $ZSH_PLUGINS_DATA_DIR ]] || mkdir -p -- "$ZSH_PLUGINS_DATA_DIR" || return 1
     if ! git clone -q $clone_args -- "$url" "$target"; then
         printe "Failed to clone $url"
         return 1
@@ -181,7 +187,7 @@ reinstall_plugin() {
     (( ARGC == 1 )) || { _lib_usage "reinstall_plugin <name>"; return }
     _plugin_name_ok "$1" || return
     local name=$1
-    local target=$ZSH_PLUGINS_DIR/$name
+    local target=$ZSH_PLUGINS_DATA_DIR/$name
     local url
     url=$(git -C "$target" remote get-url origin 2>/dev/null)
     if [[ -z $url ]]; then
@@ -215,7 +221,7 @@ update_plugin() {
     (( ARGC == 1 )) || { _lib_usage "update_plugin <name>"; return }
     _plugin_name_ok "$1" || return
     local name=$1
-    local target=$ZSH_PLUGINS_DIR/$name
+    local target=$ZSH_PLUGINS_DATA_DIR/$name
 
     if [[ ! -d $target/.git ]]; then
         printe "Plugin '$name' not found or not a git repo."
@@ -248,7 +254,7 @@ outdated_plugins() {
     reply=()
     local dir name
     local -i behind
-    for dir in $ZSH_PLUGINS_DIR/*/.git(N/:h); do
+    for dir in $ZSH_PLUGINS_DATA_DIR/*/.git(N/:h); do
         name=${dir:t}
         git -C "$dir" fetch -q 2>/dev/null || { printw "Cannot fetch '$name'"; continue }
         behind=$(git -C "$dir" rev-list --count HEAD..@{upstream} 2>/dev/null)
@@ -269,7 +275,7 @@ remove_plugin() {
     (( ARGC == 1 )) || { _lib_usage "remove_plugin <name>"; return }
     _plugin_name_ok "$1" || return
     local name=$1
-    local target=$ZSH_PLUGINS_DIR/$name
+    local target=$ZSH_PLUGINS_DATA_DIR/$name
 
     if [[ ! -d $target ]]; then
         printe "Plugin '$name' not found."
@@ -309,7 +315,7 @@ find_plugin_file() {
 # Usage: _plugin_ensure <name> [repo]
 # Returns: 0 installed, 1 not installed
 _plugin_ensure() {
-    [[ -d $ZSH_PLUGINS_DIR/$1 ]] && return 0
+    [[ -d $ZSH_PLUGINS_DATA_DIR/$1 ]] && return 0
     if [[ -n $2 && ${ZSH_PLUGINS_AUTOINSTALL:-0} == 1 ]]; then
         install_plugin "$1" "$2"
         return
@@ -332,7 +338,7 @@ load_plugin() {
     (( ${+ZPLUGINS_LOADED[$name]} )) && return 0
     _plugin_ensure "$name" "$repo" || return 1
 
-    if ! find_plugin_file "$ZSH_PLUGINS_DIR/$name"; then
+    if ! find_plugin_file "$ZSH_PLUGINS_DATA_DIR/$name"; then
         printe "Cannot find main file for plugin '$name'."
         return 1
     fi
@@ -405,7 +411,7 @@ is_plugin_loaded() {
 is_plugin_installed() {
     (( ARGC == 1 )) || return 2
     _plugin_name_ok "$1" 2>/dev/null || return 1
-    [[ -d $ZSH_PLUGINS_DIR/$1 ]]
+    [[ -d $ZSH_PLUGINS_DATA_DIR/$1 ]]
 }
 
 # List all plugins (installed repositories and loaded standalone files)
@@ -417,12 +423,12 @@ list_plugins() {
     local name kind state
     local -A plugin_kinds
 
-    for name in $ZSH_PLUGINS_DIR/*(N/:t); do
+    for name in $ZSH_PLUGINS_DATA_DIR/*(N/:t); do
         plugin_kinds[$name]=repo
     done
     # Standalone plugins are known only from the registry
     for name in ${(k)ZPLUGINS_LOADED}; do
-        [[ -d $ZSH_PLUGINS_DIR/$name ]] || plugin_kinds[$name]=file
+        [[ -d $ZSH_PLUGINS_DATA_DIR/$name ]] || plugin_kinds[$name]=file
     done
 
     if (( ! ${#plugin_kinds} )); then

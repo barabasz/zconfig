@@ -70,5 +70,5 @@ Part of [zconfig](../README.md) documentation. Conventions for naming functions,
 **Root Config Files:** `.z{name}` or `.zsh{name}`
 - Examples: `.zshenv`, `.zshrc`, `.zprofile`
 
-**User Functions:** No extension, lowercase
+**Commands (`functions/`):** No extension, lowercase
 - Examples: `sysinfo`, `logininfo`, `zfiles`

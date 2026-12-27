@@ -8,9 +8,9 @@ local -A _fn=(
     [desc]="Opens a zconfig file in the default editor. You can specify the file
             using an option (${p}-k${x}) or by name (${c}keys${x}, ${c}keys.zsh${x}, ${c}key${x}).
             Partial matching is supported."
-    [version]="0.9.1"
+    [version]="0.9.2"
     [created]="2025"
-    [modified]="2026-12-14"
+    [modified]="2026-12-27"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -57,7 +57,7 @@ local -a _fn_examples=(
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
-local zsh_dir="${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}"
+local zsh_dir="$ZDOTDIR"
 local file_path=""
 
 # Build list of known files from options

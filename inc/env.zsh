@@ -11,7 +11,7 @@ zfile_track_start ${0:A}
 
 ## Directory aliases (derived from XDG where applicable)
 export CONFDIR=${XDG_CONFIG_HOME:-$HOME/.config}
-export CACHEDIR=${XDG_CACHE_HOME:-$HOME/.local/cache}
+export CACHEDIR=${XDG_CACHE_HOME:-$HOME/.cache}
 export DATADIR=${XDG_DATA_HOME:-$HOME/.local/share}
 export STATEDIR=${XDG_STATE_HOME:-$HOME/.local/state}
 export BINDIR=${XDG_BIN_HOME:-$HOME/.local/bin}
@@ -33,6 +33,11 @@ if [[ $OSTYPE == darwin* ]]; then
         [[ -d "$target_java_home" ]] && export JAVA_HOME="$target_java_home"
     }
 fi
+
+## macOS Terminal sessions
+# /etc/zshrc_Apple_Terminal would keep sessions in $ZDOTDIR/.zsh_sessions, inside
+# the repository, and give every window its own history instead of the shared one
+[[ $OSTYPE == darwin* ]] && SHELL_SESSIONS_DISABLE=1
 
 ## Pager (editors are set in inc/editor.zsh, once PATH is ready)
 export PAGER='less -r'

@@ -15,7 +15,7 @@
 #  8. Installing oh-my-posh prompt theme engine
 #  9. Cloning the zconfig repository to a staging directory
 # 10. Replacing any existing installation (backup/remove) with the new clone
-# 11. Creating symlink ~/.zshenv -> ~/.config/zsh/.zshenv
+# 11. Creating symlink ~/.zshenv -> ~/.local/share/zconfig/.zshenv
 # 12. Minimizing login info: .hushlogin, MOTD scripts (Linux only)
 # 13. Setting zsh as default shell
 # 14. Starting zsh with new configuration
@@ -24,11 +24,9 @@
 
 ## Configuration
 
-SCRIPT_VERSION="0.8.22"
-SCRIPT_DATE="2026-12-14"
+SCRIPT_VERSION="0.9.0"
+SCRIPT_DATE="2026-12-27"
 ZCONFIG_REPO="https://github.com/barabasz/zconfig.git"
-ZCONFIG_DIR="$HOME/.config/zsh"
-ZCONFIG_STAGING="$ZCONFIG_DIR.new"
 ZSHENV_LINK="$HOME/.zshenv"
 
 # Linux timezone; set it empty to keep the timezone of the system
@@ -39,13 +37,23 @@ DEFAULT_LOCALE="pl_PL.UTF-8"
 ZCONFIG_LOCALE=${ZCONFIG_LOCALE:-$DEFAULT_LOCALE}
 
 XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
-XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.local/cache}
+XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.cache}
 XDG_BIN_HOME=${XDG_BIN_HOME:-$HOME/.local/bin}
 XDG_LIB_HOME=${XDG_LIB_HOME:-$HOME/.local/lib}
 XDG_TMP_HOME=${XDG_TMP_HOME:-$HOME/.local/tmp}
 XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 XDG_STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
 TEMP=${TEMP:-$XDG_TMP_HOME}
+
+# Code directory; any location works, because .zshenv finds it from its own path
+ZCONFIG_DIR=${ZCONFIG_DIR:-$XDG_DATA_HOME/zconfig}
+ZCONFIG_STAGING="$ZCONFIG_DIR.new"
+
+# User configuration: the installer writes only a missing zconfig.zsh there
+ZCONFDIR="$XDG_CONFIG_HOME/zconfig"
+
+# Code directory of earlier versions, no longer used
+OLD_ZCONFIG_DIR="$HOME/.config/zsh"
 
 # Ensure directories exist
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_BIN_HOME" "$XDG_LIB_HOME" "$XDG_TMP_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" || exit 1
@@ -811,6 +819,7 @@ installation_successful() {
     printf "\n"
     print_info "$ZCONFIG installed to: ${c}$ZCONFIG_DIR${x}"
     print_info "Entry point for zsh:  ${c}$ZSHENV_LINK${x}"
+    print_info "Your settings:        ${c}$ZCONFDIR${x} (optional, see docs/USER.md)"
     print_info "Installation log:     ${c}$LOGFILE${x}"
     print_info "Debug log:            ${c}$DEBUGLOG${x}"
     printf "\n"
@@ -1290,10 +1299,33 @@ minimize_login_info() {
 
 ## Installation steps
 
+# A zconfig code directory, of the current or an older version
+is_zconfig_dir() {
+    [[ -f "$1/.zshenv" && -f "$1/inc/zfiles.zsh" ]]
+}
+
+is_empty_dir() {
+    [[ -d "$1" && -z "$(ls -A "$1" 2>/dev/null)" ]]
+}
+
 handle_existing() {
     print_header "Checking for existing installation"
 
     local has_existing=0
+
+    # The old code directory is left alone; moving away from it is a manual step
+    if [[ "$OLD_ZCONFIG_DIR" != "$ZCONFIG_DIR" ]] && is_zconfig_dir "$OLD_ZCONFIG_DIR"; then
+        print_warning "Old installation found: $c$OLD_ZCONFIG_DIR$x (no longer used)"
+        print_info "To move history and settings from it, see docs/INSTALL.md (Moving from ~/.config/zsh)"
+    fi
+
+    # Never remove a directory that is not zconfig, e.g. a mistyped ZCONFIG_DIR
+    if [[ -e "$ZCONFIG_DIR" ]] && ! is_zconfig_dir "$ZCONFIG_DIR" && ! is_empty_dir "$ZCONFIG_DIR"; then
+        rm -rf "$ZCONFIG_STAGING"
+        print_error "Not a zconfig directory: $c$ZCONFIG_DIR$x"
+        print_info "Choose another ZCONFIG_DIR, or move this directory away first"
+        return 1
+    fi
 
     # Check what exists
     [[ -e "$ZCONFIG_DIR" ]] && has_existing=1 && print_warning "Directory exists: $c$ZCONFIG_DIR$x"
@@ -1362,11 +1394,6 @@ handle_existing() {
         fi
     fi
 
-    # History is ignored by git, so it would be lost with the old directory
-    if [[ -f "$ZCONFIG_DIR/.zsh_history" ]]; then
-        cp -p "$ZCONFIG_DIR/.zsh_history" "$ZCONFIG_STAGING/"
-    fi
-
     # Ask if user wants backup (default: no)
     printf "\n"
     if confirm_no "Do you want to create backups?"; then
@@ -1421,12 +1448,24 @@ activate_repository() {
     fi
 }
 
-# Shells started later must know the choice too: inc/zconfig.zsh reads local.zsh,
-# which git ignores, so the installation stays free of uncommitted changes.
+# Shells started later must know the choice too, so it goes to the user's
+# zconfig.zsh. An existing file belongs to the user and may be a symlink to a
+# dotfiles repository: it is never changed, only checked.
 save_locale() {
     [[ "$ZCONFIG_LOCALE" == "$DEFAULT_LOCALE" ]] && return 0
-    if printf 'export ZSH_LOCALE=${ZSH_LOCALE:-%s}\n' "$ZCONFIG_LOCALE" >> "$ZCONFIG_DIR/local.zsh"; then
-        print_info "Saved locale ${c}$ZCONFIG_LOCALE${x} in ${c}$ZCONFIG_DIR/local.zsh${x}"
+    local file="$ZCONFDIR/zconfig.zsh"
+    local line="export ZSH_LOCALE=\${ZSH_LOCALE:-$ZCONFIG_LOCALE}"
+    if [[ -e "$file" || -L "$file" ]]; then
+        if grep -qF -- "$ZCONFIG_LOCALE" "$file" 2>/dev/null; then
+            print_info "Locale ${c}$ZCONFIG_LOCALE${x} is already set in ${c}$file${x}"
+        else
+            print_warning "Locale $ZCONFIG_LOCALE is not saved: $file exists"
+            print_info "Add this line to it: ${g}$line${x}"
+        fi
+        return 0
+    fi
+    if mkdir -p "$ZCONFDIR" && printf '%s\n' "$line" > "$file"; then
+        print_info "Saved locale ${c}$ZCONFIG_LOCALE${x} in ${c}$file${x}"
     else
         print_warning "Could not save locale $ZCONFIG_LOCALE; set ZSH_LOCALE by hand"
     fi

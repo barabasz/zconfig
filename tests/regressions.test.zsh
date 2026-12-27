@@ -80,20 +80,42 @@ if (( ${+commands[git]} )); then
     git -C $repo add . && git -C $repo -c user.email=t@t -c user.name=t commit -qm one && git -C $repo tag v1
     print 'V=2' > $repo/p.plugin.zsh
     git -C $repo -c user.email=t@t -c user.name=t commit -qam two
-    ZSH_PLUGINS_DIR=$tmp/plugins
-    mkdir -p $ZSH_PLUGINS_DIR
+    # Clones go to the data directory, which install_plugin creates
+    local saved_wrappers=${ZSH_PLUGINS_DIR-} saved_data=${ZSH_PLUGINS_DATA_DIR-}
+    typeset -g ZSH_PLUGINS_DIR=$tmp/wrappers ZSH_PLUGINS_DATA_DIR=$tmp/data/plugins
     install_plugin -b v1 demo file://$repo >/dev/null 2>&1
     reinstall_plugin demo >/dev/null 2>&1
-    assert_eq "$(git -C $ZSH_PLUGINS_DIR/demo describe --tags --exact-match HEAD 2>/dev/null)" v1 "tag kept after reinstall"
+    assert_eq "$(git -C $ZSH_PLUGINS_DATA_DIR/demo describe --tags --exact-match HEAD 2>/dev/null)" v1 "tag kept after reinstall"
     reinstall_plugin demo >/dev/null 2>&1
     install_plugin demo2 file://$repo >/dev/null 2>&1
     reinstall_plugin demo2 >/dev/null 2>&1
-    assert_eq "$(<$ZSH_PLUGINS_DIR/demo2/p.plugin.zsh)" "V=2" "default branch reinstall"
+    assert_eq "$(cat $ZSH_PLUGINS_DATA_DIR/demo2/p.plugin.zsh)" "V=2" "default branch reinstall"
     # A branch tip that also has a tag stays on the branch
     git -C $repo tag v2
     install_plugin demo3 file://$repo >/dev/null 2>&1
     reinstall_plugin demo3 >/dev/null 2>&1
-    assert_ok git -C $ZSH_PLUGINS_DIR/demo3 symbolic-ref -q HEAD
+    assert_ok git -C $ZSH_PLUGINS_DATA_DIR/demo3 symbolic-ref -q HEAD
+
+    ## Plugins are installed automatically to the data directory, wrappers stay
+    ## in the repository, and a name never leaves either directory
+    mkdir -p $ZSH_PLUGINS_DIR
+    print -r -- 'load_plugin auto file://'$repo > $ZSH_PLUGINS_DIR/auto.zsh
+    local saved_autoinstall=${ZSH_PLUGINS_AUTOINSTALL-}
+    ZSH_PLUGINS_AUTOINSTALL=1
+    unset V
+    load_plugin_wrapper auto >/dev/null 2>&1
+    assert_eq "${V-unset}|${+ZPLUGINS_LOADED[auto]}" "2|1" "wrapper loads an auto-installed clone"
+    assert_ok test -d $ZSH_PLUGINS_DATA_DIR/auto/.git
+    assert_fail test -e $ZSH_PLUGINS_DIR/auto
+    load_plugin_directly direct file://$repo >/dev/null 2>&1
+    assert_ok is_plugin_installed direct
+    assert_rc 2 load_plugin_wrapper ../auto
+    assert_rc 2 install_plugin ../x file://$repo
+    assert_fail is_plugin_installed ../data
+    ZSH_PLUGINS_AUTOINSTALL=$saved_autoinstall
+    unset V
+    unset 'ZPLUGINS_LOADED[auto]' 'ZPLUGINS_LOADED[direct]'
+    typeset -g ZSH_PLUGINS_DIR=$saved_wrappers ZSH_PLUGINS_DATA_DIR=$saved_data
 fi
 
 ## _fn_init accepts negative floats such as -.5 as positional values
@@ -144,32 +166,47 @@ assert_eq "$r$g$y$b$p$c$w$x" "" "color variables are empty in tests"
 
 ## Startup modules (xdg, zconfig, env, path, history, zfiles)
 
-# XDG overrides propagate to directory aliases; ZDOTDIR stays at $HOME/.config/zsh
-# and XDG_RUNTIME_DIR stays unset
+# XDG overrides propagate to directory aliases and zconfig directories;
+# XDG_RUNTIME_DIR stays unset
 local xdg_out
-xdg_out=$(env -u XDG_RUNTIME_DIR HOME=/t/home ZDOTDIR=/t/home \
+xdg_out=$(env -u XDG_RUNTIME_DIR HOME=/t/home ZDOTDIR=/t/repo \
     XDG_CONFIG_HOME=/t/cfg XDG_CACHE_HOME=/t/cache XDG_DATA_HOME=/t/data \
     XDG_STATE_HOME=/t/state XDG_BIN_HOME=/t/bin INC=$REPO_DIR/inc zsh -fc '
     source $INC/zfiles.zsh
     source $INC/xdg.zsh
+    source $INC/dirs.zsh
     source $INC/zconfig.zsh
     source $INC/env.zsh
-    print -r -- "$CONFDIR|$CACHEDIR|$DATADIR|$STATEDIR|$BINDIR|$ZDOTDIR|${+XDG_RUNTIME_DIR}|${+TARGET_JAVA_HOME}"
+    print -r -- "$CONFDIR|$CACHEDIR|$DATADIR|$STATEDIR|$BINDIR|${+XDG_RUNTIME_DIR}|${+TARGET_JAVA_HOME}"
+    print -r -- "$ZSH_LIB_DIR|$ZSH_PLUGINS_DIR|$ZCONFDIR|$ZSH_CACHE_DIR|$ZSH_STATE_DIR|$ZSH_PLUGINS_DATA_DIR"
 ')
-assert_eq "$xdg_out" "/t/cfg|/t/cache|/t/data|/t/state|/t/bin|/t/home/.config/zsh|0|0" "XDG overrides propagate while ZDOTDIR stays anchored to HOME"
+assert_eq "$xdg_out" $'/t/cfg|/t/cache|/t/data|/t/state|/t/bin|0|0\n/t/repo/lib|/t/repo/plugins|/t/cfg/zconfig|/t/cache/zsh|/t/state/zsh|/t/data/zsh/plugins' "XDG overrides propagate to zconfig directories"
 
-# Real .zshenv survives alien ZDOTDIR=$HOME (e.g. VS Code integration) and custom XDG_CONFIG_HOME
-local zshenv_home=$(mktemp -d)
-mkdir -p $zshenv_home/.config
-ln -s $REPO_DIR $zshenv_home/.config/zsh
-ln -s $zshenv_home/.config/zsh/.zshenv $zshenv_home/.zshenv
+# Default cache directory of the specification
+xdg_out=$(env -u XDG_CACHE_HOME HOME=/t/home INC=$REPO_DIR/inc zsh -fc '
+    source $INC/zfiles.zsh; source $INC/xdg.zsh; source $INC/env.zsh
+    print -r -- "$XDG_CACHE_HOME|$CACHEDIR"
+')
+assert_eq "$xdg_out" "/t/home/.cache|/t/home/.cache" "XDG_CACHE_HOME defaults to ~/.cache"
+
+# ZDOTDIR is the real directory of .zshenv, wherever the clone is, also with an
+# alien ZDOTDIR=$HOME (e.g. VS Code integration) and a custom XDG_CONFIG_HOME
+local zshenv_home=$(mktemp -d) zshenv_repo=${REPO_DIR:A}
+ln -s $REPO_DIR $zshenv_home/clone
+ln -s $zshenv_home/clone/.zshenv $zshenv_home/.zshenv
 local zshenv_out
 zshenv_out=$(env HOME=$zshenv_home ZDOTDIR=$zshenv_home XDG_CONFIG_HOME=/t/cfg \
-    zsh -c 'print -r -- "$ZDOTDIR|$ZSH_INC_DIR|$CONFDIR"' 2>&1)
-assert_eq "$zshenv_out" "$zshenv_home/.config/zsh|$zshenv_home/.config/zsh/inc|/t/cfg" ".zshenv with ZDOTDIR=\$HOME and custom XDG_CONFIG_HOME"
+    zsh -c 'print -r -- "$ZDOTDIR|$ZSH_INC_DIR|$CONFDIR|$ZCONFDIR"' 2>&1)
+assert_eq "$zshenv_out" "$zshenv_repo|$zshenv_repo/inc|/t/cfg|/t/cfg/zconfig" ".zshenv with ZDOTDIR=\$HOME and custom XDG_CONFIG_HOME"
 zshenv_out=$(env -u ZDOTDIR HOME=$zshenv_home XDG_CONFIG_HOME=/t/cfg \
-    zsh -c 'print -r -- "$ZDOTDIR|$ZSH_INC_DIR|$CONFDIR"' 2>&1)
-assert_eq "$zshenv_out" "$zshenv_home/.config/zsh|$zshenv_home/.config/zsh/inc|/t/cfg" ".zshenv with unset ZDOTDIR and custom XDG_CONFIG_HOME"
+    zsh -c 'print -r -- "$ZDOTDIR|$ZSH_INC_DIR|$CONFDIR|$ZCONFDIR"' 2>&1)
+assert_eq "$zshenv_out" "$zshenv_repo|$zshenv_repo/inc|/t/cfg|/t/cfg/zconfig" ".zshenv with unset ZDOTDIR and custom XDG_CONFIG_HOME"
+
+# A copy instead of a symlink is reported, not loaded from the home directory
+rm $zshenv_home/.zshenv
+cp $REPO_DIR/.zshenv $zshenv_home/.zshenv
+zshenv_out=$(env -i HOME=$zshenv_home PATH=$PATH zsh -c 'print -r -- "${+ZSH_INC_DIR}"' 2>&1)
+assert_eq "$zshenv_out" $'zconfig: '$zshenv_home:A$' is not a zconfig directory; ~/.zshenv must be a symlink to its .zshenv\n0' ".zshenv copied to the home directory"
 rm -rf $zshenv_home
 
 # inc/path.zsh does not leak temporaries and restores priority order on re-apply (after path_helper)
@@ -204,12 +241,12 @@ rm -rf $path_home
 
 # inc/history.zsh sets history variables and options
 local hist_out
-hist_out=$(INC=$REPO_DIR/inc ZDOTDIR=/t/zdot zsh -fc '
+hist_out=$(INC=$REPO_DIR/inc ZSH_STATE_DIR=/t/state/zsh zsh -fc '
     source $INC/zfiles.zsh
     source $INC/history.zsh
     print -r -- "$HISTFILE|$HISTSIZE|$SAVEHIST|${options[sharehistory]}|${options[banghist]}"
 ')
-assert_eq "$hist_out" "/t/zdot/.zsh_history|10000|10000|on|off" "inc/history.zsh configures history"
+assert_eq "$hist_out" "/t/state/zsh/history|10000|10000|on|off" "inc/history.zsh configures history"
 
 # inc/zfiles.zsh skips zsh/datetime in non-interactive shells
 local dt_loaded
@@ -312,7 +349,7 @@ unfunction _sci_gen
 local comp_dir=$(mktemp -d)
 mkdir -p $comp_dir/cache $comp_dir/fpath
 local comp_out
-comp_out=$(env CACHEDIR=$comp_dir/cache FDIR=$comp_dir/fpath INC=$REPO_DIR/inc zsh -fc '
+comp_out=$(env ZSH_CACHE_DIR=$comp_dir/cache FDIR=$comp_dir/fpath INC=$REPO_DIR/inc zsh -fc '
     source $INC/zfiles.zsh
     # Only the system dirs with compinit and _main_complete (separate on Debian/Ubuntu);
     # skipping site-functions avoids insecure dirs aborting compinit without a terminal
@@ -320,11 +357,11 @@ comp_out=$(env CACHEDIR=$comp_dir/cache FDIR=$comp_dir/fpath INC=$REPO_DIR/inc z
     fpath=($FDIR $^fpath/(compinit|_main_complete)(N:h))
     # 1. Cold run builds dump
     source $INC/completion.zsh
-    [[ -s $CACHEDIR/zcompdump && -f $CACHEDIR/zcompdump.zwc ]] || { print "fail:cold"; exit 1 }
+    [[ -s $ZSH_CACHE_DIR/zcompdump && -f $ZSH_CACHE_DIR/zcompdump.zwc ]] || { print "fail:cold"; exit 1 }
     # 2. Age dump past 24h: next run must refresh its mtime so subsequent runs stay fast
-    touch -t 202001010000 $CACHEDIR/zcompdump
+    touch -t 202001010000 $ZSH_CACHE_DIR/zcompdump
     source $INC/completion.zsh
-    local -a refreshed=($CACHEDIR/zcompdump(N.mh-24L+0))
+    local -a refreshed=($ZSH_CACHE_DIR/zcompdump(N.mh-24L+0))
     (( ${#refreshed} )) || { print "fail:refresh"; exit 1 }
     # 3. Adding a new completion file to an fpath dir while dump is still fresh (<24h)
     #    must still trigger full compinit via the fpath -nt dump check
@@ -335,7 +372,7 @@ comp_out=$(env CACHEDIR=$comp_dir/cache FDIR=$comp_dir/fpath INC=$REPO_DIR/inc z
     # 4. Completion caches (e.g. brew) stay out of the installation directory
     local cache_path
     zstyle -s ":completion::complete:brew::" cache-path cache_path
-    [[ $cache_path == $CACHEDIR/zcompcache ]] || { print "fail:cachepath"; exit 1 }
+    [[ $cache_path == $ZSH_CACHE_DIR/zcompcache ]] || { print "fail:cachepath"; exit 1 }
     print "ok"
 ')
 assert_eq "$comp_out" "ok" "inc/completion.zsh refreshes after 24h and picks up new fpath completions"
@@ -485,3 +522,15 @@ _urlinfo_run -f
 assert_eq "$REPLY" "2 2" "urlinfo --insecure"
 rm -rf $keep
 unfunction _apt_run _urlinfo_run
+
+## Startup files in the home directory are never read; each has a user file
+local orphan_home=$(mktemp -d)
+assert_eq "$(HOME=$orphan_home ZDOTDIR=$REPO_DIR get_orphaned_startup_files; print $status)" "1" "no orphaned startup files"
+touch $orphan_home/.zshrc $orphan_home/.zprofile $orphan_home/.zshenv
+assert_eq "$(HOME=$orphan_home ZDOTDIR=$REPO_DIR get_orphaned_startup_files)" \
+    "$orphan_home/.zprofile"$'\n'"$orphan_home/.zshrc" "orphaned startup files (~/.zshenv is the entry point)"
+assert_eq "$(HOME=$orphan_home ZDOTDIR=$orphan_home get_orphaned_startup_files; print $status)" "1" "ZDOTDIR=\$HOME has no orphans"
+rm -rf $orphan_home
+assert_eq "$(ZCONFDIR=/u get_user_startup_file ~/.zprofile)" "/u/zshenv.zsh" "user file for .zprofile"
+assert_eq "$(ZCONFDIR=/u get_user_startup_file .zshrc)" "/u/zshrc.zsh" "user file for .zshrc"
+assert_rc 1 get_user_startup_file .bashrc

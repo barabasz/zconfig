@@ -227,7 +227,8 @@ reload_shell() {
 }
 
 # Reload zconfig code in the current shell without restarting it:
-# recompiles changed files, re-sources lib/ and re-autoloads all functions/
+# recompiles changed files, re-sources lib/ and re-autoloads all functions/,
+# with the user's $ZCONFDIR/lib and $ZCONFDIR/functions after them
 # (otherwise an already loaded function keeps its old body until a new shell).
 # Startup files, inc/, apps/ and plugins are not re-read: use reload_shell for them.
 # Usage: reload_zconfig [-q|--quiet]
@@ -240,24 +241,30 @@ reload_zconfig() {
     # inside re-sourced function definitions
     setopt localoptions noaliases
     local name
-    local -i failed=0 nfuncs=0
+    local -a names=()
+    local -i failed=0
 
     (( ZSH_AUTOCOMPILE )) && compile_zsh_config -q
 
     if (( ZSH_LOAD_LIB )) && [[ -d $ZSH_LIB_DIR ]]; then
         source_zsh_dir "$ZSH_LIB_DIR" || failed=1
+        if [[ -n ${ZCONFDIR:-} ]]; then
+            source_zsh_dir -t "$ZCONFDIR/lib" || failed=1
+        fi
         # Re-sourced files are tracked again; keep each file listed once
         (( ${+ZFILES_ORDER} )) && ZFILES_ORDER=(${(u)ZFILES_ORDER})
     fi
 
     if (( ZSH_LOAD_USER_FUNCS )) && [[ -d $ZSH_FUNCS_DIR ]]; then
-        # Same selection as the autoload in .zshrc: not hidden, not private (_*)
-        for name in $ZSH_FUNCS_DIR/[^_.]*(N.:t); do
-            [[ $name == *.zwc ]] && continue
+        # Same selection as autoload_dir in .zshrc: not hidden, not private (_*);
+        # fpath decides which file a name shared by both directories comes from
+        names=($ZSH_FUNCS_DIR/[^_.]*(N.:t))
+        [[ -n ${ZCONFDIR:-} ]] && names+=($ZCONFDIR/functions/[^_.]*(N-.:t))
+        names=(${(u)names:#*.zwc})
+        for name in $names; do
             # Safe even for the running function: it finishes with its old body
             (( ${+functions[$name]} )) && unfunction $name
             autoload -Uz $name
-            (( nfuncs++ ))
         done
     fi
 
@@ -265,8 +272,60 @@ reload_zconfig() {
         printw "zconfig reloaded with errors (see above)."
         return 1
     fi
-    (( ${#quiet_opt} )) || prints "zconfig reloaded ($nfuncs functions)."
+    (( ${#quiet_opt} )) || prints "zconfig reloaded (${#names} functions)."
     return 0
+}
+
+## Startup files of zconfig
+
+# List zconfig startup files changed outside git, e.g. by "conda init"
+# Installers write to ${ZDOTDIR:-$HOME}/.zshrc, which is a file of the repository;
+# the change is lost on reinstallation and stops "git pull --rebase" (zupdate).
+# Usage: get_changed_startup_files
+# Output: names of the changed files, one per line; also sets reply
+# Returns: 0 at least one changed, 1 none or not a git repository, 2 invalid usage
+get_changed_startup_files() {
+    (( ARGC == 0 )) || return 2
+    reply=()
+    (( ${+commands[git]} )) && [[ -n ${ZDOTDIR:-} && -e $ZDOTDIR/.git ]] || return 1
+    local out
+    out=$(git -C "$ZDOTDIR" status --porcelain -- .zshenv .zshrc .zprofile .zlogin .zlogout 2>/dev/null) ||
+        return 1
+    # Porcelain lines are "XY name"
+    reply=(${${(f)out}#???})
+    (( ${#reply} )) || return 1
+    print -rl -- $reply
+}
+
+# List startup files in the home directory, which zsh never reads
+# ZDOTDIR points to zconfig, but installers such as Homebrew still write to them.
+# Usage: get_orphaned_startup_files
+# Output: paths of the files, one per line; also sets reply
+# Returns: 0 at least one found, 1 none, 2 invalid usage
+get_orphaned_startup_files() {
+    (( ARGC == 0 )) || return 2
+    reply=()
+    [[ -n ${ZDOTDIR:-} && ${ZDOTDIR:A} != ${HOME:A} ]] || return 1
+    reply=($HOME/.(zshrc|zprofile|zlogin|zlogout)(N))
+    (( ${#reply} )) || return 1
+    print -rl -- $reply
+}
+
+# Get the user file in $ZCONFDIR for what was added to a startup file
+# There is no zprofile.zsh: what goes to .zprofile (mostly PATH) fits zshenv.zsh.
+# Usage: get_user_startup_file <startup file>
+# Example: get_user_startup_file ~/.zprofile -> ~/.config/zconfig/zshenv.zsh
+# Output: path of the user file; also sets REPLY
+# Returns: 0 success, 1 not a startup file, 2 invalid usage
+get_user_startup_file() {
+    (( ARGC == 1 )) || return 2
+    REPLY=""
+    case ${1:t} in
+        .zshenv|.zprofile) REPLY=$ZCONFDIR/zshenv.zsh ;;
+        .zshrc|.zlogin|.zlogout) REPLY=$ZCONFDIR/${${1:t}#.}.zsh ;;
+        *) return 1 ;;
+    esac
+    print -r -- "$REPLY"
 }
 
 ## Terminal info

@@ -7,7 +7,7 @@ zfile_track_start ${0:A}
 ##
 # Plugins loading
 #
-# Plugins are stored in $ZSH_PLUGINS_DIR
+# Plugins are cloned to $ZSH_PLUGINS_DATA_DIR; wrappers are in $ZSH_PLUGINS_DIR
 # There are three ways to load them:
 # 
 # to use plugin wrapper (with specific config) use

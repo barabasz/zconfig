@@ -33,10 +33,13 @@ zfile_track_end ${0:A}
 ```zsh
 # Source file only if it exists
 [[ -f "$HOME/.secrets" ]] && source "$HOME/.secrets"
-[[ -f "$HOME/.local.zsh" ]] && source "$HOME/.local.zsh"
 ```
 
+Settings of one machine belong to the files of the user in `~/.config/zconfig`, which zconfig loads itself (see [USER.md](USER.md)).
+
 ## Custom Autoloaded Function
+
+A command of zconfig in `functions/devinfo`; your own commands can be written the same way in `~/.config/zconfig/functions/` (see [USER.md](USER.md#extensions)).
 
 ```zsh
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License

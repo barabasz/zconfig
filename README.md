@@ -32,6 +32,7 @@ Whether you are a Zsh power user or just taking your first steps in the terminal
 | [INSTALL.md](docs/INSTALL.md) | Installation instructions |
 | [NAMING.md](docs/NAMING.md) | Naming conventions |
 | [STRUCTURE.md](docs/STRUCTURE.md) | Directory structure |
+| [USER.md](docs/USER.md) | Your settings and extensions (`~/.config/zconfig`) |
 | [ZAPP.md](docs/ZAPP.md) | Application recipes (`zapp`) |
 | [ZFILES.md](docs/ZFILES.md) | File tracking system |
 | [ZSH.md](docs/ZSH.md) | Zsh coding style |
@@ -54,10 +55,11 @@ Whether you are a Zsh power user or just taking your first steps in the terminal
 | `apps/` | Integrations with external tools | [GUIDELINES.md](docs/GUIDELINES.md#app-integrations-apps) |
 | `recipes/` | Application recipes for `zapp` | [ZAPP.md](docs/ZAPP.md) |
 | `plugins/` | Lightweight plugin system, without Oh-My-Zsh | [GUIDELINES.md](docs/GUIDELINES.md#plugins-plugins) |
+| `~/.config/zconfig/` | Your settings and extensions, outside the repository | [USER.md](docs/USER.md) |
 
 ## Configuration Variables
 
-All configuration variables are defined in `inc/zconfig.zsh` with sensible defaults. Override them by setting before shell startup (e.g., `ZSH_DEBUG=0 zsh`).
+All configuration variables are defined in `inc/zconfig.zsh` with sensible defaults. Set your own values in `~/.config/zconfig/zconfig.zsh` (see [USER.md](docs/USER.md)), or for one shell before it starts (e.g., `ZSH_DEBUG=0 zsh`).
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -68,7 +70,7 @@ All configuration variables are defined in `inc/zconfig.zsh` with sensible defau
 | `ZSH_AUTOCOMPILE` | 1 | Auto-compile `.zsh` to `.zwc` bytecode |
 | `ZSH_LOCALE` | `pl_PL.UTF-8` | Regional formats, see [INSTALL.md](docs/INSTALL.md#locale) |
 | `ZSH_LOAD_LIB` | 1 | Load library files from `lib/`; `0` also turns off everything built on them: `functions/`, `apps/`, `plugins/` and auto-compilation |
-| `ZSH_LOAD_USER_FUNCS` | 1 | Load functions from `functions/` |
+| `ZSH_LOAD_USER_FUNCS` | 1 | Load commands from `functions/` |
 | `ZSH_LOAD_SHELL_FUNCS` | 1 | Autoload shell functions (zargs, zmv, etc.) |
 | `ZSH_LOAD_APPS` | 1 | Load app configurations from `apps/` |
 | `ZSH_LOAD_PLUGINS` | 1 | Load plugins from `plugins/` |
@@ -80,7 +82,7 @@ All configuration variables are defined in `inc/zconfig.zsh` with sensible defau
 | `ZSH_LOAD_HASHDIRS` | 1 | Load directory hashes from `hashdirs.zsh` |
 | `ZSH_LOAD_OPTIONS` | 1 | Load shell options from `options.zsh` |
 
-`EDITOR` and `VISUAL` are chosen from the installed programs: the first of `nvim`, `vim`, `nano`, `vi`, and VS Code as `VISUAL` outside SSH sessions. To use another editor, export these variables in `local.zsh`, a file in the installation directory for settings of one machine, which git ignores.
+`EDITOR` and `VISUAL` are chosen from the installed programs: the first of `nvim`, `vim`, `nano`, `vi`, and VS Code as `VISUAL` outside SSH sessions. To use another editor, export these variables in `~/.config/zconfig/zshenv.zsh`.
 
 **Examples:**
 ```zsh

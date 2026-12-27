@@ -48,7 +48,7 @@ _cmd_follow_wrapper() {
 _cmd_func_file() {
     setopt localoptions extendedglob
     REPLY=""
-    local zsh_dir=${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}
+    local zsh_dir=$ZDOTDIR
     local src=${functions_source[$1]}
     if [[ -n $src && -f $src ]]; then
         REPLY=$src
@@ -182,7 +182,7 @@ get_cmd_version() {
 
     if [[ -z $cmd_path || ! -x $cmd_path ]]; then
         # Maybe it is a zconfig function with _fn metadata
-        local func_file=${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}/functions/$cmd
+        local func_file=$ZDOTDIR/functions/$cmd
         if [[ -f $func_file && "$(<$func_file)" =~ '\[version\]="([^"]+)"' ]]; then
             REPLY=$match[1]
             print -r -- "$REPLY"
@@ -333,7 +333,7 @@ get_cmd_info() {
     setopt localoptions extendedglob
     local cmd=$1 mode=${2:-all}
     [[ $mode == (all|local) ]] || return 2
-    local zsh_dir=${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}
+    local zsh_dir=$ZDOTDIR
     local description="" source_name=""
 
     _cmd_unalias "$cmd"

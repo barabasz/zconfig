@@ -11,6 +11,13 @@ unset d # set by zsh
 (( ZSH_SYS_INFO && ${+functions[sysinfo]} ))     && sysinfo
 (( ZSH_LOGIN_INFO && ${+functions[logininfo]} )) && logininfo
 
+# User login actions
+if [[ -r $ZCONFDIR/zlogin.zsh ]]; then
+    zfile_track_start "$ZCONFDIR/zlogin.zsh"
+    source "$ZCONFDIR/zlogin.zsh"
+    zfile_track_end "$ZCONFDIR/zlogin.zsh"
+fi
+
 # Shell files tracking - keep at the end
 zfile_track_end "$ZDOTDIR/.zlogin"
 [[ -o interactive ]] && {

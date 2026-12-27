@@ -7,10 +7,11 @@ zfile_track_start ${0:A}
 ##
 # Command history configuration
 # Loaded from .zshrc (after /etc/zshrc on macOS, which otherwise resets
-# HISTFILE, HISTSIZE and SAVEHIST).
+# HISTFILE, HISTSIZE and SAVEHIST). History cannot be rebuilt, so it is state.
+# Depends on: inc/dirs.zsh (ZSH_STATE_DIR, created there)
 ##
 
-export HISTFILE=$ZDOTDIR/.zsh_history
+export HISTFILE=$ZSH_STATE_DIR/history
 HISTSIZE=10000
 SAVEHIST=10000
 

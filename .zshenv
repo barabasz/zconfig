@@ -1,15 +1,33 @@
 #!/bin/zsh
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
+# The code directory is where this file really is: ~/.zshenv is a symlink to it,
+# so any clone works, wherever it is
+export ZDOTDIR=${${(%):-%x}:A:h}
+if [[ ! -r $ZDOTDIR/inc/zfiles.zsh ]]; then
+    print -u2 "zconfig: $ZDOTDIR is not a zconfig directory; ~/.zshenv must be a symlink to its .zshenv"
+    return 1
+fi
+
 # Shell files tracking initialization - keep at the top
-source "$HOME/.config/zsh/inc/zfiles.zsh"
-zfile_track_start "${${(%):-%x}:A}"
+source "$ZDOTDIR/inc/zfiles.zsh"
+zfile_track_start "$ZDOTDIR/.zshenv"
 
 # XDG Base Directory Specification
-source "$HOME/.config/zsh/inc/xdg.zsh"
+source "$ZDOTDIR/inc/xdg.zsh"
 
-# zconfig framework configuration
-source "$HOME/.config/zsh/inc/zconfig.zsh"
+# zconfig directories (fixed before the user settings below)
+source "$ZDOTDIR/inc/dirs.zsh"
+
+# User settings: ZSH_* flags and ZSH_LOCALE (see docs/USER.md)
+if [[ -r $ZCONFDIR/zconfig.zsh ]]; then
+    zfile_track_start "$ZCONFDIR/zconfig.zsh"
+    source "$ZCONFDIR/zconfig.zsh"
+    zfile_track_end "$ZCONFDIR/zconfig.zsh"
+fi
+
+# zconfig framework configuration (defaults for what the user did not set)
+source "$ZSH_INC_DIR/zconfig.zsh"
 
 # Core environment variables
 source "$ZSH_INC_DIR/env.zsh"
@@ -23,5 +41,12 @@ source "$ZSH_INC_DIR/editor.zsh"
 # Locale
 source "$ZSH_INC_DIR/locales.zsh"
 
+# User environment: exports and PATH, for every shell
+if [[ -r $ZCONFDIR/zshenv.zsh ]]; then
+    zfile_track_start "$ZCONFDIR/zshenv.zsh"
+    source "$ZCONFDIR/zshenv.zsh"
+    zfile_track_end "$ZCONFDIR/zshenv.zsh"
+fi
+
 # Shell files tracking - keep at the end
-zfile_track_end "${${(%):-%x}:A}"
+zfile_track_end "$ZDOTDIR/.zshenv"

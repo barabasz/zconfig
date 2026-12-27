@@ -1,23 +1,6 @@
 # compiled zsh files
 *.zwc
 
-# cache contents (keep folder structure)
-cache/*
-!cache/.gitkeep
-.zcompdump
-
-# history file
-.zsh_history
-
-# settings of this machine
-/local.zsh
-
-# sessions folder
-.zsh_sessions/
-
-# subdirectories inside /plugins/
-plugins/*/
-
 # other files and directories
 .claude/
 .DS_Store

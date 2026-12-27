@@ -7,10 +7,11 @@ local -A _fn=(
     [info]="Update zconfig, plugins, and system packages"
     [desc]="Updates zconfig repository, installed plugins, and system packages.
             By default updates only zconfig. Use ${p}-a${x}/${p}--all${x} to update everything.
-            After pulling zconfig changes, functions and lib are reloaded in the current shell."
-    [version]="0.7.2"
+            After pulling zconfig changes, functions and lib are reloaded in the current shell.
+            Startup files changed by an installer (e.g. conda init) stop the zconfig update."
+    [version]="0.8.0"
     [created]="2025"
-    [modified]="2026-12-14"
+    [modified]="2026-12-27"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
@@ -60,11 +61,34 @@ if (( ! update_all && ! update_config && ! update_plugins && ! update_brew && ! 
     update_config=1
 fi
 
+## Check the startup files before an update
+# A change by an installer would stop git pull, and the update would remove it;
+# startup files in the home directory are never read
+_zupdate_startup_check() {
+    local zdir=$1 file
+    if get_changed_startup_files >/dev/null; then
+        printe "Startup files of zconfig are changed: ${c}${(j:, :)reply}${x}"
+        printi "An installer probably added to them (e.g. conda init). Move what it added"
+        printi "to your files in ${c}${(D)ZCONFDIR}${x} (see ${g}zcheck${x}), then restore them:"
+        printi "  ${g}git -C ${(D)zdir} checkout -- ${reply}${x}"
+        return 1
+    fi
+    if get_orphaned_startup_files >/dev/null; then
+        local -a orphans=($reply)
+        for file in $orphans; do
+            get_user_startup_file $file >/dev/null
+            printw "${c}${(D)file}${x} is never read: move what you need to ${c}${(D)REPLY}${x}"
+        done
+    fi
+    return 0
+}
+
 ## Update zconfig
 _zupdate_config() {
     printi "Updating zconfig..."
     local zdir=${ZDOTDIR:A}
     local output old_head new_head
+    _zupdate_startup_check "$zdir" || return 1
     old_head=$(git -C "$zdir" rev-parse HEAD 2>/dev/null)
     output=$(git -C "$zdir" pull --rebase 2>&1)
     if (( status != 0 )); then

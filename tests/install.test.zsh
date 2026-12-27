@@ -7,63 +7,79 @@ local sandbox=$(mktemp -d)
 local origin=$sandbox/origin
 git init -q $origin
 print new > $origin/.zshenv
+mkdir -p $origin/inc
+print -r -- '# zfiles' > $origin/inc/zfiles.zsh
 git -C $origin add -A
 git -C $origin -c user.name=t -c user.email=t@t commit -qm init
 
 # The functions under test, taken from the real installer
 local install_funcs=$(sed -n -e '/^clone_repository() {/,/^}/p' -e '/^activate_repository() {/,/^}/p' \
-                             -e '/^handle_existing() {/,/^}/p' $REPO_DIR/install.sh)
+                             -e '/^handle_existing() {/,/^}/p' -e '/^is_zconfig_dir() {/,/^}/p' \
+                             -e '/^is_empty_dir() {/,/^}/p' $REPO_DIR/install.sh)
 
-# Usage: _install_run <repo> <answer to the confirmation>
-# Runs from inside the installation directory, like `bash ./install.sh` there
+# Usage: _install_run <repo> <answer to the confirmation> [<setup of the old directory>]
+# Runs from inside the installation directory, like `bash ./install.sh` there;
+# the old directory is a zconfig directory unless a setup command is given
 _install_run() {
-    local home=$sandbox/home
+    local home=$sandbox/home dir=$sandbox/home/.local/share/zconfig
     rm -rf $home
-    mkdir -p $home/.config/zsh
-    print old > $home/.config/zsh/.zshenv
-    print history > $home/.config/zsh/.zsh_history
-    ln -s $home/.config/zsh/.zshenv $home/.zshenv
-    ( cd $home/.config/zsh && HOME=$home REPO=$1 ANSWER=$2 FUNCS=$install_funcs bash -c '
+    mkdir -p $dir/inc $home/.config/zconfig
+    print old > $dir/.zshenv
+    print -r -- '# zfiles' > $dir/inc/zfiles.zsh
+    print -r -- 'ZSH_DEBUG=0' > $home/.config/zconfig/zconfig.zsh
+    ln -s $dir/.zshenv $home/.zshenv
+    [[ -n $3 ]] && ( cd $dir && eval $3 )
+    ( cd $dir && HOME=$home REPO=$1 ANSWER=$2 FUNCS=$install_funcs bash -c '
         eval "$FUNCS"
         print_header() { :; }; print_success() { :; }; print_info() { :; }
         print_warning() { :; }; print_error() { :; }
         spin() { shift; "$@"; }
         confirm_no() { [[ $ANSWER == yes ]]; }
-        ZCONFIG_DIR=$HOME/.config/zsh ZCONFIG_STAGING=$HOME/.config/zsh.new
-        ZSHENV_LINK=$HOME/.zshenv ZCONFIG_REPO=$REPO
+        ZCONFIG_DIR=$HOME/.local/share/zconfig ZCONFIG_STAGING=$HOME/.local/share/zconfig.new
+        OLD_ZCONFIG_DIR=$HOME/.config/zsh ZSHENV_LINK=$HOME/.zshenv ZCONFIG_REPO=$REPO
         cd "$HOME" || exit 1
         clone_repository && handle_existing && activate_repository
     ' ) >/dev/null 2>&1
 }
+local zdir=$sandbox/home/.local/share/zconfig
 
 ## A failed clone leaves the existing installation untouched
 _install_run $sandbox/missing no
 assert_eq "$status" 1 "failed clone is reported"
-assert_eq "$(cat $sandbox/home/.config/zsh/.zshenv)" "old" "failed clone keeps the installation"
+assert_eq "$(cat $zdir/.zshenv)" "old" "failed clone keeps the installation"
 assert_ok test -L $sandbox/home/.zshenv
-assert_fail test -e $sandbox/home/.config/zsh.new
+assert_fail test -e $zdir.new
 
-## A successful clone replaces the installation and keeps the history
+## A successful clone replaces the installation; user settings are not touched
 _install_run $origin no
 assert_eq "$status" 0 "replacing the installation succeeds"
-assert_eq "$(cat $sandbox/home/.config/zsh/.zshenv)" "new" "installation is replaced"
-assert_eq "$(cat $sandbox/home/.config/zsh/.zsh_history)" "history" "history is kept"
-assert_fail test -e $sandbox/home/.config/zsh.new
+assert_eq "$(cat $zdir/.zshenv)" "new" "installation is replaced"
+assert_eq "$(cat $sandbox/home/.config/zconfig/zconfig.zsh)" "ZSH_DEBUG=0" "user settings are kept"
+assert_fail test -e $zdir.new
 
 ## A backup keeps the old installation aside
 _install_run $origin yes
-assert_eq "$(cat $sandbox/home/.config/zsh/.zshenv)" "new" "installation is replaced after backup"
-local -a backups=($sandbox/home/.config/zsh.bak.*(N/))
+assert_eq "$(cat $zdir/.zshenv)" "new" "installation is replaced after backup"
+local -a backups=($zdir.bak.*(N/))
 assert_eq "${#backups}" 1 "backup is created"
+
+## A directory that is not zconfig is never removed, an empty one is replaced
+_install_run $origin no 'rm -rf inc .zshenv; print data > notes'
+assert_eq "$status" 1 "foreign directory stops the installation"
+assert_eq "$(cat $zdir/notes)" "data" "foreign directory is kept"
+assert_fail test -e $zdir.new
+_install_run $origin no 'rm -rf inc .zshenv'
+assert_eq "$status" 0 "empty directory is replaced"
+assert_eq "$(cat $zdir/.zshenv)" "new" "installation in an empty directory"
 
 ## Work that exists only in the old directory is removed only after "yes"
 
 # Usage: _install_guard <answer> <git command in the old clone...>
 # The old installation is a real clone with a clean tree; returns the status
 _install_guard() {
-    local home=$sandbox/guard dir=$sandbox/guard/.config/zsh
+    local home=$sandbox/guard dir=$sandbox/guard/.local/share/zconfig
     rm -rf $home
-    mkdir -p $home/.config
+    mkdir -p $home/.local/share
     git clone -q $origin $dir
     ( cd $dir && export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
       eval "${(j:; :)@[2,-1]}" ) >/dev/null 2>&1
@@ -71,12 +87,12 @@ _install_guard() {
         eval "$FUNCS"
         print_header() { :; }; print_success() { :; }; print_info() { :; }
         print_warning() { :; }; print_error() { :; }; confirm_no() { return 1; }
-        ZCONFIG_DIR=$HOME/.config/zsh ZCONFIG_STAGING=$HOME/.config/zsh.new ZSHENV_LINK=$HOME/.zshenv
+        ZCONFIG_DIR=$HOME/.local/share/zconfig ZCONFIG_STAGING=$HOME/.local/share/zconfig.new ZSHENV_LINK=$HOME/.zshenv
         mkdir -p "$ZCONFIG_STAGING"
         handle_existing
     ' >/dev/null 2>&1
 }
-local old_dir=$sandbox/guard/.config/zsh
+local old_dir=$sandbox/guard/.local/share/zconfig
 local commit='print x > new; git add new; git commit -qm work'
 _install_guard no :
 assert_eq "$status" 0 "nothing to lose: no question"
@@ -128,34 +144,46 @@ _locale_run() {
     env -u ZCONFIG_LOCALE "${@:2}" HOME=$sandbox/locale FUNCS=$locale_code FN=$1 bash -c '
         eval "$FUNCS"
         print_info() { :; }; print_warning() { :; }; print_error() { :; }
-        ZCONFIG_DIR=$HOME
+        ZCONFDIR=$HOME/.config/zconfig
         $FN
     ' >/dev/null 2>&1
 }
+local ufile=$sandbox/locale/.config/zconfig/zconfig.zsh
 mkdir -p $sandbox/locale
 assert_ok _locale_run check_locale
 assert_ok _locale_run check_locale ZCONFIG_LOCALE=de_DE.UTF-8
 assert_fail _locale_run check_locale ZCONFIG_LOCALE=de_DE
 assert_fail _locale_run check_locale 'ZCONFIG_LOCALE=de_DE.UTF-8/; rm -rf x'
 
-## Only a non-default locale is saved, and later shells read it
+## Only a non-default locale is saved, once, and an existing file is never changed
 _locale_run save_locale
-assert_fail test -e $sandbox/locale/local.zsh
+assert_fail test -e $ufile
 _locale_run save_locale ZCONFIG_LOCALE=de_DE.UTF-8
-mkdir -p $sandbox/shell/.config/zsh $sandbox/shell-default $sandbox/stubs-sudo
-mv $sandbox/locale/local.zsh $sandbox/shell/.config/zsh/
+assert_eq "$(cat $ufile)" 'export ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}' "locale is saved"
+_locale_run save_locale ZCONFIG_LOCALE=de_DE.UTF-8
+assert_eq "$(cat $ufile)" 'export ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}' "saving again changes nothing"
+_locale_run save_locale ZCONFIG_LOCALE=fr_FR.UTF-8
+assert_eq "$(cat $ufile)" 'export ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}' "another locale does not change the file"
+mv $ufile $sandbox/dotfiles-zconfig.zsh
+ln -s $sandbox/dotfiles-zconfig.zsh $ufile
+_locale_run save_locale ZCONFIG_LOCALE=fr_FR.UTF-8
+assert_eq "$(cat $sandbox/dotfiles-zconfig.zsh)" 'export ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}' "symlinked file is not changed"
+rm $ufile
+mv $sandbox/dotfiles-zconfig.zsh $ufile
+
+## Later shells read the saved locale
+mkdir -p $sandbox/shell-default $sandbox/stubs-sudo
 # No passwordless sudo here, so that inc/locales.zsh leaves the system alone
 print -l '#!/bin/sh' 'exit 1' > $sandbox/stubs-sudo/sudo
 chmod +x $sandbox/stubs-sudo/sudo
+ln -s $REPO_DIR/.zshenv $sandbox/locale/.zshenv
+ln -s $REPO_DIR/.zshenv $sandbox/shell-default/.zshenv
 
 # Usage: _locale_shell <home>
 _locale_shell() {
-    env -u ZSH_LOCALE -u ZDOTDIR -u XDG_CONFIG_HOME HOME=$1 PATH=$sandbox/stubs-sudo:$PATH INC=$REPO_DIR/inc zsh -fc '
-        source $INC/zfiles.zsh; source $INC/xdg.zsh; source $INC/zconfig.zsh; source $INC/locales.zsh
-        print -r -- "$LC_TIME $LC_MESSAGES"
-    '
+    env -i HOME=$1 PATH=$sandbox/stubs-sudo:$PATH zsh -c 'print -r -- "$LC_TIME $LC_MESSAGES"'
 }
-assert_eq "$(_locale_shell $sandbox/shell)" "de_DE.UTF-8 en_US.UTF-8" "saved locale reaches the shell"
+assert_eq "$(_locale_shell $sandbox/locale)" "de_DE.UTF-8 en_US.UTF-8" "saved locale reaches the shell"
 assert_eq "$(_locale_shell $sandbox/shell-default)" "pl_PL.UTF-8 en_US.UTF-8" "default locale"
 
 ## A failed su explains that the root account may have no password
