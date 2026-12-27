@@ -6,7 +6,7 @@ zfile_track_start ${0:A}
 
 ##
 # Shell and terminal related functions
-# Depends on: print.zsh (output), system.zsh (OS detection), zsh/terminfo
+# Depends on: print.zsh (output), system.zsh (OS detection), zsh/terminfo, mktemp (get_shell_options)
 ##
 
 ## Information
@@ -326,6 +326,26 @@ get_user_startup_file() {
         *) return 1 ;;
     esac
     print -r -- "$REPLY"
+}
+
+# Get the options that differ from the zsh defaults, as setopt lists them (an
+# option that is on by default and now off as no<name>). Read in this shell, not
+# in a subshell, which drops e.g. zle and monitor; a function that sets local
+# options must call it before them, or it gets those too.
+# Usage: get_shell_options
+# Output: sorted option names, one per line; also sets reply
+# Returns: 0 success, 1 failed (no temporary file), 2 invalid usage
+get_shell_options() {
+    (( ARGC == 0 )) || return 2
+    local tmp
+    reply=()
+    # TMPDIR may name a directory that does not exist
+    tmp=$(mktemp "${TMPDIR:-/tmp}/zconfig-setopt.XXXXXX" 2>/dev/null ||
+          mktemp /tmp/zconfig-setopt.XXXXXX) || return 1
+    setopt >| $tmp
+    reply=(${(fo)"$(<$tmp)"})
+    rm -f -- $tmp
+    print -rl -- $reply
 }
 
 ## Terminal info

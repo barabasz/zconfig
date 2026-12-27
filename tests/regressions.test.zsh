@@ -451,6 +451,12 @@ assert_eq "$(_tp)" $'unknown\nrc=1' "terminal_program: unknown"
 assert_rc 2 terminal_program extra
 unfunction _tp
 
+## get_shell_options: as setopt lists them, sorted, read in this shell
+assert_eq "$(zsh -fc "source ${(q)REPO_DIR}/tests/run.zsh --lib-only; setopt globdots noclobber; unsetopt nomatch
+    get_shell_options >/dev/null; print -r -- \${(j: :)\${(M)reply:#(globdots|noclobber|nonomatch|nomatch)}}
+    [[ \${(j: :)reply} == \${(j: :)\${(o)reply}} ]] && print sorted")" $'globdots noclobber nonomatch\nsorted' "get_shell_options: changed options, sorted"
+assert_rc 2 get_shell_options extra
+
 ## lns never overwrites an earlier backup
 autoload -Uz lns rename-fonts zupdate urlinfo
 local keep=$(mktemp -d)

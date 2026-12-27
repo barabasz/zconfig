@@ -346,6 +346,25 @@ get_tilde_path() {
     print -r -- "$REPLY"
 }
 
+# Get a text with every path under the home directory shown as ~, e.g. a line
+# that names several paths; like get_tilde_path, without named directories.
+# /home/al in /home/alice is left alone: only a whole home path is replaced.
+# Usage: get_tilde_text <text>
+# Example: get_tilde_text "$HOME/a -> $HOME/b" -> ~/a -> ~/b
+# Output: the text (stdout); also sets REPLY
+# Returns: 0 success, 2 invalid usage
+get_tilde_text() {
+    (( ARGC == 1 )) || return 2
+    setopt local_options extended_glob
+    local home
+    REPLY=$1
+    for home in ${HOME:+${HOME:A}} ${HOME:-}; do
+        [[ $home == / ]] && continue
+        REPLY=${REPLY//(#b)${(b)home}([^[:alnum:]_.-]|(#e))/\~${match[1]}}
+    done
+    print -r -- "$REPLY"
+}
+
 # Find a free name for a backup next to a file or directory
 # Usage: get_backup_path <path>
 # Example: get_backup_path ~/.config/zconfig -> ~/.config/zconfig.bak-2026-12-27 (then -2, -3...)

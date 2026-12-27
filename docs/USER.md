@@ -64,13 +64,17 @@ A directory without files shows `none`, and one that does not exist `missing`. W
 | System | System and its version, kernel, architecture, zsh, `SHELL`, `TERM`, the terminal program, login and interactive shell, `EDITOR`, `VISUAL`, Homebrew with its prefix, oh-my-posh |
 | Locale | `ZSH_LOCALE`, `LANG`, `LC_ALL`, and each `LC_*` that differs from `LANG` |
 | Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link), `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |
+| Environment | `path` and `fpath`, one directory per line in their order, with `(missing)`, `(not a directory)` and `(duplicate)` marks; `SHLVL`; `tmux` and `ssh` (only `yes` or `no`, never the addresses of an ssh connection); `TMPDIR`; `umask`; `HOMEBREW_PREFIX` as `unset` when System has no such row |
 | Settings | Every [configuration variable](../README.md#configuration-variables), with `(default: X)` after a value that differs from the default |
 | User configuration | The rows of `zconfig status` |
 | Plugins | Each plugin with its version or commit, and whether it is loaded |
+| Options | The shell options that differ from the zsh defaults, as `setopt` lists them (an option that is on by default and now off as `no<name>`), sorted; those of the shell that runs `zconfig info`, not its own local ones |
+| Modules | The loaded zsh modules (`$modules`, without those only marked for autoload), sorted |
 
-- **It shows only the data of zconfig,** never the whole environment, so tokens and keys in other variables do not end up in what you paste. Paths under the home directory are shown with `~`.
+- **It shows only the data of zconfig,** never the whole environment, so tokens and keys in other variables do not end up in what you paste. Every path under the home directory is shown with `~`, in all sections; named directories such as `~zsh` are not used, as they mean nothing to others.
 - **It is instant:** it does not fetch, so the update state is that of the last fetch. Run `zupdate -c` for the current state ([INSTALL.md](INSTALL.md#updating)).
-- **`--raw`** prints plain `key: value` lines, grouped in sections under headers such as `[system]`, without colors or other decoration, and numbers in the same format in every locale. Use it to paste, or to compare two machines: `diff <(zconfig info -r) other-machine.txt`.
+- **Options and modules** take one line each, wrapped to the terminal width; with `--raw`, a single `options: …` or `modules: …` line.
+- **`--raw`** prints plain `key: value` lines, grouped in sections under headers such as `[system]`, without colors or other decoration, and numbers in the same format in every locale. A list such as `path` is a `path:` line followed by one indented line per directory, so that `diff` shows an added or removed directory as a single line. Use it to paste, or to compare two machines: `diff <(zconfig info -r) other-machine.txt`.
 - **On a terminal,** it starts with the summary of `sysinfo` and `logininfo` (as after a login with `ZSH_SYS_INFO` and `ZSH_LOGIN_INFO`).
 - Without a terminal, e.g. in a pipe or redirected to a file, the output has no colors and no such summary even without `--raw`, because the summary names the user, host and IP.
 

@@ -384,7 +384,7 @@ out=$(SECRET_TOKEN=s3cr3t ZSH_LOAD_KEYS=1 ZSH_LOAD_ALIASES=0 ICO_INFO=$'\e[0;36m
       r=$'\e[0;31m' g=$'\e[0;32m' y=$'\e[0;33m' c=$'\e[0;36m' x=$'\e[0m' zconfig info --raw 2>&1)
 assert_eq "$status" 0 "info --raw succeeds"
 lines=(${(M)${(f)out}:#\[*\]})
-assert_eq "${(j: :)lines}" "[zconfig] [system] [locale] [dirs] [settings] [user] [plugins]" "info --raw sections"
+assert_eq "${(j: :)lines}" "[zconfig] [system] [locale] [dirs] [environment] [settings] [user] [plugins] [options] [modules]" "info --raw sections"
 assert_fail _has "$out" $'\e'
 assert_fail _has "$out" SECRET_TOKEN
 assert_fail _has "$out" s3cr3t
@@ -402,6 +402,60 @@ out=$(LANG=en_US.UTF-8 LC_NUMERIC= zconfig info --raw 2>&1)
 assert_fail _has "$out" $'\nLC_NUMERIC: '
 out=$(unset ZSH_SYS_INFO; zconfig info --raw 2>&1)
 assert_ok _has "$out" $'\nZSH_SYS_INFO: unset (default: 0)\n'
+# environment: path and fpath one per line, with marks; ssh only as yes or no
+mkdir -p $HOME/bin
+out=$(path=($path $HOME/bin $HOME/nowhere /bin $HOME/bin) fpath=($fpath $HOME/bin)
+      SSH_CONNECTION="203.0.113.7 51234 198.51.100.9 22" SSH_CLIENT="203.0.113.7 51234 22" \
+      HOMEBREW_PREFIX= TMPDIR=$HOME/tmp zconfig info --raw 2>&1)
+assert_ok _has "$out" $'\n[environment]\npath:\n  ' $'\n  ~/bin\n' $'\n  ~/bin (duplicate)\n' \
+    $'\n  /bin (duplicate)\n' $'\nfpath:\n  ' $'\nssh: yes\n' $'\ntmux: ' $'\nSHLVL: ' \
+    $'\nTMPDIR: ~/tmp\n' $'\numask: ' $'\nHOMEBREW_PREFIX: unset\n'
+lines=(${(M)${(f)out}:#  *nowhere*})
+assert_eq "$lines" "  ~/nowhere (missing)" "a missing directory in path is marked"
+# TMPDIR does not exist here: the options are read all the same
+assert_ok _has "$out" $'\noptions: ' "extendedglob"
+assert_fail _has "$out" mktemp
+assert_fail _has "$out" 203.0.113.7
+assert_fail _has "$out" 198.51.100.9
+assert_fail _has "$out" 51234
+assert_fail _has "$out" "$HOME"
+assert_fail _has "$out" "${HOME:A}"
+out=$(HOMEBREW_PREFIX=/opt/brew zconfig info --raw 2>&1)
+lines=(${(M)${(f)out}:#HOMEBREW_PREFIX: *})
+assert_eq "$lines" "HOMEBREW_PREFIX: /opt/brew" "HOMEBREW_PREFIX only once, in system"
+# No full home path in any mode, e.g. for a value with a path in the middle
+out=$(path=($HOME/bin $path) zconfig info 2>&1; path=($HOME/bin $path) zconfig info --raw 2>&1)
+assert_fail _has "$out" "$HOME"
+assert_fail _has "$out" "${HOME:A}"
+assert_ok _has "$out" "~/bin"
+
+# options: those of the calling shell, never the local ones of a function
+out=$(setopt globdots; zconfig info --raw 2>&1)
+assert_ok _has "$out" $'\noptions: ' $'\nmodules: ' " globdots" "extendedglob" " zsh/parameter"
+lines=(${=${${(M)${(f)out}:#options: *}#options: }})
+assert_eq "${lines}" "${(o)lines}" "options are sorted"
+lines=(${=${${(M)${(f)out}:#modules: *}#modules: }})
+assert_eq "${lines}" "${(o)lines}" "modules are sorted"
+out=$(zconfig info --raw 2>&1; print -r -- "loaded: ${(j: :)${(@o)${(@k)modules[(R)loaded]}}}")
+lines=(${(M)${(f)out}:#(modules|loaded): *})
+assert_eq "${lines[1]#*: }" "${lines[2]#*: }" "modules: the loaded ones only"
+_zc_localopt() { setopt localoptions globstarshort; }
+out=$(_zc_localopt; zconfig info --raw 2>&1)
+assert_fail _has "$out" "globstarshort"
+_zc_localopt() { setopt localoptions globstarshort; zconfig info --raw }
+out=$(_zc_localopt 2>&1)
+assert_ok _has "$out" " globstarshort"
+unfunction _zc_localopt
+# A local option set in zconfig itself, after _fn_init, is not listed
+mkdir -p $sandbox/localopt
+lines=("${(@f)$(cat $REPO_DIR/functions/zconfig)}")
+integer at=${lines[(i)_fn_init *]}
+assert_eq "${lines[at]%% *}" "_fn_init" "test copy: _fn_init found"
+lines[at]+=$'\nsetopt localoptions globstarshort'
+print -rl -- $lines > $sandbox/localopt/zconfig
+out=$(unfunction zconfig; fpath=($sandbox/localopt $fpath); autoload -Uz zconfig; zconfig info --raw 2>&1)
+assert_ok _has "$out" $'\noptions: ' " extendedglob"
+assert_fail _has "$out" "globstarshort"
 # Without --raw, but redirected: no colors, and no icon of printi either
 out=$(ICO_INFO=$'\e[0;36mi\e[0m' r=$'\e[0;31m' g=$'\e[0;32m' y=$'\e[0;33m' c=$'\e[0;36m' x=$'\e[0m' zconfig info 2>&1)
 assert_eq "$status" 0 "info succeeds"
@@ -542,5 +596,14 @@ assert_eq "$(HOME=/h get_tilde_path /h)" "~" "get_tilde_path of HOME"
 ln -s $sandbox $sandbox-link
 assert_eq "$(HOME=$sandbox-link get_tilde_path ${sandbox:A}/x)" "~/x" "get_tilde_path of a resolved path when HOME is a link"
 rm $sandbox-link
+
+## get_tilde_text: every whole home path in a text
+assert_eq "$(HOME=/h get_tilde_text '/h/a -> /h/b')" "~/a -> ~/b" "get_tilde_text: several paths"
+assert_eq "$(HOME=/h get_tilde_text 'in /h, and (/h)')" "in ~, and (~)" "get_tilde_text: home itself"
+assert_eq "$(HOME=/h get_tilde_text '/hx/a /h.bak /h-old')" "/hx/a /h.bak /h-old" "get_tilde_text: other paths stay"
+assert_eq "$(HOME=/h get_tilde_text $'/h/a\n/h/b')" $'~/a\n~/b' "get_tilde_text: lines"
+assert_eq "$(HOME=/ get_tilde_text '/a')" "/a" "get_tilde_text: HOME=/ changes nothing"
+assert_rc 2 get_tilde_text
+assert_rc 2 get_tilde_text a b
 
 rm -rf $sandbox

@@ -12,9 +12,9 @@ local -A _fn=(
             ${g}info${x} describes this installation, e.g. to paste into a bug report, and
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="1.1.2"
+    [version]="1.2.0"
     [created]="2025"
-    [modified]="2026-12-27"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -52,6 +52,11 @@ local -a _fn_examples=(
     "zconfig info --raw|Describe this installation as plain text"
     "zconfig link ~/GitHub/config/zconfig|Use the configuration in your dotfiles"
 )
+
+# info lists the options of the calling shell: read them before anything here
+# could set local options (only for info, as it costs a temporary file)
+local -a shell_options=()
+(( ${@[(I)info]} )) && get_shell_options >/dev/null && shell_options=($reply)
 
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
@@ -253,10 +258,34 @@ _zconfig_info_add() {
     secs+=($sec) keys+=("$1") vals+=("$2")
 }
 
+# Add a list of directories, such as path, to the output of info: one per line,
+# in order, marking those that do not exist and those listed before
+# Usage: _zconfig_info_dirs <key> [<dir>...]
+_zconfig_info_dirs() {
+    local key=$1 dir
+    shift
+    local -a lines seen notes
+    for dir; do
+        notes=()
+        if [[ -z $dir ]]; then
+            notes+=("empty: the current directory")
+        elif [[ ! -e $dir ]]; then
+            notes+=(missing)
+        elif [[ ! -d $dir ]]; then
+            notes+=("not a directory")
+        fi
+        (( ${seen[(Ie)$dir]} )) && notes+=(duplicate)
+        seen+=("$dir")
+        lines+=("${dir}${notes:+ (${(j:, :)notes})}")
+    done
+    _zconfig_info_add $key "${(F)lines:-none}"
+}
+
 # Usage: _zconfig_info
 # Only the variables and data of zconfig, never the whole environment, so that
 # the output can be pasted anywhere; --raw gives key: value lines, e.g. for diff.
-# Paths are shown with ~, which also keeps the user name out of the output.
+# Every path under the home directory is shown with ~ when printed, which also
+# keeps the user name out of the output.
 _zconfig_info() {
     local -i raw=$(( ${+opts[raw]} )) plain=0
     # Colors only on a terminal, and never with --raw
@@ -374,6 +403,19 @@ _zconfig_info() {
         _zconfig_info_add $var $value
     done
 
+    sec=environment
+    _zconfig_info_dirs path $path
+    _zconfig_info_dirs fpath $fpath
+    _zconfig_info_add SHLVL ${SHLVL:-unset}
+    is_tmux && value=yes || value=no
+    _zconfig_info_add tmux $value
+    # Only whether: SSH_CONNECTION and SSH_CLIENT hold the addresses of both ends
+    is_ssh && value=yes || value=no
+    _zconfig_info_add ssh $value
+    _zconfig_info_add TMPDIR ${TMPDIR:-unset}
+    _zconfig_info_add umask $(umask)
+    (( ${keys[(Ie)HOMEBREW_PREFIX]} )) || _zconfig_info_add HOMEBREW_PREFIX unset
+
     sec=settings
     get_zconfig_settings >/dev/null
     for entry in $reply; do
@@ -417,8 +459,17 @@ _zconfig_info() {
     done
     [[ ${secs[-1]} == plugins ]] || _zconfig_info_add plugins none
 
+    # One line each: wrapped on a terminal, a single key: value line with --raw
+    sec=options
+    _zconfig_info_add options "${(j: :)shell_options:-none}"
+    sec=modules
+    local -a loaded=(${(k)modules[(R)loaded]})
+    value=${(j: :)${(o)loaded}}
+    _zconfig_info_add modules ${value:-none}
+
     local -A titles=(zconfig zconfig system System locale Locale dirs Directories
-                     settings Settings user "User configuration" plugins Plugins)
+                     environment Environment settings Settings user "User configuration"
+                     plugins Plugins options Options modules Modules)
     # The summary of sysinfo and logininfo, on a terminal only: it names the user, host and IP
     if (( ! plain )); then
         (( ${+functions[sysinfo]} )) && sysinfo
@@ -441,10 +492,26 @@ _zconfig_info() {
                 done
             fi
         fi
+        # Paths under the home directory as ~, in every section and mode
+        get_tilde_text "${vals[i]}" >/dev/null
+        value=$REPLY
         if (( raw )); then
-            print -r -- "${keys[i]}: ${vals[i]}"
+            # A list such as path: one indented line per entry, so that diff
+            # shows an added directory as one line
+            if [[ $value == *$'\n'* ]]; then
+                print -r -- "${keys[i]}:"
+                print -rl -- "  "${^${(f)value}}
+            else
+                print -r -- "${keys[i]}: $value"
+            fi
+        elif [[ ${secs[i]} == (options|modules) ]]; then
+            str_wrap "$value" $(( ${COLUMNS:-80} - 2 )) >/dev/null
+            print -rl -- "  "${^reply}
         else
-            print -r -- "  $c${(r:width:)keys[i]}$x  ${vals[i]}"
+            # A list such as path: one entry per line, aligned under the first
+            local -a rows=("${(@f)value}")
+            print -r -- "  $c${(r:width:)keys[i]}$x  ${rows[1]}"
+            (( ${#rows} > 1 )) && print -rl -- "${(l:width+4:)}"${^rows[2,-1]}
         fi
     done
     (( raw )) && return 0
