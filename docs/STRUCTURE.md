@@ -34,6 +34,7 @@ Part of [zconfig](../README.md) documentation.
 │   ├── prompt.zsh          # Fallback prompt
 │   ├── aliases.zsh         # Aliases
 │   ├── keys.zsh            # Key bindings
+│   ├── zle.zsh             # Line editor widgets (quoting of pasted URLs)
 │   ├── hashdirs.zsh        # Named directory hashes
 │   └── plugins.zsh         # Plugin loading
 │
@@ -104,7 +105,7 @@ Zsh always reads `~/.zshenv` first. `inc/zconfig.zsh` then sets `ZDOTDIR` to the
 2. Zsh shell functions (`zargs`, `zmv`)
 3. `lib/`
 4. `functions/`
-5. `inc/`: `aliases`, `keys`
+5. `inc/`: `aliases`, `keys`, `zle`
 6. `apps/`
 7. `inc/`: `hashdirs`, `plugins`
 8. Auto-compilation of changed files

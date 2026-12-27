@@ -58,6 +58,8 @@ local cd_check='print -r -- "${aliases[cd]-builtin}"; eval "cd /" && print -r --
 # (stderr is not compared when apps/ are on: fzf complains without a terminal)
 assert_eq "$(_shell_run $cd_check 2>/dev/null)" $'z\n/' "cd uses zoxide"
 assert_eq "$(_shell_run $cd_check ZSH_LOAD_APPS=0 2>&1)" $'builtin\n/' "cd works without apps/"
+assert_eq "$(_shell_run 'print -r -- $widgets[bracketed-paste]' ZSH_LOAD_KEYS=0 2>/dev/null)" \
+    "user:_paste_quote_url" "paste widget does not depend on key bindings"
 assert_eq "$(_shell_run $cd_check ZSH_LOAD_ALIASES=0 2>/dev/null)" $'builtin\n/' "no cd alias without aliases"
 assert_eq "$(_shell_run 'print ok' ZSH_LOAD_LIB=0 ZSH_LOAD_PLUGINS=1 ZSH_AUTOCOMPILE=1 2>&1)" "ok" "no errors without lib/"
 assert_eq "$(_shell_run 'print ok' ZSH_LOAD_APPS=0 2>&1)" "ok" "no errors without apps/"
