@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}info${x} describes this installation, e.g. to paste into a bug report, and
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="1.2.0"
+    [version]="1.2.1"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"

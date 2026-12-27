@@ -6,7 +6,7 @@ zfile_track_start ${0:A}
 
 ##
 # Shell and terminal related functions
-# Depends on: print.zsh (output), system.zsh (OS detection), zsh/terminfo, mktemp (get_shell_options)
+# Depends on: print.zsh (output), system.zsh (OS detection), zsh/terminfo
 ##
 
 ## Information
@@ -334,17 +334,12 @@ get_user_startup_file() {
 # options must call it before them, or it gets those too.
 # Usage: get_shell_options
 # Output: sorted option names, one per line; also sets reply
-# Returns: 0 success, 1 failed (no temporary file), 2 invalid usage
+# Returns: 0 success, 2 invalid usage
 get_shell_options() {
     (( ARGC == 0 )) || return 2
-    local tmp
-    reply=()
-    # TMPDIR may name a directory that does not exist
-    tmp=$(mktemp "${TMPDIR:-/tmp}/zconfig-setopt.XXXXXX" 2>/dev/null ||
-          mktemp /tmp/zconfig-setopt.XXXXXX) || return 1
-    setopt >| $tmp
-    reply=(${(fo)"$(<$tmp)"})
-    rm -f -- $tmp
+    # =(:) is a temporary file under $TMPPREFIX (not TMPDIR), which zsh removes
+    # when the anonymous function returns; setopt itself runs in this shell
+    () { setopt >| $1; reply=(${(fo)"$(<$1)"}) } =(:)
     print -rl -- $reply
 }
 

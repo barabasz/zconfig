@@ -456,6 +456,17 @@ assert_eq "$(zsh -fc "source ${(q)REPO_DIR}/tests/run.zsh --lib-only; setopt glo
     get_shell_options >/dev/null; print -r -- \${(j: :)\${(M)reply:#(globdots|noclobber|nonomatch|nomatch)}}
     [[ \${(j: :)reply} == \${(j: :)\${(o)reply}} ]] && print sorted")" $'globdots noclobber nonomatch\nsorted' "get_shell_options: changed options, sorted"
 assert_rc 2 get_shell_options extra
+# The temporary file is under TMPPREFIX, so a missing TMPDIR does not matter,
+# and none is left behind
+mkdir -p $tmp/tmpprefix
+out=$(TMPDIR=$tmp/nowhere TMPPREFIX=$tmp/tmpprefix/zsh zsh -fc "source ${(q)REPO_DIR}/tests/run.zsh --lib-only
+    setopt globdots; get_shell_options; print rc=\$status; print -l -- \${(o)\${(f)\"\$(setopt)\"}}" 2>&1)
+lines=("${(@f)out}")
+integer at=${lines[(i)rc=*]}
+assert_eq "${lines[at]}" "rc=0" "get_shell_options without TMPDIR succeeds"
+assert_eq "${(j: :)lines[1,at-1]}" "${(j: :)lines[at+1,-1]}" "get_shell_options: full list without TMPDIR"
+assert_eq "${lines[(r)globdots]}" "globdots" "get_shell_options: globdots listed"
+assert_eq "$(print -l $tmp/tmpprefix/*(DN))" "" "get_shell_options leaves no temporary file"
 
 ## lns never overwrites an earlier backup
 autoload -Uz lns rename-fonts zupdate urlinfo
