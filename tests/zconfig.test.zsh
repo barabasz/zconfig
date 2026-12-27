@@ -400,6 +400,39 @@ out=$(LANG=en_US.UTF-8 LC_NUMERIC=pl_PL.UTF-8 zconfig info --raw 2>&1)
 assert_ok _has "$out" $'\nLC_NUMERIC: pl_PL.UTF-8\n'
 out=$(LANG=en_US.UTF-8 LC_NUMERIC= zconfig info --raw 2>&1)
 assert_fail _has "$out" $'\nLC_NUMERIC: '
+out=$(LANG=en_US.UTF-8 LC_ALL=de_DE.UTF-8 zconfig info --raw 2>&1)
+assert_ok _has "$out" $'\nLC_ALL: de_DE.UTF-8\n'
+# ZSH_LOCALE is a setting, shown in that section only
+lines=(${(M)${(f)${${out#*\[locale\]$'\n'}%%$'\n\n'*}}:#ZSH_LOCALE*})
+assert_eq "${#lines}" "0" "ZSH_LOCALE is not in the locale section"
+assert_ok _has "${${out#*\[settings\]}%%$'\n\n'*}" $'\nZSH_LOCALE: '
+# On a terminal, LC_* with one value take a line, with the others as exceptions;
+# --raw keeps one line each
+local -a lc_env=(LANG=en_US.UTF-8 LC_ALL= LC_CTYPE=pl_PL.UTF-8 LC_NUMERIC=pl_PL.UTF-8 LC_TIME=pl_PL.UTF-8
+                 LC_COLLATE=C LC_MONETARY= LC_MESSAGES= LC_PAPER= LC_NAME= LC_ADDRESS=
+                 LC_TELEPHONE= LC_MEASUREMENT= LC_IDENTIFICATION=)
+out=$(export $lc_env; zconfig info 2>&1)
+lines=(${${(M)${(f)out}:#  LC_*}:#  LC_ALL *})
+assert_eq "${(j:|:)${(@)lines//  ##/ }}" " LC_* pl_PL.UTF-8 (except LC_COLLATE, LC_MONETARY, LC_MESSAGES, LC_PAPER, LC_NAME, LC_ADDRESS, LC_TELEPHONE, LC_MEASUREMENT, LC_IDENTIFICATION)| LC_COLLATE C" "info: shared LC_* values on one line"
+out=$(export $lc_env; zconfig info --raw 2>&1)
+lines=(${(M)${(f)out}:#LC_*})
+assert_eq "${(j:|:)lines}" "LC_ALL: unset|LC_CTYPE: pl_PL.UTF-8|LC_NUMERIC: pl_PL.UTF-8|LC_TIME: pl_PL.UTF-8|LC_COLLATE: C" "info --raw: one line per LC_*"
+# --raw names no user, host or IP address, wherever they could come from
+local real_host=${HOST%%.*}
+local -a ips=(${(f)"$(get_local_ip 2>/dev/null)"})
+mkdir -p $sandbox/zcuserq/.config
+out=$(HOME=$sandbox/zcuserq USER=zcuserq LOGNAME=zcuserq HOST=zchostq.example.org \
+      SSH_CONNECTION="203.0.113.7 51234 198.51.100.9 22" path=($sandbox/zcuserq/bin $path) \
+      ZCONFDIR=$sandbox/zcuserq/.config/zconfig zconfig info --raw 2>&1)
+assert_ok _has "$out" $'\n[environment]\n' $'\npath:\n  ~/bin (missing)\n'
+assert_fail _has "$out" zcuserq
+assert_fail _has "$out" zchostq
+(( ${#real_host} >= 6 )) && assert_fail _has "$out" $real_host
+for line in $ips; do
+    [[ -n $line ]] && assert_fail _has "$out" $line
+done
+lines=(${(M)${(f)out}:#*[0-9]##.[0-9]##.[0-9]##.[0-9]##*})
+assert_eq "${(j:|:)lines}" "" "info --raw: no IPv4 address"
 out=$(unset ZSH_SYS_INFO; zconfig info --raw 2>&1)
 assert_ok _has "$out" $'\nZSH_SYS_INFO: unset (default: 0)\n'
 # environment: path and fpath one per line, with marks; ssh only as yes or no

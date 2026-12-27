@@ -43,16 +43,19 @@ zfiles
 Example output:
 
 ```
-   err file                     time     dir
- 1. ✓ .zshenv               12.45 ms  zsh
- 2. ✓   zfiles.zsh           0.23 ms  inc
- 3. ✓   env.zsh              1.12 ms  inc
- 4. ✓   zshrc.zsh            0.04 ms  user
-...
-                            80.39 ms  total
+1. ✓ .zshenv                                    12.45 ms  zsh
+2. ✓   zfiles.zsh                                0.23 ms  inc
+3. ✓   env.zsh                                   1.12 ms  inc
+4. ✓   zshrc.zsh                                 0.04 ms  user
+5. ✓ .zshrc                                     67.94 ms  zsh
+6. ✓   zsh-history-substring-search.plugin.zsh   1.87 ms  plugins
+                                                80.39 ms  total
 ```
 
-The directory of the files of the user is shown in another color.
+- **The name column** is as wide as the longest name with its indent, so the times and directories stay in line.
+- **The total** is the sum of the startup files (`.zshenv`, `.zshrc`, ...) only, as each of them includes the files it sources. `zconfig info` shows the same value as `startup` ([USER.md](USER.md#describing-the-installation)); both use `get_startup_time`.
+- **Times** follow `LC_NUMERIC`, e.g. `0,24 ms` in a Polish locale.
+- The directory of the files of the user is shown in another color.
 
 **Color coding:**
 - Green: < 1ms

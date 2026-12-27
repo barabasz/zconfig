@@ -60,9 +60,9 @@ A directory without files shows `none`, and one that does not exist `missing`. W
 
 | Section | Contents |
 |---------|----------|
-| zconfig | Version, commit, date, branch, the update state from the last fetch with its time (`never fetched` if there was none), and the startup time of this shell (as in `zfiles`) |
+| zconfig | Version, commit, date, branch, the update state from the last fetch with its time (`never fetched` if there was none), and the startup time of this shell: the total of `zfiles`, the sum of the startup files (`.zshenv`, `.zshrc`, ...), which include the files they source |
 | System | System and its version, kernel, architecture, zsh, `SHELL`, `TERM`, the terminal program, login and interactive shell, `EDITOR`, `VISUAL`, Homebrew with its prefix, oh-my-posh |
-| Locale | `ZSH_LOCALE`, `LANG`, `LC_ALL`, and each `LC_*` that differs from `LANG` |
+| Locale | `LANG`, `LC_ALL`, and each `LC_*` that differs from `LANG`; on a terminal, several `LC_*` with one value take a single `LC_*` line that names the exceptions, and `--raw` keeps one line each (`ZSH_LOCALE` is under Settings) |
 | Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link), `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |
 | Environment | `path` and `fpath`, one directory per line in their order, with `(missing)`, `(not a directory)` and `(duplicate)` marks; `SHLVL`; `tmux` and `ssh` (only `yes` or `no`, never the addresses of an ssh connection); `TMPDIR`; `umask`; `HOMEBREW_PREFIX` as `unset` when System has no such row |
 | Settings | Every [configuration variable](../README.md#configuration-variables), with `(default: X)` after a value that differs from the default |
@@ -71,10 +71,48 @@ A directory without files shows `none`, and one that does not exist `missing`. W
 | Options | The shell options that differ from the zsh defaults, as `setopt` lists them (an option that is on by default and now off as `no<name>`), sorted; those of the shell that runs `zconfig info`, not its own local ones |
 | Modules | The loaded zsh modules (`$modules`, without those only marked for autoload), sorted |
 
-- **It shows only the data of zconfig,** never the whole environment, so tokens and keys in other variables do not end up in what you paste. Every path under the home directory is shown with `~`, in all sections; named directories such as `~zsh` are not used, as they mean nothing to others.
+For example, the start of `zconfig info` on a terminal, and the same part of `zconfig info --raw`:
+
+```
+This is  macos 27.2.1 (Golden Gate) with zsh 5.9 running on arm64 for 27d 19h 50m
+Logged in as user@host (192.168.1.50) on  ttys001
+
+zconfig
+  version  v2.1.0-3-g5bf6169
+  date     2026-12-27
+  commit   5bf6169
+  branch   main
+  update   current, as of 2026-12-27 22:35
+  startup  95,48 ms
+...
+Locale
+  LANG        en_US.UTF-8
+  LC_ALL      unset
+  LC_*        pl_PL.UTF-8 (except LC_MESSAGES)
+```
+
+```
+[zconfig]
+version: v2.1.0-3-g5bf6169
+...
+startup: 95.48 ms
+...
+[environment]
+path:
+  ~/.local/bin
+  /opt/homebrew/bin
+  /usr/local/bin (missing)
+  /usr/bin
+  /bin
+  /usr/bin (duplicate)
+```
+
+The first two lines show the icons of a [Nerd Font](https://www.nerdfonts.com) between the spaces, which a font without them shows as a blank or a box.
+
+- **It shows only the data of zconfig,** never the whole environment, so tokens and keys in other variables do not end up in what you paste. Every path under the home directory is shown with `~`, in all sections; named directories such as `~zsh` are not used, as they mean nothing to others. `--raw` names no user, host or IP address.
 - **It is instant:** it does not fetch, so the update state is that of the last fetch. Run `zupdate -c` for the current state ([INSTALL.md](INSTALL.md#updating)).
 - **Options and modules** take one line each, wrapped to the terminal width; with `--raw`, a single `options: …` or `modules: …` line.
-- **`--raw`** prints plain `key: value` lines, grouped in sections under headers such as `[system]`, without colors or other decoration, and numbers in the same format in every locale. A list such as `path` is a `path:` line followed by one indented line per directory, so that `diff` shows an added or removed directory as a single line. Use it to paste, or to compare two machines: `diff <(zconfig info -r) other-machine.txt`.
+- **`--raw`** prints plain `key: value` lines, grouped in sections under headers such as `[system]`, without colors or other decoration, and numbers with a decimal point in every locale (on a terminal, they follow `LC_NUMERIC`, as in `zfiles` and `zconfig status`). A list such as `path` is a `path:` line followed by one indented line per directory, so that `diff` shows an added or removed directory as a single line. Use it to paste, or to compare two machines: `diff <(zconfig info -r) other-machine.txt`.
 - **On a terminal,** it starts with the summary of `sysinfo` and `logininfo` (as after a login with `ZSH_SYS_INFO` and `ZSH_LOGIN_INFO`).
 - Without a terminal, e.g. in a pipe or redirected to a file, the output has no colors and no such summary even without `--raw`, because the summary names the user, host and IP.
 

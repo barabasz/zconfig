@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}info${x} describes this installation, e.g. to paste into a bug report, and
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="1.2.1"
+    [version]="1.2.2"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -293,10 +293,11 @@ _zconfig_info() {
         plain=1
         local r="" g="" y="" b="" p="" c="" w="" x=""
     fi
-    # The same numbers in every locale, e.g. for diff between machines;
-    # the user's own value is kept for the locale section
-    local numeric=${LC_NUMERIC:-}
-    local LC_NUMERIC=C
+    # Numbers as the locale has them, like zfiles and status, but with --raw the
+    # same in every locale, e.g. for diff (LC_ALL, if set, would win over
+    # LC_NUMERIC); the user's own values are kept for the locale section
+    local numeric=${LC_NUMERIC:-} lc_all=${LC_ALL:-}
+    (( raw )) && local LC_ALL=C LC_NUMERIC=C
     local -a secs keys vals
     local sec value when var entry name
     local -i i
@@ -325,12 +326,8 @@ _zconfig_info() {
         value+=", never fetched"
     fi
     _zconfig_info_add update $value
-    local -F total=0 ms
-    for ms in $ZFILES_TIME; do
-        (( total += ms ))
-    done
-    if (( ${#ZFILES_TIME} )); then
-        printf -v value "%.2f ms" $total
+    if get_startup_time >/dev/null; then
+        printf -v value "%.2f ms" $REPLY
     else
         value="not tracked (files are tracked in interactive shells only)"
     fi
@@ -374,14 +371,43 @@ _zconfig_info() {
     (( ${+commands[oh-my-posh]} )) && value=$(oh-my-posh version 2>/dev/null)
     _zconfig_info_add oh-my-posh ${value:-unknown}
 
+    # ZSH_LOCALE is a setting, so it is in that section only
     sec=locale
-    _zconfig_info_add ZSH_LOCALE ${ZSH_LOCALE:-unset}
     _zconfig_info_add LANG ${LANG:-unset}
-    _zconfig_info_add LC_ALL ${LC_ALL:-unset}
-    for var in LC_CTYPE LC_NUMERIC LC_TIME LC_COLLATE LC_MONETARY LC_MESSAGES LC_PAPER \
-               LC_NAME LC_ADDRESS LC_TELEPHONE LC_MEASUREMENT LC_IDENTIFICATION; do
+    _zconfig_info_add LC_ALL ${lc_all:-unset}
+    local -a lc_vars=(LC_CTYPE LC_NUMERIC LC_TIME LC_COLLATE LC_MONETARY LC_MESSAGES LC_PAPER
+                      LC_NAME LC_ADDRESS LC_TELEPHONE LC_MEASUREMENT LC_IDENTIFICATION)
+    local -A lc=()
+    for var in $lc_vars; do
         [[ $var == LC_NUMERIC ]] && value=$numeric || value=${(P)var:-}
-        [[ -n $value && $value != ${LANG:-} ]] && _zconfig_info_add $var $value
+        [[ -n $value && $value != ${LANG:-} ]] && lc[$var]=$value
+    done
+    # On a terminal, a value that several LC_* share takes one line; --raw keeps
+    # one line each, for diff
+    local common=""
+    if (( ! raw )); then
+        local -A counts=()
+        local -i best=1
+        for value in ${(v)lc}; do
+            counts[$value]=$(( ${counts[$value]:-0} + 1 ))
+        done
+        # The most frequent value, and of equal ones the first in sort order
+        for value in ${(ko)counts}; do
+            if (( ${counts[$value]} > best )); then
+                best=${counts[$value]}
+                common=$value
+            fi
+        done
+    fi
+    if [[ -n $common ]]; then
+        local -a others=()
+        for var in $lc_vars; do
+            [[ ${lc[$var]:-} == $common ]] || others+=($var)
+        done
+        _zconfig_info_add 'LC_*' "$common${others:+ (except ${(j:, :)others})}"
+    fi
+    for var in $lc_vars; do
+        [[ -n ${lc[$var]:-} && ${lc[$var]} != $common ]] && _zconfig_info_add $var ${lc[$var]}
     done
 
     sec=dirs

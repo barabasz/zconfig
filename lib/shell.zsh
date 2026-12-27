@@ -297,6 +297,28 @@ get_changed_startup_files() {
     print -rl -- $reply
 }
 
+# Get the startup time of this shell: the sum of the load times of the startup
+# files (.zshenv, .zshrc, ...) only, as each of them includes the files it sources
+# (the total of zfiles)
+# Usage: get_startup_time
+# Output: milliseconds with a dot in every locale, e.g. "95.48" (stdout); also sets REPLY
+# Returns: 0 success, 1 not tracked (no startup file in ZFILES_TIME, REPLY="0.00"), 2 invalid usage
+get_startup_time() {
+    (( ARGC == 0 )) || return 2
+    local file
+    local -F total=0
+    local -i found=0
+    for file in ${(k)ZFILES_TIME}; do
+        [[ ${file:t} == .z* ]] || continue
+        (( total += ${ZFILES_TIME[$file]:-0}, found++ ))
+    done
+    # LC_ALL, if set, would win over LC_NUMERIC
+    local LC_ALL=C
+    printf -v REPLY "%.2f" $total
+    print -r -- "$REPLY"
+    (( found ))
+}
+
 # List startup files in the home directory, which zsh never reads
 # ZDOTDIR points to zconfig, but installers such as Homebrew still write to them.
 # Usage: get_orphaned_startup_files

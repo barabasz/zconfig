@@ -9,9 +9,9 @@ local -A _fn=(
             (success/failure), load time in milliseconds, and source directory.
             Files of the user, from \$ZCONFDIR, have the directory 'user' or 'user/<subdir>'.
             Color-coded by load time: green (<1ms), white (1-5ms), yellow (5-10ms), red (>10ms)."
-    [version]="0.10.0"
+    [version]="0.10.1"
     [created]="2024-06-15"
-    [modified]="2026-12-27"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Requires ZFILES_ORDER, ZFILES, and ZFILES_TIME arrays populated by zfile_track_start/end."
@@ -20,10 +20,19 @@ local -A _fn=(
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
-local filepath filename fstatus icon time_ms total=0
+local filepath filename fstatus icon time_ms
 local time_color name_color indent folder folder_color
 local i=0 count=${#ZFILES_ORDER} errors=0
 local width=${#count}
+# The name column is as wide as the longest name with its indent, so that long
+# names of plugin files do not shift the time and directory columns
+local -i name_width=0 len
+for filepath in $ZFILES_ORDER; do
+    filename=${filepath:t}
+    len=${(m)#filename}
+    [[ $filename == .z* ]] || (( len += 2 ))
+    (( len > name_width )) && name_width=len
+done
 
 for filepath in $ZFILES_ORDER; do
     (( i++ ))
@@ -58,7 +67,6 @@ for filepath in $ZFILES_ORDER; do
         indent=""
         folder="zsh"
         folder_color=$w
-        total=$(( total + time_ms ))
     else
         name_color=$c
         indent="  "
@@ -73,12 +81,14 @@ for filepath in $ZFILES_ORDER; do
     fi
 
     # Print line
-    printf "${w}%${width}d.${x} %s ${name_color}%-25s${x} ${time_color}%6.2f ms${x}  ${folder_color}%-5s${x}\n" \
+    printf "${w}%${width}d.${x} %s ${name_color}%-${name_width}s${x} ${time_color}%6.2f ms${x}  ${folder_color}%-5s${x}\n" \
         "$i" "$icon" "${indent}${filename}" "$time_ms" "$folder"
 done
 
-# Footer
-printf "${y}%32s%6.2f ms  %s$x\n" "" "$total" "total"
+# Footer: the startup files only, as each includes the files it sources;
+# aligned with the time column: number, dot, space, icon, space, name, space
+get_startup_time >/dev/null
+printf "${y}%$(( width + 5 + name_width ))s%6.2f ms  %s$x\n" "" "$REPLY" "total"
 
 # Error reporting
 if (( errors > 0 )); then
