@@ -46,6 +46,9 @@ fi
 # Key bindings
 (( ZSH_LOAD_KEYS )) && source "$ZSH_INC_DIR/keys.zsh"
 
+# Line editor widgets (before plugins, which wrap them)
+source "$ZSH_INC_DIR/zle.zsh"
+
 # App configurations
 (( ZSH_LOAD_LIB && ZSH_LOAD_APPS )) && source_zsh_dir "$ZSH_APPS_DIR"
 
