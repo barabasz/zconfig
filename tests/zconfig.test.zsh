@@ -7,7 +7,7 @@ setopt extendedglob
 
 local sandbox=$(mktemp -d)
 fpath=($REPO_DIR/functions $fpath)
-autoload -Uz zconfig
+autoload -Uz zconfig sysinfo logininfo
 ZDOTDIR=$REPO_DIR ZSH_FUNCS_DIR=$REPO_DIR/functions ZSH_LIB_DIR=${functions_source[printe]:h}
 typeset -gA ZFILES ZFILES_TIME ZFILES_START
 print -r -- '#!/bin/sh
@@ -61,7 +61,8 @@ _zc_row() {
 zmodload zsh/zpty
 print -r -- "source ${(q)REPO_DIR}/tests/run.zsh --lib-only
 fpath=(${(q)REPO_DIR}/functions \$fpath)
-autoload -Uz zconfig
+autoload -Uz zconfig sysinfo logininfo
+typeset -gA ZFILES ZFILES_TIME ZFILES_START
 zconfig \"\$@\"
 print -r -- \"rc=\$status\"" > $sandbox/run-zconfig
 
@@ -387,6 +388,7 @@ assert_eq "${(j: :)lines}" "[zconfig] [system] [locale] [dirs] [settings] [user]
 assert_fail _has "$out" $'\e'
 assert_fail _has "$out" SECRET_TOKEN
 assert_fail _has "$out" s3cr3t
+assert_fail _has "$out" "Logged in as" "This is "
 assert_ok _has "$out" $'\nversion: ' $'\nupdate: ' $'\nzsh: ' $'\nLANG: ' "ZCONFDIR: ~/.config/zconfig"$'\n'
 assert_ok _has "$out" $'\nZSH_LOAD_KEYS: 1\n' $'\nZSH_LOAD_ALIASES: 0 (default: 1)\n'
 assert_ok _has "$out" $'\nzshrc.zsh: ' $'\nlib/: none\n' $'\nfunctions/: missing\n'
@@ -400,6 +402,11 @@ out=$(ICO_INFO=$'\e[0;36mi\e[0m' r=$'\e[0;31m' g=$'\e[0;32m' y=$'\e[0;33m' c=$'\
 assert_eq "$status" 0 "info succeeds"
 assert_fail _has "$out" $'\e'
 assert_ok _has "$out" $'\nSystem\n' $'\nUser configuration\n' "  version  " "run zupdate -c."
+assert_fail _has "$out" "Logged in as" "This is "
+# On a terminal, it starts with the summary of sysinfo and logininfo
+out=$(_zc_tty n info)
+assert_ok _has "$out" "This is " "Logged in as " $'\n\nzconfig\n' "rc=0"
+assert_eq "${${(f)out}[1]%% *}" "This" "info starts with sysinfo"
 # A linked $ZCONFDIR shows its target
 mkdir -p $sandbox/home/real
 mv $ZCONFDIR/zshrc.zsh $sandbox/home/real/

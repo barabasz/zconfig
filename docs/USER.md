@@ -71,7 +71,8 @@ A directory without files shows `none`, and one that does not exist `missing`. W
 - **It shows only the data of zconfig,** never the whole environment, so tokens and keys in other variables do not end up in what you paste. Paths under the home directory are shown with `~`.
 - **It is instant:** it does not fetch, so the update state is that of the last fetch. Run `zupdate -c` for the current state ([INSTALL.md](INSTALL.md#updating)).
 - **`--raw`** prints plain `key: value` lines, grouped in sections under headers such as `[system]`, without colors or other decoration, and numbers in the same format in every locale. Use it to paste, or to compare two machines: `diff <(zconfig info -r) other-machine.txt`.
-- Without a terminal, e.g. in a pipe or redirected to a file, the output has no colors even without `--raw`.
+- **On a terminal,** it starts with the summary of `sysinfo` and `logininfo` (as after a login with `ZSH_SYS_INFO` and `ZSH_LOGIN_INFO`).
+- Without a terminal, e.g. in a pipe or redirected to a file, the output has no colors and no such summary even without `--raw`, because the summary names the user, host and IP.
 
 ### Linking to Your Dotfiles
 

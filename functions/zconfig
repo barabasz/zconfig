@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}info${x} describes this installation, e.g. to paste into a bug report, and
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="1.1.0"
+    [version]="1.1.1"
     [created]="2025"
     [modified]="2026-12-27"
     [license]="MIT"
@@ -415,6 +415,12 @@ _zconfig_info() {
 
     local -A titles=(zconfig zconfig system System locale Locale dirs Directories
                      settings Settings user "User configuration" plugins Plugins)
+    # The summary of sysinfo and logininfo, on a terminal only: it names the user, host and IP
+    if (( ! plain )); then
+        (( ${+functions[sysinfo]} )) && sysinfo
+        (( ${+functions[logininfo]} )) && logininfo
+        print
+    fi
     local prev=""
     integer width
     for (( i = 1; i <= ${#keys}; i++ )); do
