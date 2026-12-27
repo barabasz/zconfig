@@ -109,7 +109,11 @@ if (( ${+commands[git]} )); then
     local -a dirty=(${${(f)"$(git -C $clean_repo status --porcelain --ignored)"}:#!! *.zwc})
     assert_eq "${dirty[*]}" "" "no files outside git in the code directory"
     assert_ok test -s $clean_home/.local/state/zsh/history
-    assert_ok test -s $clean_home/.cache/zsh/zcompdump
+    # compinit asks before using insecure fpath directories (as on CI runners), and
+    # without a terminal it gives up and writes no dump
+    if [[ -z "$(zsh -fc 'autoload -Uz compaudit; compaudit' 2>&1)" ]]; then
+        assert_ok test -s $clean_home/.cache/zsh/zcompdump
+    fi
     assert_ok test -f $clean_repo/functions.zwc
 fi
 
