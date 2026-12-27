@@ -24,7 +24,7 @@
 
 ## Configuration
 
-SCRIPT_VERSION="0.9.1"
+SCRIPT_VERSION="0.9.2"
 SCRIPT_DATE="2026-12-27"
 ZCONFIG_REPO="https://github.com/barabasz/zconfig.git"
 ZSHENV_LINK="$HOME/.zshenv"
@@ -817,6 +817,7 @@ installation_successful() {
     print_info "$ZCONFIG installed to: ${c}$ZCONFIG_DIR${x}"
     print_info "Entry point for zsh:  ${c}$ZSHENV_LINK${x}"
     print_info "Your settings:        ${c}$ZCONFDIR${x} (optional, see docs/USER.md)"
+    print_info "                      create them with ${g}zconfig init${x}"
     print_info "Installation log:     ${c}$LOGFILE${x}"
     print_info "Debug log:            ${c}$DEBUGLOG${x}"
     printf "\n"

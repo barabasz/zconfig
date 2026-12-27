@@ -1,7 +1,7 @@
 # zconfig: User Configuration
 
 Part of [zconfig](../README.md) documentation.
-Your own settings and extensions live in `$ZCONFDIR` (`~/.config/zconfig`), apart from the code of zconfig. zconfig only reads this directory: it never writes, links or compiles anything there, and every file in it is optional. The files can be symlinks, for example to your [dotfiles repository](INSTALL.md#dotfiles-repository). Where the directories are, and when each file loads, is in [STRUCTURE.md](STRUCTURE.md).
+Your own settings and extensions live in `$ZCONFDIR` (`~/.config/zconfig`), apart from the code of zconfig. zconfig never links or compiles anything there, and writes there only on request: the `zconfig` command creates the files you ask for, and the installer a missing `zconfig.zsh` with your locale. Every file in it is optional. The files can be symlinks, for example to your [dotfiles repository](INSTALL.md#dotfiles-repository). Where the directories are, and when each file loads, is in [STRUCTURE.md](STRUCTURE.md).
 
 ```
 ~/.config/zconfig/
@@ -14,6 +14,26 @@ Your own settings and extensions live in `$ZCONFDIR` (`~/.config/zconfig`), apar
 ├── functions/      # Commands
 └── apps/           # Application configuration
 ```
+
+## Managing with `zconfig`
+
+The `zconfig` command shows the state of these files, and creates or edits them in `$EDITOR`. The files of zconfig itself are not edited with it: they belong to the repository, and a change there stops `zupdate` (see [Changes by Installers](#changes-by-installers)).
+
+| Command | Does |
+|---------|------|
+| `zconfig`, `zconfig status` | Shows which files and directories exist, whether each was loaded in this shell, how long it took, and why a file was not loaded, when that is known |
+| `zconfig config`, `env`, `rc`, `login`, `logout` | Edits `zconfig.zsh`, `zshenv.zsh`, `zshrc.zsh`, `zlogin.zsh` or `zlogout.zsh`; the file names without `.zsh` work too (`zconfig zshrc`) |
+| `zconfig function <name>` | Edits `functions/<name>`, a [command](#extensions); with no extension: `foo.zsh` is refused |
+| `zconfig app <name>`, `zconfig lib <name>` | Edits `apps/<name>.zsh` or `lib/<name>.zsh` |
+| `zconfig function`, `app`, `lib` | Lists the files of that kind |
+| `zconfig init` | Creates the missing settings files and the empty `lib/`, `functions/` and `apps/` |
+
+- **A missing file is created when you edit it**, from a short template in `templates/user/` of the repository, which says when the file loads and links here. An existing file opens at once, and is never overwritten.
+- **A name you type is checked first**, so that a typo such as `zconfig function zpdate` creates nothing by mistake. For `function`, `app` and `lib`, `zconfig` validates the name, warns about a conflict with zconfig, and then asks, e.g. `Function 'zpdate' does not exist in ~/.config/zconfig/functions. Create it? [y/N]`. Only `y` creates the file; any other answer ends with status 1 and no change. Without a terminal, e.g. in a script, it does not ask: it reports that the file does not exist and returns 1. The settings files have fixed names, so they are created without a question, as is everything `init` creates.
+- **Names** are letters, digits, `_` and `-`, starting with a letter or digit, so a file can never land outside `$ZCONFDIR`. A command with a name that zconfig uses is still created, with a warning, because it would not be used (see [Extensions](#extensions)).
+- **`$ZCONFDIR` can be a symlink,** e.g. to a dotfiles repository: files are created in its target, and the link stays.
+- **After an edit,** `zconfig` says how to apply it: `reload_zconfig` for `lib/` and `functions/`, `reload` for the others, and a new terminal (or `reload`) for `zconfig.zsh` and `zshenv.zsh`, whose values programs started before have inherited.
+- `zcheck` reports the settings files and the conflicting names too, and suggests `zconfig init` when there are no settings files yet.
 
 ## Settings Files
 

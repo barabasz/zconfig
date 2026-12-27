@@ -49,7 +49,8 @@ A new file in `lib/`, `apps/` or `functions/` loads automatically: `source_zsh_d
 | `functions/` | Commands | Autoloaded: no shebang, tracking or function declaration; `fn.zsh` |
 | `plugins/` | Plugin wrappers and standalone plugins (clones are in `$ZSH_PLUGINS_DATA_DIR`) | Sourced; tracked by the loader |
 | `recipes/` | `zapp` recipes: install an application and link its configuration | KDL, see [docs/ZAPP.md](docs/ZAPP.md) |
-| `$ZCONFDIR` | The user's settings files and `lib/`, `functions/`, `apps/` (not in the repository) | Optional, read only; tracked by zconfig; not linted or compiled |
+| `templates/user/` | Templates of the user's files, which the `zconfig` command copies to `$ZCONFDIR` | Never loaded; not linted as code; each links to `docs/USER.md` |
+| `$ZCONFDIR` | The user's settings files and `lib/`, `functions/`, `apps/` (not in the repository) | Optional; written only on request (`zconfig`, the installer's locale); tracked; not linted or compiled |
 
 - **Style in one line:** `ARGC`, `status`, `(( ))` for numbers, `[[ ]]` for strings and files, `print` instead of `echo`, path modifiers and expansion flags instead of external tools, `REPLY`/`reply` instead of subshells.
 - **Comments:** `## Section name` for sections, `# Text` for comments, explaining why rather than what. No `# ---` or `# ===` banners. Details are in [docs/ZSH.md](docs/ZSH.md#comments).
@@ -97,7 +98,7 @@ CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and ma
 - **`zsh -n` really performs `$(<file)` reads,** so a test using them on files created at runtime fails the CI syntax check while passing locally. Use `$(cat file)` in tests, and run `zsh -n` on every new file.
 - **`*.zwc` files are generated** and ignored by git. Never edit them.
 - **Nothing but `.zwc` may appear in the code directory.** History, caches and plugin clones have their own directories, and `tests/startup.test.zsh` checks that a shell start adds no other file. Installers that edit `.zshrc` change a file of the repository: `zcheck` and `zupdate` report it.
-- **`$ZCONFDIR` belongs to the user.** zconfig only reads it, never writes, links or compiles there, and none of its files may be assumed to exist.
+- **`$ZCONFDIR` belongs to the user.** zconfig never links or compiles there, and none of its files may be assumed to exist. Only the `zconfig` command writes there, when the user asks it to create a file, and it never overwrites one (the installer only creates a missing `zconfig.zsh`). Logic about these files is in `lib/user.zsh`.
 
 ### Working on `install.sh`
 

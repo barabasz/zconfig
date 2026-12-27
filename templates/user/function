@@ -1,0 +1,21 @@
+# @NAME@: one-line description
+# Your own command, autoloaded from $ZCONFDIR/functions: write the body only,
+# with no function declaration. fn.zsh gives it --help, options and argument
+# checks, as in the commands of zconfig; it is available, but optional.
+# See: zdoc user, or https://github.com/barabasz/zconfig/blob/main/docs/USER.md#extensions
+
+local -A _fn=(
+    [info]="One-line description"
+    [version]="0.1.0"
+    [created]="@DATE@"
+)
+
+local -a _fn_args=()     # No arguments defined
+local -a _fn_opts=()     # No options defined
+local -a _fn_commands=() # No commands defined
+local -a _fn_examples=() # No examples defined
+
+local -A opts=() args=()
+_fn_init "$@" || return $REPLY
+
+print "Hello from @NAME@"

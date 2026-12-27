@@ -39,6 +39,7 @@ See also:
 | `functions/*` | No | Yes | License header | Commands (autoloaded) |
 | `tests/*.test.zsh` | No | No | License header | Test files |
 | `scripts/*.zsh` | No | No | `#!/usr/bin/env zsh` | Maintenance scripts |
+| `templates/user/*` | No | Only `function` | A comment | Templates of the user's files, copied by `zconfig` (never loaded) |
 
 Files in `functions/` are autoloaded, not sourced, so they must not use file tracking. For the tracking system, see [ZFILES.md](ZFILES.md).
 

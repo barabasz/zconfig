@@ -325,6 +325,20 @@ get_filename_no_ext() {
     print -r -- "$REPLY"
 }
 
+# Get a path with the home directory shown as ~
+# Unlike ${(D)path}, never uses named directories such as ~zconf, which mean
+# nothing to someone who has not defined them.
+# Usage: get_tilde_path <path>
+# Example: get_tilde_path "$HOME/.config/zconfig" -> ~/.config/zconfig
+# Output: the path (stdout); also sets REPLY
+# Returns: 0 success, 2 invalid usage
+get_tilde_path() {
+    (( ARGC == 1 )) || return 2
+    REPLY=$1
+    [[ -n ${HOME:-} && ( $1 == "$HOME" || $1 == "$HOME"/* ) ]] && REPLY="~${1#"$HOME"}"
+    print -r -- "$REPLY"
+}
+
 ## Utilities
 
 # Count regular files in directory (non-recursive)

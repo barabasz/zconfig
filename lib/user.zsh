@@ -1,0 +1,206 @@
+#!/bin/zsh
+# Part of zconfig · https://github.com/barabasz/zconfig · MIT License
+#
+# Shell files tracking - keep at the top
+zfile_track_start ${0:A}
+
+##
+# The user's configuration in $ZCONFDIR (docs/USER.md): paths, state, conflicts
+# and creation from the templates in templates/user/. Used by zconfig and zcheck.
+# zconfig itself never writes there: only the zconfig command does, when asked.
+# Depends on: print.zsh (output), files.zsh (get_tilde_path), zsh/stat (zstat),
+# zsh/mathfunc (int)
+##
+
+## Internal helpers
+
+# Validate the name of a user file, so it can never point outside $ZCONFDIR (internal)
+# Command files have no extension, so a name ending in .zsh is refused for them.
+# Usage: _user_name_ok <kind> <name>
+# Returns: 0 valid, 2 invalid name
+_user_name_ok() {
+    if [[ $1 == function && $2 == *.zsh ]]; then
+        printe "Command files have no extension: use '${2%.zsh}', not '$2'."
+        return 2
+    fi
+    if [[ ! $2 =~ '^[[:alnum:]][[:alnum:]_-]*$' ]]; then
+        printe "Invalid name: '$2' (letters, digits, '_' and '-', starting with a letter or digit)."
+        return 2
+    fi
+}
+
+## Paths
+
+# Get the path of a user file in $ZCONFDIR
+# Kinds: config, env, rc, login, logout (the settings files, no name), and
+# function, app, lib (with a name; .zsh at the end of an app or lib name is optional).
+# Usage: get_user_file <kind> [<name>]
+# Example: get_user_file app fzf -> ~/.config/zconfig/apps/fzf.zsh
+# Output: the path; also sets REPLY
+# Returns: 0 success, 2 invalid usage, kind or name
+get_user_file() {
+    REPLY=""
+    (( ARGC == 1 || ARGC == 2 )) || return 2
+    if [[ -z ${ZCONFDIR:-} ]]; then
+        printe "ZCONFDIR is not set."
+        return 2
+    fi
+    local -A settings=(config zconfig env zshenv rc zshrc login zlogin logout zlogout)
+    local -A dirs=(function functions app apps lib lib)
+    local kind=$1 name=${2:-}
+    if (( ${+settings[$kind]} )); then
+        (( ARGC == 1 )) || return 2
+        REPLY=$ZCONFDIR/${settings[$kind]}.zsh
+    elif (( ${+dirs[$kind]} )); then
+        (( ARGC == 2 )) || return 2
+        [[ $kind == function ]] || name=${name%.zsh}
+        _user_name_ok $kind $name || return 2
+        REPLY=$ZCONFDIR/${dirs[$kind]}/$name
+        [[ $kind == function ]] || REPLY+=.zsh
+    else
+        return 2
+    fi
+    print -r -- $REPLY
+}
+
+# List the existing user files of a kind
+# Kinds: settings (the five settings files, in loading order), function, app, lib.
+# Symlinks to files count; .zwc files and commands starting with _ or . do not.
+# Usage: get_user_files <kind>
+# Output: paths, one per line; also sets reply
+# Returns: 0 at least one found, 1 none, 2 invalid usage
+get_user_files() {
+    reply=()
+    (( ARGC == 1 )) && [[ -n ${ZCONFDIR:-} ]] || return 2
+    local name
+    case $1 in
+        settings)
+            for name in zconfig zshenv zshrc zlogin zlogout; do
+                [[ -f $ZCONFDIR/$name.zsh ]] && reply+=($ZCONFDIR/$name.zsh)
+            done
+            ;;
+        function)
+            reply=($ZCONFDIR/functions/[^_.]*(N-.))
+            reply=(${reply:#*.zwc})
+            ;;
+        app)      reply=($ZCONFDIR/apps/*.zsh(N-.)) ;;
+        lib)      reply=($ZCONFDIR/lib/*.zsh(N-.)) ;;
+        *)        return 2 ;;
+    esac
+    (( ${#reply} )) || return 1
+    print -rl -- $reply
+}
+
+## State
+
+# Get the user commands whose names zconfig already uses
+# A zconfig command of the same name wins (it comes first in fpath), and so does
+# a function of zconfig's lib/. Without names, checks every file in functions/.
+# Usage: get_user_conflicts [<name>...]
+# Output: "name|command" or "name|lib", one per line; also sets reply
+# Returns: 0 at least one conflict, 1 none
+get_user_conflicts() {
+    local -a names=("$@")
+    if (( ! ARGC )); then
+        get_user_files function >/dev/null
+        names=(${reply:t})
+    fi
+    reply=()
+    local name
+    for name in $names; do
+        if [[ -n ${ZSH_FUNCS_DIR:-} && -f $ZSH_FUNCS_DIR/$name ]]; then
+            reply+=("$name|command")
+        elif [[ -n ${ZSH_LIB_DIR:-} && ${functions_source[$name]:-} == $ZSH_LIB_DIR/* ]]; then
+            reply+=("$name|lib")
+        fi
+    done
+    (( ${#reply} )) || return 1
+    print -rl -- $reply
+}
+
+# Get whether a user file was loaded in this shell and, if not, why, when known
+# Files are tracked only in interactive shells (docs/ZFILES.md).
+# Usage: get_user_load_state <file>
+# Output: "state|reason" (loaded, missing, not loaded); also sets
+# reply=(state [reason]) and REPLY to the state
+# Returns: 0 loaded, 1 not loaded or missing, 2 invalid usage
+get_user_load_state() {
+    reply=() REPLY=""
+    (( ARGC == 1 )) || return 2
+    local file=$1 reason="" dir=${1:h:t}
+    local -a mtime
+    if [[ ${ZFILES[$file]:-} == 1 ]]; then
+        reply=(loaded)
+    elif [[ ! -f $file ]]; then
+        reply=(missing)
+    else
+        if [[ ${ZFILES[$file]:-} == 0 ]]; then
+            reason="did not finish loading"
+        elif [[ ${file:t} == zlogout.zsh ]]; then
+            reason="loads on logout"
+        elif [[ ${file:t} == zlogin.zsh && ! -o login ]]; then
+            reason="login shells only"
+        elif [[ $dir == (lib|apps) ]] && (( ! ${ZSH_LOAD_LIB:-1} )); then
+            reason="ZSH_LOAD_LIB=0"
+        elif [[ $dir == apps ]] && (( ! ${ZSH_LOAD_APPS:-1} )); then
+            reason="ZSH_LOAD_APPS=0"
+        elif (( ! ${#ZFILES} )); then
+            reason="files are tracked in interactive shells only"
+        # mtime has whole seconds: a file changed in the second the shell started counts
+        elif [[ -n ${ZFILES_START[$ZDOTDIR/.zshenv]:-} ]] && zstat -A mtime +mtime -- $file 2>/dev/null &&
+             (( mtime[1] >= int(ZFILES_START[$ZDOTDIR/.zshenv]) )); then
+            reason="created after this shell started"
+        fi
+        reply=("not loaded" ${reason:+$reason})
+    fi
+    REPLY=${reply[1]}
+    print -r -- "${(j:|:)reply}"
+    [[ $REPLY == loaded ]]
+}
+
+## Creation
+
+# Create a user file from its template in templates/user/
+# Never overwrites a file. Missing directories are created inside $ZCONFDIR, which
+# can be a symlink, e.g. to a dotfiles repository; a broken symlink is an error.
+# Usage: create_user_file <kind> [<name>]
+# Example: create_user_file function hello -> ~/.config/zconfig/functions/hello
+# Output: the path; also sets REPLY
+# Returns: 0 created, 1 it exists already, 2 invalid usage or error
+create_user_file() {
+    get_user_file "$@" >/dev/null || return 2
+    local file=$REPLY template name
+    if [[ -L $file && ! -e $file ]]; then
+        get_tilde_path $file >/dev/null
+        printe "Broken symlink: $REPLY"
+        return 2
+    fi
+    if [[ -e $file ]]; then
+        print -r -- $file
+        return 1
+    fi
+    case $1 in
+        function) template=function name=${file:t} ;;
+        app|lib)  template=$1.zsh name=${file:t:r} ;;
+        *)        template=${file:t} ;;
+    esac
+    template=$ZDOTDIR/templates/user/$template
+    if [[ ! -r $template ]]; then
+        printe "Template not found: $template"
+        return 2
+    fi
+    if ! mkdir -p -- ${file:h} 2>/dev/null; then
+        get_tilde_path ${file:h} >/dev/null
+        printe "Cannot create the directory $REPLY"
+        return 2
+    fi
+    local content=$(<$template)
+    content=${content//@NAME@/$name}
+    content=${content//@DATE@/${(%):-%D{%Y-%m-%d}}}
+    print -r -- $content > $file || return 2
+    REPLY=$file
+    print -r -- $file
+}
+
+# Shell files tracking - keep at the end
+zfile_track_end ${0:A}

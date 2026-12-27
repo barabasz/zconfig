@@ -153,4 +153,4 @@ These rules protect the dotfiles repository. Any change to `zapp` must keep them
 - There are no automated tests for `functions/zapp` or `recipes/`.
 - The `zapp link karabiner` example in `zapp --help` has no matching recipe.
 - `app_upgrade` exists in `lib/apps.zsh`, but `zapp` has no `upgrade` action.
-- Recipes of the user (`$ZCONFDIR/recipes`) are not supported: `zapp` reads one recipe directory, for the recipe, its includes and its dependencies.
+- Recipes of the user (`$ZCONFDIR/recipes`) are not supported: `zapp` reads one recipe directory, for the recipe, its includes and its dependencies. Once they are, `zconfig recipe <name>` can create and edit them, like the other user files ([USER.md](USER.md#managing-with-zconfig)).

@@ -149,7 +149,7 @@ The most important commands; all of them are listed in [FUNCTIONS.md](docs/FUNCT
 | `zfiles` | Show loaded shell files with status and load time |
 | `zspeed` | Measure zsh startup performance |
 | `zcheck` | Check zconfig installation and configuration |
-| `zconfig` | Edit zconfig files using the default editor |
+| `zconfig` | Manage your settings and extensions in `~/.config/zconfig` ([USER.md](docs/USER.md#managing-with-zconfig)) |
 | `zupdate` | Update zconfig, plugins, and system packages |
 
 ### Zsh Documentation

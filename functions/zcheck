@@ -13,7 +13,7 @@ local -A _fn=(
 
             By default shows section summaries with errors and warnings.
             Use -v/--verbose for detailed per-item output."
-    [version]="0.2.0"
+    [version]="0.3.0"
     [created]="2026-02-08"
     [modified]="2026-12-27"
     [license]="MIT"
@@ -147,8 +147,8 @@ local _cf _line
 if get_changed_startup_files >/dev/null; then
     local -a _changed=($reply)
     for _cf in $_changed; do
-        get_user_startup_file $_cf >/dev/null
-        _warn "$_cf is changed (by an installer?): move the additions to ${(D)REPLY}"
+        get_user_startup_file $_cf >/dev/null && get_tilde_path $REPLY >/dev/null
+        _warn "$_cf is changed (by an installer?): move the additions to $REPLY"
         (( _startup_issues++ ))
         if (( verbose )); then
             for _line in ${(f)"$(git -C "$ZDOTDIR" diff -U0 HEAD -- $_cf 2>/dev/null)"}; do
@@ -156,7 +156,8 @@ if get_changed_startup_files >/dev/null; then
             done
         fi
     done
-    printi "Then restore them: ${g}git -C ${(D)ZDOTDIR} checkout -- ${_changed}${x}"
+    get_tilde_path $ZDOTDIR >/dev/null
+    printi "Then restore them: ${g}git -C $REPLY checkout -- ${_changed}${x}"
 else
     _ok "Startup files are unchanged"
 fi
@@ -165,8 +166,8 @@ fi
 if get_orphaned_startup_files >/dev/null; then
     local -a _orphans=($reply)
     for _cf in $_orphans; do
-        get_user_startup_file $_cf >/dev/null
-        _warn "${(D)_cf} is never read: move what you need to ${(D)REPLY}"
+        get_user_startup_file $_cf >/dev/null && get_tilde_path $REPLY >/dev/null
+        _warn "~/${_cf:t} is never read: move what you need to $REPLY"
         (( _startup_issues++ ))
     done
 else
@@ -182,28 +183,33 @@ print
 printh "User Configuration"
 
 integer _user_issues=0
-local _uf _uname
+local _uc _uf
 
 if [[ -d $ZCONFDIR ]]; then
-    _ok "ZCONFDIR $y→$x $c${(D)ZCONFDIR}$x"
-    for _uf in $ZCONFDIR/(zconfig|zshenv|zshrc|zlogin|zlogout).zsh(N-.); do
-        _ok "User file ${_uf:t}"
-    done
-    # User functions come after zconfig's in fpath, so a zconfig command of the
-    # same name wins; a lib/ function would be replaced by it
-    for _uname in $ZCONFDIR/functions/[^_.]*(N-.:t); do
-        [[ $_uname == *.zwc ]] && continue
-        if [[ -f $ZSH_FUNCS_DIR/$_uname ]]; then
-            _warn "User function '$_uname' is hidden by the zconfig command of the same name"
+    get_tilde_path $ZCONFDIR >/dev/null
+    _ok "ZCONFDIR $y→$x $c$REPLY$x"
+    if get_user_files settings >/dev/null; then
+        for _uf in $reply; do
+            _ok "User file ${_uf:t}"
+        done
+    else
+        printi "No settings files yet: create them with ${g}zconfig init${x}"
+    fi
+    if get_user_conflicts >/dev/null; then
+        for _uc in $reply; do
+            if [[ ${_uc#*|} == command ]]; then
+                _warn "User function '${_uc%%|*}' is hidden by the zconfig command of the same name"
+            else
+                _warn "User function '${_uc%%|*}' has the name of a zconfig lib/ function"
+            fi
             (( _user_issues++ ))
-        elif [[ ${functions_source[$_uname]:-} == $ZSH_LIB_DIR/* ]]; then
-            _warn "User function '$_uname' has the name of a zconfig lib/ function"
-            (( _user_issues++ ))
-        fi
-    done
+        done
+    fi
     (( !verbose && !_user_issues )) && prints "User configuration has no conflicts"
 else
-    printi "No user configuration (${(D)ZCONFDIR} does not exist)"
+    get_tilde_path $ZCONFDIR >/dev/null
+    printi "No user configuration ($REPLY does not exist)"
+    printi "Create it with ${g}zconfig init${x} (see ${g}zdoc user${x})"
 fi
 fi
 

@@ -60,6 +60,7 @@ $ZDOTDIR/
 │   ├── shell.zsh           # Shell info functions
 │   ├── strings.zsh         # String manipulation
 │   ├── system.zsh          # OS detection & info
+│   ├── user.zsh            # The user's configuration ($ZCONFDIR), for zconfig and zcheck
 │   └── varia.zsh           # Miscellaneous helpers
 │
 ├── apps/                # Application integrations, one file per tool
@@ -67,6 +68,9 @@ $ZDOTDIR/
 ├── functions/           # Autoloaded user commands (see docs/FUNCTIONS.md)
 │
 ├── recipes/             # Application recipes for zapp (see docs/ZAPP.md)
+│
+├── templates/user/      # Templates of the user's files, which zconfig (the command) copies
+│                        # to $ZCONFDIR; nothing loads, lints or compiles them
 │
 ├── plugins/             # Plugin wrappers and standalone plugins (<name>.zsh)
 │
@@ -87,7 +91,7 @@ Code, user configuration, data, state and cache are kept apart, following the [X
 | Location | Variable | Contents | Written by |
 |----------|----------|----------|------------|
 | `~/.local/share/zconfig` | `ZDOTDIR` | The repository: code only | git; zconfig adds only `.zwc` files |
-| `~/.config/zconfig` | `ZCONFDIR` | Settings and extensions of the user ([USER.md](USER.md)) | The user only |
+| `~/.config/zconfig` | `ZCONFDIR` | Settings and extensions of the user ([USER.md](USER.md)) | The user, also with the `zconfig` command; the installer only a missing `zconfig.zsh` |
 | `~/.local/share/zsh/plugins` | `ZSH_PLUGINS_DATA_DIR` | Plugin clones (`<name>/`) | Plugin functions |
 | `~/.local/state/zsh` | `ZSH_STATE_DIR` | Command history (`history`) | zsh |
 | `~/.cache/zsh` | `ZSH_CACHE_DIR` | Completion dump and cache, cached init scripts | zconfig, completion |

@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Display helpful commands and documentation for zconfig"
     [desc]="Shows an overview of useful zconfig commands, plugin management
             tools, and documentation resources."
-    [version]="0.3.7"
+    [version]="0.3.8"
     [created]="2025"
-    [modified]="2026-12-14"
+    [modified]="2026-12-27"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -41,7 +41,7 @@ _zhelp_header "Useful Commands"
 help_cmds=(
     "zapp"       "Install applications and link their configuration"
     "zcheck"     "Check zconfig installation and health"
-    "zconfig"    "Edit zsh config files"
+    "zconfig"    "Manage your settings in ~/.config/zconfig"
     "zdoc"       "View zconfig documentation"
     "zdotfiles"  "Clone the dotfiles repository with app configuration"
     "zfiles"     "Show loaded shell files with status and load time"

@@ -1,14 +1,16 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# Edit zconfig file using the default editor
+# Manage your own configuration in ~/.config/zconfig
 # Use 'zconfig --help' for more information.
 
 local -A _fn=(
-    [info]="Edit zconfig file using the default editor"
-    [desc]="Opens a zconfig file in the default editor. You can specify the file
-            using an option (${p}-k${x}) or by name (${c}keys${x}, ${c}keys.zsh${x}, ${c}key${x}).
-            Partial matching is supported."
-    [version]="0.9.2"
+    [info]="Manage your own configuration in ~/.config/zconfig"
+    [desc]="Shows the state of your settings files and extensions in ${c}\$ZCONFDIR${x},
+            and creates or edits them in ${c}\$EDITOR${x}. A missing file is created from a
+            template when you edit it (after a question, for a name you type),
+            and an existing one is never overwritten.
+            The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
+    [version]="1.0.0"
     [created]="2025"
     [modified]="2026-12-27"
     [license]="MIT"
@@ -16,168 +18,246 @@ local -A _fn=(
 )
 
 local -a _fn_args=(
-    "file|File name or partial match|o"
+    "command|Command to run (default: status)|o"
+    "name|Name of the command, app or lib file|o"
 )
 
-# Options define: long|short|file_path (file_path shown as description in help)
-local -a _fn_opts=(
-    "zshenv|e|.zshenv"
-    "zshrc|r|.zshrc"
-    "profile|R|.zprofile"
-    "login|l|.zlogin"
-    "logout|o|.zlogout"
-    "aliases|a|inc/aliases.zsh"
-    "colors|C|inc/colors.zsh"
-    "completion|c|inc/completion.zsh"
-    "hashdirs|d|inc/hashdirs.zsh"
-    "env|E|inc/env.zsh"
-    "editor|D|inc/editor.zsh"
-    "history|H|inc/history.zsh"
-    "icons|i|inc/icons.zsh"
-    "keys|k|inc/keys.zsh"
-    "locales|L|inc/locales.zsh"
-    "modules|m|inc/modules.zsh"
-    "options|O|inc/options.zsh"
-    "path|p|inc/path.zsh"
-    "plugins|P|inc/plugins.zsh"
-    "prompt|t|inc/prompt.zsh"
-    "xdg|x|inc/xdg.zsh"
-    "zconfig|z|inc/zconfig.zsh"
-    "zfiles|Z|inc/zfiles.zsh"
+local -a _fn_opts=() # Only --help and --version
+
+local -a _fn_commands=(
+    "status|Show which of your files exist and were loaded in this shell"
+    "config|Edit zconfig.zsh: ZSH_* settings (also: zconfig)"
+    "env|Edit zshenv.zsh: environment of every shell (also: zshenv)"
+    "rc|Edit zshrc.zsh: interactive shells (also: zshrc)"
+    "login|Edit zlogin.zsh: login shells (also: zlogin)"
+    "logout|Edit zlogout.zsh: on logout (also: zlogout)"
+    "function|Create or edit functions/<name>; without a name, list them"
+    "app|Create or edit apps/<name>.zsh; without a name, list them"
+    "lib|Create or edit lib/<name>.zsh; without a name, list them"
+    "init|Create the missing settings files and directories"
 )
 
 local -a _fn_examples=(
-    "zconfig -k|Edit keys.zsh using option"
-    "zconfig keys.zsh|Edit by full filename"
-    "zconfig keys|Edit by name without extension"
-    "zconfig key|Edit by partial match"
-    "zconfig zshrc|Edit .zshrc (dotfile without dot)"
+    "zconfig|Show the state of your configuration"
+    "zconfig rc|Edit zshrc.zsh, e.g. to add aliases"
+    "zconfig function hello|Create or edit your command 'hello'"
+    "zconfig app fzf|Add to the fzf configuration of zconfig"
+    "zconfig init|Create all settings files and directories"
 )
 
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
-local zsh_dir="$ZDOTDIR"
-local file_path=""
+local cmd=${args[command]:-status} name=${args[name]:-}
+local -A aliases=(zconfig config zshenv env zshrc rc zlogin login zlogout logout)
+cmd=${aliases[$cmd]:-$cmd}
 
-# Build list of known files from options
-local -a known_files=()
-local -A file_to_path=()
-local spec long_name fpath_entry
-for spec in "${_fn_opts[@]}"; do
-    long_name="${spec%%|*}"
-    [[ "$long_name" == "help" || "$long_name" == "version" ]] && continue
-    fpath_entry="${${spec#*|}#*|}"
-    known_files+=( "$fpath_entry" )
-    file_to_path[$fpath_entry]="$fpath_entry"
-done
-
-# Try to match file argument
-_match_file() {
-    local query="$1"
-    local -a matches=()
-    local f fname fname_noext fname_nodot
-
-    for f in "${known_files[@]}"; do
-        # Get just the filename (without directory)
-        fname="${f:t}"
-        # Name without extension
-        fname_noext="${fname%.zsh}"
-        fname_noext="${fname_noext%.zprofile}"
-        fname_noext="${fname_noext%.zshenv}"
-        fname_noext="${fname_noext%.zshrc}"
-        fname_noext="${fname_noext%.zlogin}"
-        fname_noext="${fname_noext%.zlogout}"
-        # Name without leading dot
-        fname_nodot="${fname#.}"
-
-        # Exact match (full path or filename)
-        if [[ "$query" == "$f" || "$query" == "$fname" ]]; then
-            REPLY="$f"
-            return 0
-        fi
-
-        # Match without extension
-        if [[ "$query" == "$fname_noext" ]]; then
-            matches+=( "$f" )
-            continue
-        fi
-
-        # Match dotfile without dot (e.g., "zshrc" -> ".zshrc")
-        if [[ "$fname" == .* && "$query" == "$fname_nodot" ]]; then
-            matches+=( "$f" )
-            continue
-        fi
-
-        # Partial match (query is substring of filename)
-        if [[ "$fname_noext" == *"$query"* || "$fname_nodot" == *"$query"* ]]; then
-            matches+=( "$f" )
-        fi
-    done
-
-    # Return results
-    if (( ${#matches} == 1 )); then
-        REPLY="${matches[1]}"
-        return 0
-    elif (( ${#matches} > 1 )); then
-        REPLY="${(j:, :)matches}"
-        return 2  # Ambiguous
-    fi
-
-    return 1  # No match
-}
-
-# Check if option was used
-local selected=""
-for spec in "${_fn_opts[@]}"; do
-    long_name="${spec%%|*}"
-    [[ "$long_name" == "help" || "$long_name" == "version" ]] && continue
-    if (( ${+opts[$long_name]} )); then
-        if [[ -n "$selected" ]]; then
-            printe "Only one option allowed at a time"
-            return 1
-        fi
-        selected=$long_name
-        file_path="${${spec#*|}#*|}"
-    fi
-done
-
-# Check if file argument was provided
-if [[ -n "${args[file]}" ]]; then
-    if [[ -n "$selected" ]]; then
-        printe "Cannot use both option and file argument"
-        return 1
-    fi
-
-    _match_file "${args[file]}"
-    local match_status=$status
-
-    if (( match_status == 0 )); then
-        file_path="$REPLY"
-    elif (( match_status == 2 )); then
-        printe "Ambiguous match '${args[file]}': $REPLY"
-        return 1
-    else
-        printe "No matching file for '${args[file]}'"
-        printi "Use ${g}zconfig --help${x} to see available files"
-        return 1
-    fi
-fi
-
-# No option or argument - show help
-if [[ -z "$file_path" ]]; then
-    _fn_usage >&2
-    return 0
-fi
-
-# Build target path
-local target="$zsh_dir/$file_path"
-
-# Check if file exists
-if [[ ! -f "$target" ]]; then
-    printe "File not found: $target"
+if [[ -z ${ZCONFDIR:-} ]]; then
+    printe "ZCONFDIR is not set."
     return 1
 fi
+get_tilde_path $ZCONFDIR >/dev/null
+local zconf_label=$REPLY
 
-# Open in editor (the value may contain options)
-${=EDITOR:-vi} "$target"
+# Usage: _zconfig_hint <kind>
+_zconfig_hint() {
+    case $1 in
+        config|env)  printi "Open a new terminal, or run ${g}reload${x}, to apply the changes." ;;
+        logout)      printi "The changes apply when a login shell exits." ;;
+        lib|function) printi "Run ${g}reload_zconfig${x} to apply the changes." ;;
+        *)           printi "Run ${g}reload${x} to apply the changes." ;;
+    esac
+}
+
+# Usage: _zconfig_edit <kind> [<name>]
+_zconfig_edit() {
+    local kind=$1 name file
+    local -i created=0
+    # 1. The name, so that nothing below sees one pointing outside $ZCONFDIR
+    get_user_file "$@" >/dev/null || return 1
+    file=$REPLY
+    # 2. A conflict with zconfig, known before the question
+    if [[ $kind == function ]] && get_user_conflicts ${file:t} >/dev/null; then
+        if [[ ${reply[1]#*|} == command ]]; then
+            printw "zconfig has a command '${file:t}': it comes first, so yours will not be used."
+        else
+            printw "zconfig's lib/ has a function '${file:t}': it wins, so your command will not be used."
+        fi
+    fi
+    # 3. A name typed by the user may be a typo: ask before creating it, and
+    # never create it without a terminal to ask on
+    if [[ $kind == (function|app|lib) && ! -e $file && ! -L $file ]]; then
+        local -A labels=(function Function app App lib Library)
+        name=${file:t}
+        [[ $kind == function ]] || name=${name:r}
+        get_tilde_path ${file:h} >/dev/null
+        local missing="${labels[$kind]} '$name' does not exist in $REPLY."
+        if [[ ! -t 0 ]]; then
+            printe "$missing"
+            return 1
+        fi
+        yesno "$missing Create it?" || return 1
+    fi
+    create_user_file "$@" >/dev/null
+    case $status in
+        0) created=1 ;;
+        1) ;;
+        *) return 1 ;;
+    esac
+    (( created )) && prints "Created $zconf_label${file#"$ZCONFDIR"}"
+    ${=EDITOR:-vi} $file || return 1
+    _zconfig_hint $kind
+}
+
+# Usage: _zconfig_list <kind>
+_zconfig_list() {
+    local -A dirs=(function functions app apps lib lib)
+    if get_user_files $1 >/dev/null; then
+        print -rl -- ${reply:t}
+    else
+        printi "No files in $zconf_label/${dirs[$1]}"
+        printi "Create one with ${g}zconfig $1 <name>${x}"
+    fi
+}
+
+# Usage: _zconfig_row <label> <state> <details>
+_zconfig_row() {
+    local color=$x
+    case $2 in
+        loaded)       color=$g ;;
+        "not loaded") color=$y ;;
+        missing)      color=$w ;;
+    esac
+    printf "  ${c}%-13s${x} ${color}%-14s${x} %s\n" "$1" "$2" "$3"
+}
+
+_zconfig_status() {
+    local dir_label=$zconf_label
+    if [[ -L $ZCONFDIR ]]; then
+        get_tilde_path ${ZCONFDIR:A} >/dev/null
+        dir_label+=" $y→$x $REPLY"
+    fi
+    if [[ ! -d $ZCONFDIR ]]; then
+        printi "No user configuration: $dir_label does not exist"
+        printi "Create it with ${g}zconfig init${x} (see ${g}zdoc user${x})"
+        return 0
+    fi
+    print "User configuration $c$dir_label$x"
+
+    local name file details state
+    for name in zconfig zshenv zshrc zlogin zlogout; do
+        file=$ZCONFDIR/$name.zsh
+        get_user_load_state $file >/dev/null
+        state=${reply[1]} details=""
+        if [[ $state == loaded ]]; then
+            printf -v details "%6.2f ms" ${ZFILES_TIME[$file]:-0}
+        elif [[ ${reply[2]:-} == "loads on logout" ]]; then
+            state=exists details="(${reply[2]})"
+        elif [[ -n ${reply[2]:-} ]]; then
+            details="(${reply[2]})"
+        fi
+        _zconfig_row $name.zsh "$state" "$details"
+    done
+
+    local kind dir
+    local -a files reasons
+    integer loaded
+    float ms
+    for kind dir in lib lib function functions app apps; do
+        if [[ ! -d $ZCONFDIR/$dir ]]; then
+            _zconfig_row $dir/ missing ""
+            continue
+        fi
+        get_user_files $kind >/dev/null
+        files=($reply)
+        if [[ $kind == function ]]; then
+            state="${#files} command"
+        else
+            state="${#files} file"
+        fi
+        (( ${#files} == 1 )) || state+=s
+        details=""
+        if [[ $kind == function ]]; then
+            if (( ! ${ZSH_LOAD_LIB:-1} )); then
+                details="(ZSH_LOAD_LIB=0)"
+            elif (( ! ${ZSH_LOAD_USER_FUNCS:-1} )); then
+                details="(ZSH_LOAD_USER_FUNCS=0)"
+            elif get_user_conflicts >/dev/null; then
+                details="${#reply} hidden by zconfig: ${(j:, :)${reply%%|*}}"
+            fi
+        elif (( ${#files} )); then
+            loaded=0 ms=0 reasons=()
+            for file in $files; do
+                if get_user_load_state $file >/dev/null; then
+                    (( loaded++ ))
+                    (( ms += ${ZFILES_TIME[$file]:-0} ))
+                elif [[ -n ${reply[2]:-} ]]; then
+                    reasons+=(${reply[2]})
+                fi
+            done
+            details="$loaded loaded"
+            (( loaded )) && printf -v details "%-12s %6.2f ms" "$loaded loaded" $ms
+            (( ${#reasons} )) && details+="  (${(j:, :)${(u)reasons}})"
+        fi
+        _zconfig_row $dir/ "$state" "$details"
+    done
+}
+
+_zconfig_init() {
+    local kind
+    integer created=0
+    for kind in config env rc login logout; do
+        create_user_file $kind >/dev/null
+        case $status in
+            0) prints "Created $zconf_label${REPLY#"$ZCONFDIR"}"; (( created++ )) ;;
+            1) ;;
+            *) return 1 ;;
+        esac
+    done
+    local dir
+    for dir in lib functions apps; do
+        [[ -d $ZCONFDIR/$dir ]] && continue
+        if ! mkdir -p -- $ZCONFDIR/$dir 2>/dev/null; then
+            printe "Cannot create the directory $zconf_label/$dir"
+            return 1
+        fi
+        prints "Created $zconf_label/$dir/"
+        (( created++ ))
+    done
+    if (( created )); then
+        printi "Edit a file with ${g}zconfig <command>${x}, e.g. ${g}zconfig rc${x} (see ${g}zconfig --help${x})."
+    else
+        prints "Your configuration is complete: nothing to create."
+    fi
+}
+
+case $cmd in
+    status|init)
+        if [[ -n $name ]]; then
+            printe "'$cmd' takes no name."
+            return 1
+        fi
+        _zconfig_$cmd
+        ;;
+    config|env|rc|login|logout)
+        if [[ -n $name ]]; then
+            printe "'$cmd' takes no name."
+            return 1
+        fi
+        _zconfig_edit $cmd
+        ;;
+    function|app|lib)
+        if [[ -z $name ]]; then
+            _zconfig_list $cmd
+        else
+            _zconfig_edit $cmd $name
+        fi
+        ;;
+    help)
+        _fn_usage
+        ;;
+    *)
+        _fn_cmd_error "$cmd"
+        return $REPLY
+        ;;
+esac
