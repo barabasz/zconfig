@@ -332,6 +332,10 @@ comp_out=$(env CACHEDIR=$comp_dir/cache FDIR=$comp_dir/fpath INC=$REPO_DIR/inc z
     print "#compdef _ztest_new_cmd\n_ztest_new_cmd() { :; }" > $FDIR/_ztest_new_cmd
     source $INC/completion.zsh
     (( ${+_comps[_ztest_new_cmd]} )) || { print "fail:newcomp"; exit 1 }
+    # 4. Completion caches (e.g. brew) stay out of the installation directory
+    local cache_path
+    zstyle -s ":completion::complete:brew::" cache-path cache_path
+    [[ $cache_path == $CACHEDIR/zcompcache ]] || { print "fail:cachepath"; exit 1 }
     print "ok"
 ')
 assert_eq "$comp_out" "ok" "inc/completion.zsh refreshes after 24h and picks up new fpath completions"

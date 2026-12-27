@@ -39,6 +39,8 @@ autoload -Uz compinit
 
 zstyle ':completion:*:*:*:*:*' menu select
 zstyle ':completion:*' auto-description 'specify: %d'
+# Completions with a cache (e.g. brew) save it in $ZDOTDIR by default
+zstyle ':completion:*' cache-path "$CACHEDIR/zcompcache"
 zstyle ':completion:*' completer _expand _complete
 zstyle ':completion:*' format 'Completing %d'
 zstyle ':completion:*' group-name ''
