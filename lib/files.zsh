@@ -6,7 +6,7 @@ zfile_track_start ${0:A}
 
 ##
 # Filesystem helper functions
-# Depends on: zsh/stat (zstat), zsh/system (sysread), math.zsh (format_bytes, used by format_size)
+# Depends on: zsh/stat (zstat), zsh/system (sysread), zsh/datetime (strftime), math.zsh (format_bytes, used by format_size)
 # Getters print the result and also set REPLY (use REPLY to avoid subshells)
 ##
 
@@ -327,7 +327,8 @@ get_filename_no_ext() {
 
 # Get a path with the home directory shown as ~
 # Unlike ${(D)path}, never uses named directories such as ~zconf, which mean
-# nothing to someone who has not defined them.
+# nothing to someone who has not defined them. A resolved path (:A) is shortened
+# too when the home directory is reached through a symlink.
 # Usage: get_tilde_path <path>
 # Example: get_tilde_path "$HOME/.config/zconfig" -> ~/.config/zconfig
 # Output: the path (stdout); also sets REPLY
@@ -335,7 +336,31 @@ get_filename_no_ext() {
 get_tilde_path() {
     (( ARGC == 1 )) || return 2
     REPLY=$1
-    [[ -n ${HOME:-} && ( $1 == "$HOME" || $1 == "$HOME"/* ) ]] && REPLY="~${1#"$HOME"}"
+    local home
+    for home in ${HOME:-} ${HOME:+${HOME:A}}; do
+        if [[ $1 == "$home" || $1 == "$home"/* ]]; then
+            REPLY="~${1#"$home"}"
+            break
+        fi
+    done
+    print -r -- "$REPLY"
+}
+
+# Find a free name for a backup next to a file or directory
+# Usage: get_backup_path <path>
+# Example: get_backup_path ~/.config/zconfig -> ~/.config/zconfig.bak-2026-12-27 (then -2, -3...)
+# Output: the path (stdout); also sets REPLY
+# Returns: 0 success, 2 invalid usage
+get_backup_path() {
+    (( ARGC == 1 )) && [[ -n $1 ]] || return 2
+    local base
+    strftime -s base "%Y-%m-%d" $EPOCHSECONDS
+    base="${1%/}.bak-$base"
+    REPLY=$base
+    local -i n=1
+    while [[ -e $REPLY || -L $REPLY ]]; do
+        REPLY="$base-$(( ++n ))"
+    done
     print -r -- "$REPLY"
 }
 

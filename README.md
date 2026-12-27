@@ -130,6 +130,7 @@ See [GUIDELINES.md](docs/GUIDELINES.md) for project rules, file types, and perfo
 ### Check Installation
 
 Run `zcheck` to verify zconfig installation, directory structure, and loaded components.
+For a bug report, `zconfig info --raw` describes the installation as plain text ([USER.md](docs/USER.md#describing-the-installation)).
 
 ## References
 
@@ -149,8 +150,8 @@ The most important commands; all of them are listed in [FUNCTIONS.md](docs/FUNCT
 | `zfiles` | Show loaded shell files with status and load time |
 | `zspeed` | Measure zsh startup performance |
 | `zcheck` | Check zconfig installation and configuration |
-| `zconfig` | Manage your settings and extensions in `~/.config/zconfig` ([USER.md](docs/USER.md#managing-with-zconfig)) |
-| `zupdate` | Update zconfig, plugins, and system packages |
+| `zconfig` | Manage your settings and extensions in `~/.config/zconfig`, link them to your dotfiles, describe the installation ([USER.md](docs/USER.md#managing-with-zconfig)) |
+| `zupdate` | Update zconfig, plugins, and system packages, or only check for updates ([INSTALL.md](docs/INSTALL.md#updating)) |
 
 ### Zsh Documentation
 

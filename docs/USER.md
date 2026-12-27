@@ -1,7 +1,7 @@
 # zconfig: User Configuration
 
 Part of [zconfig](../README.md) documentation.
-Your own settings and extensions live in `$ZCONFDIR` (`~/.config/zconfig`), apart from the code of zconfig. zconfig never links or compiles anything there, and writes there only on request: the `zconfig` command creates the files you ask for, and the installer a missing `zconfig.zsh` with your locale. Every file in it is optional. The files can be symlinks, for example to your [dotfiles repository](INSTALL.md#dotfiles-repository). Where the directories are, and when each file loads, is in [STRUCTURE.md](STRUCTURE.md).
+Your own settings and extensions live in `$ZCONFDIR` (`~/.config/zconfig`), apart from the code of zconfig. zconfig never links or compiles anything there, and writes there only on request: the `zconfig` command creates the files you ask for, or makes `$ZCONFDIR` a link to your folder, and the installer a missing `zconfig.zsh` with your locale. Every file in it is optional. The files can be symlinks, for example to your [dotfiles repository](INSTALL.md#dotfiles-repository). Where the directories are, and when each file loads, is in [STRUCTURE.md](STRUCTURE.md).
 
 ```
 ~/.config/zconfig/
@@ -27,6 +27,8 @@ The `zconfig` command shows the state of these files, and creates or edits them 
 | `zconfig app <name>`, `zconfig lib <name>` | Edits `apps/<name>.zsh` or `lib/<name>.zsh` |
 | `zconfig function`, `app`, `lib` | Lists the files of that kind |
 | `zconfig init` | Creates the missing settings files and the empty `lib/`, `functions/` and `apps/` |
+| `zconfig info`, `zconfig info --raw` | Describes this installation, see [Describing the Installation](#describing-the-installation) |
+| `zconfig link <folder>` | Makes `$ZCONFDIR` a link to a folder, see [Linking to Your Dotfiles](#linking-to-your-dotfiles) |
 
 For example, `zconfig status` in a shell started before `apps/bat.zsh` was created:
 
@@ -47,9 +49,41 @@ A directory without files shows `none`, and one that does not exist `missing`. W
 - **A missing file is created when you edit it**, from a short template in `templates/user/` of the repository, which says when the file loads and links here. An existing file opens at once, and is never overwritten.
 - **A name you type is checked first**, so that a typo such as `zconfig function zpdate` creates nothing by mistake. For `function`, `app` and `lib`, `zconfig` validates the name, warns about a conflict with zconfig, and then asks, e.g. `Function 'zpdate' does not exist in ~/.config/zconfig/functions. Create it? [y/N]`. Only `y` creates the file; any other answer ends with status 1 and no change. Without a terminal, e.g. in a script, it does not ask: it reports that the file does not exist and returns 1. The settings files have fixed names, so they are created without a question, as is everything `init` creates.
 - **Names** are letters, digits, `_` and `-`, starting with a letter or digit, so a file can never land outside `$ZCONFDIR`. A command with a name that zconfig uses is still created, with a warning, because it would not be used (see [Extensions](#extensions)).
-- **`$ZCONFDIR` can be a symlink,** e.g. to a dotfiles repository: files are created in its target, and the link stays.
+- **`$ZCONFDIR` can be a symlink,** e.g. to a dotfiles repository: files are created in its target, and the link stays. `zconfig link` creates it.
 - **After an edit,** `zconfig` says how to apply it: `reload_zconfig` for `lib/` and `functions/`, `reload` for the others, and a new terminal (or `reload`) for `zconfig.zsh` and `zshenv.zsh`, whose values programs started before have inherited.
 - `zcheck` reports the settings files and the conflicting names too, and suggests `zconfig init` when there are no settings files yet.
+- **Options:** besides `-h` and `-v`, which work everywhere, an option may belong to one command: `-r`/`--raw` works only with `info`, and any other command refuses it with status 2.
+
+### Describing the Installation
+
+`zconfig info` shows what is useful to know about this installation, for example to paste into a bug report or to an AI assistant:
+
+| Section | Contents |
+|---------|----------|
+| zconfig | Version, commit, date, branch, the update state from the last fetch with its time (`never fetched` if there was none), and the startup time of this shell (as in `zfiles`) |
+| System | System and its version, kernel, architecture, zsh, `SHELL`, `TERM`, the terminal program, login and interactive shell, `EDITOR`, `VISUAL`, Homebrew with its prefix, oh-my-posh |
+| Locale | `ZSH_LOCALE`, `LANG`, `LC_ALL`, and each `LC_*` that differs from `LANG` |
+| Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link), `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |
+| Settings | Every [configuration variable](../README.md#configuration-variables), with `(default: X)` after a value that differs from the default |
+| User configuration | The rows of `zconfig status` |
+| Plugins | Each plugin with its version or commit, and whether it is loaded |
+
+- **It shows only the data of zconfig,** never the whole environment, so tokens and keys in other variables do not end up in what you paste. Paths under the home directory are shown with `~`.
+- **It is instant:** it does not fetch, so the update state is that of the last fetch. Run `zupdate -c` for the current state ([INSTALL.md](INSTALL.md#updating)).
+- **`--raw`** prints plain `key: value` lines, grouped in sections under headers such as `[system]`, without colors or other decoration, and numbers in the same format in every locale. Use it to paste, or to compare two machines: `diff <(zconfig info -r) other-machine.txt`.
+- Without a terminal, e.g. in a pipe or redirected to a file, the output has no colors even without `--raw`.
+
+### Linking to Your Dotfiles
+
+`zconfig link <folder>` makes `$ZCONFDIR` a symlink to a folder, for example the `zconfig/` directory of your [dotfiles repository](INSTALL.md#dotfiles-repository), so that the same configuration is used on every machine. Nothing is ever removed:
+
+- **The folder** must exist; the link points to its absolute path. When it holds none of your files (the five settings files, `lib/`, `functions/` or `apps/`), it is probably a wrong path, and `zconfig` asks before it links it.
+- **No `$ZCONFDIR` yet:** the link is created, and the missing parent directory too.
+- **`$ZCONFDIR` is a link already:** to the same folder, nothing is done (status 0); to another one, `zconfig` asks before it replaces the link. Only the link is replaced: its old target stays.
+- **`$ZCONFDIR` is a folder:** after a question, it is moved to a backup next to it, `~/.config/zconfig.bak-<YYYY-MM-DD>` (or with `-2`, `-3`... if that name is taken), and only then the link takes its place; `zconfig` says where the backup is. A folder inside `$ZCONFDIR` cannot be linked, because it would move away with it.
+- Every question defaults to no. Without a terminal, `zconfig` does not ask: it reports what it would ask, changes nothing, and returns 1.
+
+After the change, run `reload`, or open a new terminal.
 
 ## Settings Files
 

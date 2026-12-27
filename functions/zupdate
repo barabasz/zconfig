@@ -8,19 +8,25 @@ local -A _fn=(
     [desc]="Updates zconfig repository, installed plugins, and system packages.
             By default updates only zconfig. Use ${p}-a${x}/${p}--all${x} to update everything.
             After pulling zconfig changes, functions and lib are reloaded in the current shell.
-            Startup files changed by an installer (e.g. conda init) stop the zconfig update."
-    [version]="0.8.0"
+            Startup files changed by an installer (e.g. conda init) stop the zconfig update.
+            With ${p}-c${x}/${p}--check${x} it only checks the same choice for updates and changes nothing."
+    [version]="0.9.0"
     [created]="2025"
     [modified]="2026-12-27"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
-    [notes]="System packages: brew on macOS, apt on Linux."
+    [notes]="System packages: brew on macOS, apt on Linux.
+            --check returns 0 when everything is confirmed up to date, and 1 when there are
+            updates or something could not be checked (the output says what).
+            brew and apt are checked against their last package lists (brew update, apt update):
+            apt lists older than 24 hours do not confirm anything."
 )
 
 local -a _fn_opts=(
     "all|a|Update everything (zconfig, plugins, system packages)"
-    "config|c|Update only zconfig repository"
+    "repo|r|Update only zconfig repository"
+    "check|c|Only check for updates, change nothing"
     "plugins|p|Update only zsh plugins"
     "brew|b|Update only Homebrew packages (macOS)"
     "apt|A|Update only apt packages (Linux)"
@@ -34,7 +40,9 @@ local -a _fn_examples=(
     "zupdate -a|Update everything"
     "zupdate -p|Update only plugins"
     "zupdate -s|Update system packages (brew/apt)"
-    "zupdate -c -p|Update zconfig and plugins"
+    "zupdate -r -p|Update zconfig and plugins"
+    "zupdate -c|Check zconfig for updates"
+    "zupdate -c -a|Check everything for updates"
 )
 
 local -A opts=() args=()
@@ -45,7 +53,7 @@ local -i errors=0
 
 # Determine what to update
 local update_all=$(( ${+opts[all]} ))
-local update_config=$(( ${+opts[config]} ))
+local update_config=$(( ${+opts[repo]} ))
 local update_plugins=$(( ${+opts[plugins]} ))
 local update_brew=$(( ${+opts[brew]} ))
 local update_apt=$(( ${+opts[apt]} ))
@@ -83,6 +91,136 @@ _zupdate_startup_check() {
     return 0
 }
 
+## The version of zconfig, for messages
+# Usage: _zupdate_version <zdir>
+# Sets: REPLY to " (version <ref>, <date>)", or empty
+_zupdate_version() {
+    REPLY=""
+    (( ${+functions[get_git_version]} )) && get_git_version "$1" >/dev/null || return 0
+    if [[ -n ${reply[2]} ]]; then
+        REPLY=" (version ${reply[1]}, ${reply[2]})"
+    else
+        REPLY=" (version ${reply[1]})"
+    fi
+}
+
+## Checks (--check): each returns 0 when confirmed up to date, 1 otherwise
+
+## Check zconfig
+_zupdate_check_config() {
+    printi "Checking zconfig..."
+    local zdir=${ZDOTDIR:A}
+    # Changed startup files would stop the update: say so now
+    if get_changed_startup_files >/dev/null; then
+        printw "Startup files of zconfig are changed (${c}${(j:, :)reply}${x}): an update would stop (see ${g}zcheck${x})."
+    fi
+    get_git_update -f "$zdir" >/dev/null
+    local -a state=($reply)
+    _zupdate_version "$zdir"
+    local ver_suffix=$REPLY
+    case ${state[1]} in
+        current)
+            prints "zconfig is up to date${ver_suffix}."
+            ;;
+        ahead)
+            str_plural ${state[2]} "local commit" >/dev/null
+            prints "zconfig has no updates${ver_suffix}; $REPLY not pushed."
+            ;;
+        behind|diverged)
+            str_plural ${state[3]} "new commit" >/dev/null
+            printw "zconfig has an update: $REPLY${ver_suffix}. Run ${g}zupdate${x} to install it."
+            return 1
+            ;;
+        *)
+            printw "zconfig could not be checked: ${state[5]:-unknown state}."
+            return 1
+            ;;
+    esac
+}
+
+## Check plugins
+_zupdate_check_plugins() {
+    printi "Checking zsh plugins..."
+    if (( ! ${+functions[outdated_plugins]} )); then
+        printw "outdated_plugins function not available."
+        return 1
+    fi
+    local -a found
+    found=("${(@f)$(outdated_plugins)}")
+    found=(${found:#})
+    if (( ${#found} )); then
+        print -rl -- "  "${^found}
+        printw "Some plugins have updates or could not be checked. Run ${g}zupdate -p${x} to update them."
+        return 1
+    fi
+    prints "All plugins are up to date."
+}
+
+## Package names for a message: the first ten, then how many more
+# Usage: _zupdate_names <name>...
+# Sets: REPLY
+_zupdate_names() {
+    REPLY=${(j:, :)argv[1,10]}
+    (( ARGC > 10 )) && REPLY+=", and $(( ARGC - 10 )) more"
+}
+
+## Check Homebrew (against the package lists of the last brew update)
+_zupdate_check_brew() {
+    if (( ! ${+commands[brew]} )); then
+        (( update_all )) || printw "Homebrew is not installed."
+        return 1
+    fi
+    printi "Checking Homebrew..."
+    local out
+    out=$(HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --quiet 2>/dev/null)
+    if (( status != 0 )); then
+        printw "Homebrew could not be checked: brew outdated failed."
+        return 1
+    fi
+    local -a pkgs=(${(f)out})
+    if (( ${#pkgs} )); then
+        _zupdate_names $pkgs
+        local names=$REPLY
+        str_plural ${#pkgs} "outdated package" >/dev/null
+        printw "Homebrew: $REPLY: $names. Run ${g}zupdate -b${x} to upgrade."
+        return 1
+    fi
+    prints "Homebrew packages are up to date (as of the last brew update)."
+}
+
+## Check apt (without sudo, so against the package lists of the last apt update)
+_zupdate_check_apt() {
+    if (( ! ${+commands[apt]} )); then
+        (( update_all )) || printw "apt is not available."
+        return 1
+    fi
+    printi "Checking apt packages..."
+    local stamp=/var/lib/apt/periodic/update-success-stamp when
+    local -a lists=(/var/lib/apt/lists/*_Packages(N.om))
+    if (( ! ${#lists} )); then
+        printw "apt could not be checked: there are no package lists. Run ${g}sudo apt update${x} first."
+        return 1
+    fi
+    [[ -e $stamp ]] || stamp=${lists[1]}
+    get_file_mtime $stamp >/dev/null
+    local -i age=$(( EPOCHSECONDS - REPLY ))
+    strftime -s when "%Y-%m-%d %H:%M" $REPLY
+    local -a pkgs=("${(@f)$(apt list --upgradable 2>/dev/null)}")
+    pkgs=(${${pkgs:#Listing*}:#})
+    if (( ${#pkgs} )); then
+        _zupdate_names ${pkgs%%/*}
+        local names=$REPLY
+        str_plural ${#pkgs} "upgradable package" >/dev/null
+        printw "apt: $REPLY (lists from $when): $names. Run ${g}zupdate -A${x} to upgrade."
+        return 1
+    fi
+    if (( age > 86400 )); then
+        printw "apt: no upgradable packages in lists from $when, older than 24 hours. Run ${g}sudo apt update${x}, then check again."
+        return 1
+    fi
+    prints "apt packages are up to date (lists from $when)."
+}
+
 ## Update zconfig
 _zupdate_config() {
     printi "Updating zconfig..."
@@ -97,14 +235,8 @@ _zupdate_config() {
         return 1
     fi
     new_head=$(git -C "$zdir" rev-parse HEAD 2>/dev/null)
-    local ver_suffix=""
-    if (( ${+functions[get_git_version]} )) && get_git_version "$zdir" >/dev/null; then
-        if [[ -n ${reply[2]} ]]; then
-            ver_suffix=" (version ${reply[1]}, ${reply[2]})"
-        else
-            ver_suffix=" (version ${reply[1]})"
-        fi
-    fi
+    _zupdate_version "$zdir"
+    local ver_suffix=$REPLY
     if [[ -n $old_head && $old_head == $new_head ]]; then
         (( quiet )) || prints "zconfig is already up to date${ver_suffix}."
         return 0
@@ -225,6 +357,32 @@ _zupdate_apt() {
     prints "apt packages updated successfully."
 }
 
+## Execute checks
+
+if (( ${+opts[check]} )); then
+    local -i unconfirmed=0
+    if (( update_all || update_config )); then
+        _zupdate_check_config || (( unconfirmed++ ))
+    fi
+    if (( update_all || update_plugins )); then
+        _zupdate_check_plugins || (( unconfirmed++ ))
+    fi
+    # As for the updates: with --all only the package manager of this system
+    if (( update_brew )) || { (( update_all )) && [[ $OSTYPE == darwin* ]] }; then
+        _zupdate_check_brew || (( unconfirmed++ ))
+    fi
+    if (( update_apt )) || { (( update_all )) && [[ $OSTYPE == linux* ]] }; then
+        _zupdate_check_apt || (( unconfirmed++ ))
+    fi
+    print
+    if (( unconfirmed )); then
+        printw "Not everything is confirmed up to date: see above."
+        return 1
+    fi
+    prints "Everything is up to date."
+    return 0
+fi
+
 ## Execute updates
 
 if (( update_all || update_config )); then
@@ -250,7 +408,8 @@ fi
 ## Summary
 print
 if (( errors > 0 )); then
-    printw "Update completed with ${r}${errors}${x} error(s)."
+    str_plural $errors error >/dev/null
+    printw "Update completed with ${r}${REPLY}${x}."
     return 1
 else
     prints "All updates completed successfully."

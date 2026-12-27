@@ -5,8 +5,9 @@
 zfile_track_start ${0:A}
 
 ##
-# Git repository helpers: discovery, parallel fetch and status parsing (used by zgit)
-# Depends on: git
+# Git repository helpers: discovery, parallel fetch, status parsing (used by zgit)
+# and update checks (used by zupdate and zconfig)
+# Depends on: git, varia.zsh (run_timeout), files.zsh (get_file_mtime)
 ##
 
 ## Discovery
@@ -40,10 +41,27 @@ get_git_repos() {
 
 ## Remote
 
-# Fetch all remotes of many repositories in parallel (quietly, with --prune)
+# Fetch a repository without questions and within a time limit (internal)
 # Password, askpass and ssh prompts are disabled (credential helpers and
 # ssh-agent still work), so a fetch that needs a password fails instead of
-# blocking the shell
+# blocking the shell; an unreachable remote fails after the time limit
+# Usage: _git_fetch <repo> [<git fetch option>...]
+# Returns: status of git fetch, 124 timed out
+_git_fetch() {
+    local repo=$1
+    shift
+    local -x GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true
+    # Keep the user's ssh command (env or core.sshCommand), only add options;
+    # a custom ssh wrapper program (GIT_SSH) is left untouched
+    if [[ -z ${GIT_SSH:-} ]]; then
+        local ssh_cmd=${GIT_SSH_COMMAND:-$(git -C $repo config --get core.sshCommand 2>/dev/null)}
+        local -x GIT_SSH_COMMAND="${ssh_cmd:-ssh} -o BatchMode=yes -o ConnectTimeout=5"
+    fi
+    run_timeout 15 git -C $repo fetch --quiet "$@" </dev/null >/dev/null 2>&1
+}
+
+# Fetch all remotes of many repositories in parallel (quietly, with --prune),
+# without questions and within a time limit (see _git_fetch)
 # Usage: fetch_git_repos <repo>...
 # Output: nothing
 # Sets: reply to array of repositories whose fetch failed
@@ -55,19 +73,7 @@ fetch_git_repos() {
     local repo
     local -a pids=()
     for repo in "$@"; do
-        {
-            # Keep the user's ssh command (env or core.sshCommand), only add BatchMode
-            local ssh_cmd=${GIT_SSH_COMMAND:-$(git -C $repo config --get core.sshCommand 2>/dev/null)}
-            if [[ -n $GIT_SSH ]]; then
-                # Custom ssh wrapper program: leave it untouched
-                GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true \
-                    git -C $repo fetch --all --prune --quiet
-            else
-                GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true \
-                GIT_SSH_COMMAND="${ssh_cmd:-ssh} -o BatchMode=yes" \
-                    git -C $repo fetch --all --prune --quiet
-            fi
-        } </dev/null >/dev/null 2>&1 &
+        _git_fetch $repo --all --prune &
         pids+=($!)
     done
     reply=()
@@ -166,6 +172,67 @@ get_git_version() {
     REPLY=${date:+"$ref ($date)"}
     [[ -n $REPLY ]] || REPLY=$ref
     print -r -- "$REPLY"
+}
+
+## Updates
+
+# Compare a repository with its upstream, to check for an update
+# Without -f only the data of the last fetch is used, so it is instant; with
+# -f the upstream's remote is fetched first (see _git_fetch)
+# Usage: get_git_update [-f] <repo>
+# Example: get_git_update -f "$ZDOTDIR" -> behind 3
+# Output: the state (same as REPLY)
+# Sets: REPLY to one of: current, behind <n>, ahead <n>, diverged <ahead> <behind>, unknown
+# Sets: reply=(state ahead behind fetched reason); fetched is the time of the last
+#       fetch (epoch, empty if never); reason says why the state is unknown:
+#       not a git repository, no upstream branch, fetch failed
+# Returns: 0 current, 1 any other state, 2 invalid usage
+get_git_update() {
+    local -i fetch=0
+    if [[ ${1:-} == -f ]]; then
+        fetch=1
+        shift
+    fi
+    (( ARGC == 1 )) && [[ -n $1 ]] || return 2
+    local repo=$1 state=unknown reason="" fetched="" git_dir
+    local -i ahead=0 behind=0
+    local -a counts
+    if ! is_git_repo $repo; then
+        reason="not a git repository"
+    elif ! git -C $repo rev-parse -q --verify '@{upstream}' >/dev/null 2>&1; then
+        reason="no upstream branch"
+    elif (( fetch )) && ! _git_fetch $repo; then
+        reason="fetch failed"
+    else
+        counts=(${=$(git -C $repo rev-list --left-right --count 'HEAD...@{upstream}' 2>/dev/null)})
+        if (( ${#counts} == 2 )); then
+            ahead=$counts[1] behind=$counts[2]
+            if (( ahead && behind )); then
+                state=diverged
+            elif (( ahead )); then
+                state=ahead
+            elif (( behind )); then
+                state=behind
+            else
+                state=current
+            fi
+        else
+            reason="git failed"
+        fi
+    fi
+    if is_git_repo $repo; then
+        git_dir=$(git -C $repo rev-parse --absolute-git-dir 2>/dev/null)
+        [[ -n $git_dir ]] && get_file_mtime $git_dir/FETCH_HEAD >/dev/null && fetched=$REPLY
+    fi
+    reply=($state $ahead $behind "$fetched" "$reason")
+    case $state in
+        ahead)    REPLY="ahead $ahead" ;;
+        behind)   REPLY="behind $behind" ;;
+        diverged) REPLY="diverged $ahead $behind" ;;
+        *)        REPLY=$state ;;
+    esac
+    print -r -- $REPLY
+    [[ $state == current ]]
 }
 
 # Shell files tracking - keep at the end

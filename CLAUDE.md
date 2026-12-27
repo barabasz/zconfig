@@ -98,7 +98,7 @@ CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and ma
 - **`zsh -n` really performs `$(<file)` reads,** so a test using them on files created at runtime fails the CI syntax check while passing locally. Use `$(cat file)` in tests, and run `zsh -n` on every new file.
 - **`*.zwc` files are generated** and ignored by git. Never edit them.
 - **Nothing but `.zwc` may appear in the code directory.** History, caches and plugin clones have their own directories, and `tests/startup.test.zsh` checks that a shell start adds no other file. Installers that edit `.zshrc` change a file of the repository: `zcheck` and `zupdate` report it.
-- **`$ZCONFDIR` belongs to the user.** zconfig never links or compiles there, and none of its files may be assumed to exist. Only the `zconfig` command writes there, when the user asks it to create a file, and it never overwrites one (the installer only creates a missing `zconfig.zsh`). Logic about these files is in `lib/user.zsh`.
+- **`$ZCONFDIR` belongs to the user.** zconfig never links or compiles there, and none of its files may be assumed to exist. Only the `zconfig` command writes there, when the user asks it to create a file or to link `$ZCONFDIR` to a folder (`zconfig link`), and it never overwrites or removes anything: a replaced folder is moved to a backup (the installer only creates a missing `zconfig.zsh`). Logic about these files is in `lib/user.zsh`.
 
 ### Working on `install.sh`
 

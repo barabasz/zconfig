@@ -75,3 +75,17 @@ assert_rc 1 get_image_type $img
 rm -f $img
 assert_rc 1 get_image_type $img
 assert_rc 2 get_image_type
+
+## get_backup_path: the first free name of the day, for files, folders and links
+local day backup_dir=$(mktemp -d)
+strftime -s day "%Y-%m-%d" $EPOCHSECONDS
+mkdir $backup_dir/conf
+assert_eq "$(get_backup_path $backup_dir/conf)" "$backup_dir/conf.bak-$day" "get_backup_path first"
+assert_eq "$(get_backup_path $backup_dir/conf/)" "$backup_dir/conf.bak-$day" "get_backup_path without the trailing slash"
+mkdir $backup_dir/conf.bak-$day
+ln -s $backup_dir/nowhere $backup_dir/conf.bak-$day-2
+get_backup_path $backup_dir/conf >/dev/null
+assert_eq "$REPLY" "$backup_dir/conf.bak-$day-3" "get_backup_path skips taken names and broken links"
+assert_rc 2 get_backup_path
+assert_rc 2 get_backup_path ""
+rm -rf $backup_dir

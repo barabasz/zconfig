@@ -358,6 +358,162 @@ rm -rf $ZCONFDIR/apps
 out=$(LC_ALL=C _zc)
 assert_eq "$(_zc_row "$out" apps/)" " apps/ missing" "status: a missing directory"
 
+## Every setting in the table of README.md has its default read from inc/zconfig.zsh
+local row def
+local -a cols readme_rows=(${(M)${(f)"$(cat $REPO_DIR/README.md)"}:#\| \`ZSH_*})
+local -A defaults=()
+get_zconfig_settings >/dev/null
+for row in $reply; do
+    defaults[${row%%|*}]=${row#*|}
+done
+assert_eq "${#reply}" "${#readme_rows}" "get_zconfig_settings reads as many settings as README.md lists"
+for row in $readme_rows; do
+    cols=("${(@s:|:)row}")
+    name=${${${cols[2]## #}%% #}//\`/}
+    def=${${${cols[3]## #}%% #}//\`/}
+    assert_eq "${defaults[$name]-none}" "$def" "default of $name read from inc/zconfig.zsh"
+done
+assert_rc 2 get_zconfig_settings extra
+
+## info: only the data of zconfig, as plain text when not on a terminal
+_zc_reset
+mkdir -p $ZCONFDIR/lib
+print -r -- "# mine" > $ZCONFDIR/zshrc.zsh
+out=$(SECRET_TOKEN=s3cr3t ZSH_LOAD_KEYS=1 ZSH_LOAD_ALIASES=0 ICO_INFO=$'\e[0;36mi\e[0m' \
+      r=$'\e[0;31m' g=$'\e[0;32m' y=$'\e[0;33m' c=$'\e[0;36m' x=$'\e[0m' zconfig info --raw 2>&1)
+assert_eq "$status" 0 "info --raw succeeds"
+lines=(${(M)${(f)out}:#\[*\]})
+assert_eq "${(j: :)lines}" "[zconfig] [system] [locale] [dirs] [settings] [user] [plugins]" "info --raw sections"
+assert_fail _has "$out" $'\e'
+assert_fail _has "$out" SECRET_TOKEN
+assert_fail _has "$out" s3cr3t
+assert_ok _has "$out" $'\nversion: ' $'\nupdate: ' $'\nzsh: ' $'\nLANG: ' "ZCONFDIR: ~/.config/zconfig"$'\n'
+assert_ok _has "$out" $'\nZSH_LOAD_KEYS: 1\n' $'\nZSH_LOAD_ALIASES: 0 (default: 1)\n'
+assert_ok _has "$out" $'\nzshrc.zsh: ' $'\nlib/: none\n' $'\nfunctions/: missing\n'
+lines=(${(f)${${out#*\[settings\]$'\n'}%%$'\n\n'*}})
+get_zconfig_settings >/dev/null
+assert_eq "${(j: :)${lines%%:*}}" "${(j: :)${reply%%|*}}" "info --raw lists every setting"
+out=$(unset ZSH_SYS_INFO; zconfig info --raw 2>&1)
+assert_ok _has "$out" $'\nZSH_SYS_INFO: unset (default: 0)\n'
+# Without --raw, but redirected: no colors, and no icon of printi either
+out=$(ICO_INFO=$'\e[0;36mi\e[0m' r=$'\e[0;31m' g=$'\e[0;32m' y=$'\e[0;33m' c=$'\e[0;36m' x=$'\e[0m' zconfig info 2>&1)
+assert_eq "$status" 0 "info succeeds"
+assert_fail _has "$out" $'\e'
+assert_ok _has "$out" $'\nSystem\n' $'\nUser configuration\n' "  version  " "run zupdate -c."
+# A linked $ZCONFDIR shows its target
+mkdir -p $sandbox/home/real
+mv $ZCONFDIR/zshrc.zsh $sandbox/home/real/
+rm -rf $ZCONFDIR
+ln -s $sandbox/home/real $ZCONFDIR
+out=$(zconfig info --raw 2>&1)
+assert_ok _has "$out" $'\nZCONFDIR: ~/.config/zconfig -> ~/real\n'
+rm -f $ZCONFDIR
+out=$(zconfig info --raw 2>&1)
+assert_ok _has "$out" $'\nZCONFDIR: ~/.config/zconfig (missing)\n' "missing (zconfig init creates it)"
+out=$(_zc info extra)
+assert_eq "${out##*$'\n'}" "rc=1" "info takes no name"
+out=$(_zc status --raw)
+assert_eq "${out##*$'\n'}" "rc=2" "--raw works only with info"
+assert_ok _has "$out" "--raw works only with info."
+
+## link: $ZCONFDIR becomes a link to a folder, and nothing is removed
+local dots=$sandbox/home/dots
+# Usage: _zc_dots
+# A new HOME with folders to link: one with a settings file, one with functions/, one empty
+_zc_dots() {
+    _zc_reset
+    mkdir -p $dots/zconfig $dots/other/functions $dots/empty
+    print -r -- dots > $dots/zconfig/zshrc.zsh
+}
+_zc_dots
+out=$(_zc link)
+assert_eq "${out##*$'\n'}" "rc=2" "link needs a folder"
+out=$(_zc link $dots/nowhere)
+assert_eq "${out##*$'\n'}" "rc=1" "link to a missing folder fails"
+assert_ok _has "$out" "does not exist"
+print x > $dots/file
+out=$(_zc link $dots/file)
+assert_eq "${out##*$'\n'}" "rc=1" "link to a file fails"
+assert_fail test -L $ZCONFDIR
+# No $ZCONFDIR, and no parent directory: created without a question
+ZCONFDIR=$sandbox/home/.config/deep/zconfig
+out=$(_zc link $dots/zconfig)
+assert_eq "${out##*$'\n'}" "rc=0" "link without ZCONFDIR"
+assert_eq "${ZCONFDIR:A}" "${dots:A}/zconfig" "link points to the folder"
+assert_eq "$(readlink $ZCONFDIR)" "${dots:A}/zconfig" "link target is absolute"
+assert_ok _has "$out" "Linked ~/.config/deep/zconfig → ~/dots/zconfig" "Run reload"
+# The same link: nothing to do
+out=$(_zc link $dots/zconfig/)
+assert_eq "${out##*$'\n'}" "rc=0" "link to the same folder"
+assert_ok _has "$out" "already links to ~/dots/zconfig"
+# Another link: replaced only after yes, and its target stays
+out=$(_zc link $dots/other)
+assert_eq "${out##*$'\n'}" "rc=1" "replacing a link needs a terminal"
+assert_eq "${ZCONFDIR:A}" "${dots:A}/zconfig" "a link is not replaced without a terminal"
+out=$(_zc_tty n link $dots/other)
+assert_eq "${out##*rc=}" 1 "a link is kept after no"
+assert_eq "${ZCONFDIR:A}" "${dots:A}/zconfig" "a link is kept after no (target)"
+out=$(_zc_tty y link $dots/other)
+assert_eq "${out##*rc=}" 0 "a link is replaced after yes"
+assert_ok _has "$out" "is a link to ~/dots/zconfig." "[y/N]"
+assert_eq "${ZCONFDIR:A}" "${dots:A}/other" "a link is replaced after yes (target)"
+assert_eq "$(cat $dots/zconfig/zshrc.zsh)" dots "the old target stays"
+# A folder: moved to a backup after yes, then linked
+_zc_dots
+mkdir -p $ZCONFDIR
+print -r -- mine > $ZCONFDIR/zshrc.zsh
+out=$(_zc link $dots/zconfig)
+assert_eq "${out##*$'\n'}" "rc=1" "moving a folder needs a terminal"
+assert_eq "$(cat $ZCONFDIR/zshrc.zsh)" mine "a folder stays without a terminal"
+assert_fail test -L $ZCONFDIR
+out=$(_zc_tty n link $dots/zconfig)
+assert_eq "${out##*rc=}" 1 "a folder stays after no"
+assert_fail test -L $ZCONFDIR
+out=$(_zc_tty y link $dots/zconfig)
+assert_eq "${out##*rc=}" 0 "a folder is moved after yes"
+strftime -s day "%Y-%m-%d" $EPOCHSECONDS
+assert_eq "$(cat $ZCONFDIR.bak-$day/zshrc.zsh)" mine "the folder is in the backup"
+assert_eq "${ZCONFDIR:A}" "${dots:A}/zconfig" "the folder is replaced by the link"
+assert_ok _has "$out" "Your previous configuration is in ~/.config/zconfig.bak-$day."
+# A second folder on the same day gets the next backup name
+rm $ZCONFDIR
+mkdir $ZCONFDIR
+print -r -- second > $ZCONFDIR/zshrc.zsh
+out=$(_zc_tty y link $dots/zconfig)
+assert_eq "$(cat $ZCONFDIR.bak-$day-2/zshrc.zsh)" second "the second backup"
+assert_eq "$(cat $ZCONFDIR.bak-$day/zshrc.zsh)" mine "the first backup stays"
+# A folder inside $ZCONFDIR would move away with it
+_zc_dots
+mkdir -p $ZCONFDIR/sub/functions
+out=$(_zc_tty y link $ZCONFDIR/sub)
+assert_eq "${out##*rc=}" 1 "link to a folder inside ZCONFDIR fails"
+assert_fail test -L $ZCONFDIR
+# A folder without any file of a user configuration: probably a wrong path
+_zc_dots
+out=$(_zc link $dots/empty)
+assert_eq "${out##*$'\n'}" "rc=1" "a folder without user files needs a terminal"
+assert_ok _has "$out" "probably a wrong path"
+assert_fail test -e $ZCONFDIR
+out=$(_zc_tty n link $dots/empty)
+assert_eq "${out##*rc=}" 1 "a folder without user files: no"
+assert_fail test -e $ZCONFDIR
+out=$(_zc_tty y link $dots/empty)
+assert_eq "${out##*rc=}" 0 "a folder without user files: yes"
+assert_eq "${ZCONFDIR:A}" "${dots:A}/empty" "a folder without user files is linked after yes"
+# A plain file in place of $ZCONFDIR is left alone
+_zc_dots
+print x > $ZCONFDIR
+out=$(_zc link $dots/zconfig)
+assert_eq "${out##*$'\n'}" "rc=1" "a file in place of ZCONFDIR"
+assert_eq "$(cat $ZCONFDIR)" x "the file stays"
+
+## is_user_config_dir
+assert_ok is_user_config_dir $dots/zconfig
+assert_ok is_user_config_dir $dots/other
+assert_fail is_user_config_dir $dots/empty
+assert_fail is_user_config_dir $dots/nowhere
+assert_rc 2 is_user_config_dir
+
 ## get_user_file maps kinds to paths
 _zc_reset
 assert_eq "$(get_user_file env)" "$ZCONFDIR/zshenv.zsh" "get_user_file env"
@@ -371,5 +527,8 @@ assert_rc 2 get_user_file nothing
 assert_eq "$(HOME=/h get_tilde_path /h/.config/zconfig)" "~/.config/zconfig" "get_tilde_path under HOME"
 assert_eq "$(HOME=/h get_tilde_path /hx/a)" "/hx/a" "get_tilde_path outside HOME"
 assert_eq "$(HOME=/h get_tilde_path /h)" "~" "get_tilde_path of HOME"
+ln -s $sandbox $sandbox-link
+assert_eq "$(HOME=$sandbox-link get_tilde_path ${sandbox:A}/x)" "~/x" "get_tilde_path of a resolved path when HOME is a link"
+rm $sandbox-link
 
 rm -rf $sandbox

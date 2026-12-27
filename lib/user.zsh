@@ -5,7 +5,8 @@
 zfile_track_start ${0:A}
 
 ##
-# The user's configuration in $ZCONFDIR (docs/USER.md): paths, state, conflicts
+# The user's configuration in $ZCONFDIR (docs/USER.md): paths, state, conflicts,
+# the settings of zconfig.zsh with their defaults,
 # and creation from the templates in templates/user/. Used by zconfig and zcheck.
 # zconfig itself never writes there: only the zconfig command does, when asked.
 # Depends on: print.zsh (output), files.zsh (get_tilde_path), zsh/stat (zstat),
@@ -88,6 +89,44 @@ get_user_files() {
         *)        return 2 ;;
     esac
     (( ${#reply} )) || return 1
+    print -rl -- $reply
+}
+
+# Check if a directory holds a user configuration: at least one of the five
+# settings files or the directories lib/, functions/, apps/ (e.g. before linking)
+# Usage: is_user_config_dir <dir>
+# Returns: 0 true, 1 false, 2 invalid usage
+is_user_config_dir() {
+    (( ARGC == 1 )) && [[ -n $1 ]] || return 2
+    [[ -d $1 ]] || return 1
+    local name
+    for name in zconfig.zsh zshenv.zsh zshrc.zsh zlogin.zsh zlogout.zsh; do
+        [[ -f $1/$name ]] && return 0
+    done
+    for name in lib functions apps; do
+        [[ -d $1/$name ]] && return 0
+    done
+    return 1
+}
+
+## Settings
+
+# List the settings that can be set in zconfig.zsh, with their defaults
+# Read from the lines "export ZSH_NAME=${ZSH_NAME:-default}" of inc/zconfig.zsh,
+# so the defaults are written in one place only
+# Usage: get_zconfig_settings
+# Output: "name|default", one per line, in the order of inc/zconfig.zsh; also sets reply
+# Returns: 0 success, 1 the file cannot be read, 2 invalid usage
+get_zconfig_settings() {
+    (( ARGC == 0 )) || return 2
+    reply=()
+    local file=${ZDOTDIR:-}/inc/zconfig.zsh line
+    [[ -r $file ]] || return 1
+    local -a match mbegin mend
+    for line in "${(@f)$(<$file)}"; do
+        [[ $line =~ '^export (ZSH_[A-Z0-9_]+)=\$\{([A-Z0-9_]+):-([^}]*)\}' ]] || continue
+        [[ ${match[1]} == ${match[2]} ]] && reply+=("${match[1]}|${match[3]}")
+    done
     print -rl -- $reply
 }
 

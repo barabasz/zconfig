@@ -256,21 +256,6 @@ dt_loaded=$(INC=$REPO_DIR/inc zsh -fc '
 ')
 assert_eq "$dt_loaded" "skipped" "inc/zfiles.zsh skips zsh/datetime in non-interactive shells"
 
-# Every file referenced in functions/zconfig _fn_opts exists in the repository
-local -a zcfg_missing=()
-local zcfg_line zcfg_path
-local -i in_zcfg_opts=0
-for zcfg_line in "${(@f)$(cat $REPO_DIR/functions/zconfig)}"; do
-    [[ $zcfg_line == *"_fn_opts=("* ]] && { in_zcfg_opts=1; continue }
-    (( in_zcfg_opts )) || continue
-    [[ $zcfg_line =~ '^[[:space:]]*\)' ]] && break
-    if [[ $zcfg_line =~ '^[[:space:]]*"[^|]+\|[^|]+\|([^"]+)"' ]]; then
-        zcfg_path=$match[1]
-        [[ -f $REPO_DIR/$zcfg_path ]] || zcfg_missing+=($zcfg_path)
-    fi
-done
-assert_eq "${zcfg_missing[*]}" "" "all files listed in functions/zconfig exist"
-
 ## fn.zsh -v and -h include zconfig git version when available
 fnver() {
     local -A _fn=([info]="test" [version]="1.2.3")

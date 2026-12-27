@@ -9,7 +9,8 @@ zfile_track_start ${0:A}
 # Plugins are git clones in $ZSH_PLUGINS_DATA_DIR/<name>/, outside the repository.
 # Versioned files $ZSH_PLUGINS_DIR/<name>.zsh are wrappers, which load and
 # configure a clone, or standalone plugins.
-# Depends on: compile.zsh (compile_file, needs_compile), print.zsh (output)
+# Depends on: compile.zsh (compile_file, needs_compile), print.zsh (output),
+#             git.zsh (get_git_update)
 ##
 
 # Registry of loaded plugins (associative array: name → main file path)
@@ -245,24 +246,29 @@ update_plugins() {
     _plugin_each update_plugin
 }
 
-# List plugins that have updates available (git fetch, no changes to files)
+# List plugins that have updates available, or could not be checked
+# Each plugin is fetched (no changes to its files), see get_git_update
 # Usage: outdated_plugins
-# Output: names of outdated plugins with commit counts (stdout); also sets reply
-# Returns: 0 at least one outdated, 1 all up to date, 2 invalid usage
+# Output: "<name>: <state>" for each such plugin (stdout)
+# Sets: reply to "name|state" of each such plugin; state is behind <n>,
+#       diverged <ahead> <behind>, or unknown (<reason>)
+# Returns: 0 at least one plugin listed, 1 all up to date, 2 invalid usage
 outdated_plugins() {
     (( ARGC == 0 )) || return 2
-    reply=()
-    local dir name
-    local -i behind
-    for dir in $ZSH_PLUGINS_DATA_DIR/*/.git(N/:h); do
+    local dir name state
+    local -a found=()
+    for dir in $ZSH_PLUGINS_DATA_DIR/*/.git(N:h); do
         name=${dir:t}
-        git -C "$dir" fetch -q 2>/dev/null || { printw "Cannot fetch '$name'"; continue }
-        behind=$(git -C "$dir" rev-list --count HEAD..@{upstream} 2>/dev/null)
-        if (( behind )); then
-            reply+=("$name")
-            print -r -- "$name ($behind new commit(s))"
-        fi
+        get_git_update -f $dir >/dev/null
+        case ${reply[1]} in
+            current|ahead) continue ;;
+            unknown)       state="unknown (${reply[5]})" ;;
+            *)             state=$REPLY ;;
+        esac
+        found+=("$name|$state")
+        print -r -- "$name: $state"
     done
+    reply=($found)
     (( ${#reply} ))
 }
 

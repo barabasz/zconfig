@@ -94,6 +94,47 @@ get_git_status $tmp/gh/noup >/dev/null
 assert_eq "$REPLY:${reply[1]}" "no-upstream:feature" "no upstream"
 assert_eq "$(get_git_status $tmp/gh/clean)" up-to-date "prints the state"
 
+## get_git_update: the data of the last fetch, or a new fetch with -f
+get_git_update $tmp/gh/clean >/dev/null
+assert_eq "$status:$REPLY" "0:current" "get_git_update current"
+assert_ok test -n "${reply[4]}"
+assert_eq "$(get_git_update $tmp/gh/behind)" "behind 1" "get_git_update behind (prints)"
+get_git_update $tmp/gh/ahead >/dev/null
+assert_eq "$status:$REPLY:${reply[2]}" "1:ahead 1:1" "get_git_update ahead"
+get_git_update $tmp/gh/diverged >/dev/null
+assert_eq "$REPLY:${reply[2]}:${reply[3]}" "diverged 1 1:1:1" "get_git_update diverged"
+get_git_update $tmp/gh/noup >/dev/null
+assert_eq "$status:$REPLY:${reply[5]}" "1:unknown:no upstream branch" "get_git_update without upstream"
+get_git_update $tmp/gh/plain >/dev/null
+assert_eq "$REPLY:${reply[5]}:${reply[4]}" "unknown:not a git repository:" "get_git_update outside a repository"
+get_git_update -f $tmp/gh/broken >/dev/null
+assert_eq "$status:$REPLY:${reply[5]}" "1:unknown:fetch failed" "get_git_update -f with an unreachable remote"
+assert_rc 2 get_git_update
+assert_rc 2 get_git_update -f
+assert_rc 2 get_git_update a b
+# A new commit on the remote is seen only after a fetch
+_remote_commit clean
+assert_eq "$(get_git_update $tmp/gh/clean)" current "get_git_update without -f does not fetch"
+assert_eq "$(get_git_update -f $tmp/gh/clean)" "behind 1" "get_git_update -f fetches"
+assert_eq "$(git -C $tmp/gh/clean rev-list --count HEAD)" 1 "get_git_update -f changes no files"
+git -C $tmp/gh/clean pull -q
+
+## outdated_plugins: behind or not checked, never the current ones
+mkdir -p $tmp/plugins
+git clone -q $tmp/remotes/clean.git $tmp/plugins/fresh
+git clone -q $tmp/remotes/clean.git $tmp/plugins/old
+git clone -q $tmp/remotes/clean.git $tmp/plugins/lost
+git -C $tmp/plugins/old reset -q --hard HEAD~1
+git -C $tmp/plugins/lost remote set-url origin $tmp/remotes/missing.git
+local plugins_out
+plugins_out=$(ZSH_PLUGINS_DATA_DIR=$tmp/plugins outdated_plugins)
+assert_eq "$status:$plugins_out" "0:lost: unknown (fetch failed)"$'\n'"old: behind 1" "outdated_plugins lists outdated and unchecked plugins"
+ZSH_PLUGINS_DATA_DIR=$tmp/plugins outdated_plugins >/dev/null
+assert_eq "${(j: :)reply}" "lost|unknown (fetch failed) old|behind 1" "outdated_plugins sets reply"
+rm -rf $tmp/plugins/lost $tmp/plugins/old
+assert_fail eval 'ZSH_PLUGINS_DATA_DIR=$tmp/plugins outdated_plugins'
+assert_rc 2 outdated_plugins extra
+
 # Upstream branch deleted on the remote
 git -C $tmp/gh/clean checkout -q -b tmp
 git -C $tmp/gh/clean push -q -u origin tmp 2>/dev/null

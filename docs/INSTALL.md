@@ -110,7 +110,7 @@ zdotfiles owner/config
 
 It lands in `~/GitHub/config`, and is available as `$GHCONFDIR` at once. A private GitHub repository is handled too: when the plain clone fails, `zdotfiles` runs `gh auth login` if needed, which also works on a server without a browser.
 
-Nothing is linked automatically. Link what you need with `zapp link <app>`, see [ZAPP.md](ZAPP.md).
+Nothing is linked automatically. Link what you need with `zapp link <app>`, see [ZAPP.md](ZAPP.md). If the repository holds your zconfig settings too, link them with `zconfig link ~/GitHub/config/zconfig` (see [USER.md](USER.md#linking-to-your-dotfiles)).
 
 ## Updating
 
@@ -124,7 +124,7 @@ Or choose what to update:
 
 ```zsh
 zupdate -a    # Update everything (zconfig, plugins, system packages)
-zupdate -c    # Update only zconfig repository
+zupdate -r    # Update only zconfig repository
 zupdate -p    # Update only plugins
 zupdate -s    # Update system packages (brew/apt)
 zupdate -n    # Update zconfig without reloading it in the current shell
@@ -137,6 +137,20 @@ are listed with a hint to run `reload`.
 
 The update of zconfig stops when an installer (e.g. `conda init`) has changed its
 startup files; see [USER.md](USER.md#changes-by-installers).
+
+To only check for updates, without changing anything, add `-c` (`--check`) to the same choice:
+
+```zsh
+zupdate -c       # Check zconfig
+zupdate -c -p    # Check plugins
+zupdate -c -a    # Check everything
+```
+
+It returns 0 when everything is confirmed up to date, and 1 when there are updates or
+something could not be checked, e.g. without a network; the output says which.
+Homebrew and apt are checked against the package lists of their last update
+(`brew update`, `apt update`), without `sudo`: apt lists older than 24 hours do not
+confirm anything, and the output suggests `sudo apt update`.
 
 ## Uninstalling
 
