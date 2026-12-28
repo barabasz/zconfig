@@ -15,7 +15,7 @@ See also:
 - Keep the code directory clean: write history, caches and plugin clones to the directories of [STRUCTURE.md](STRUCTURE.md#installation-layout), never to `$ZDOTDIR` (only `.zwc` files are allowed there)
 - Only read `$ZCONFDIR`, the directory of the user ([USER.md](USER.md)): never write, link or compile anything there, and never assume that a file in it exists
 - Never hard-code the path of the code directory: use `$ZDOTDIR` and the `ZSH_*_DIR` variables
-- Before writing a helper, check `lib/` (`zman`, [FUNCTIONS.md](FUNCTIONS.md)); put a new helper in `lib/` if other code can use it
+- Before writing a helper, check `lib/` (`zman`); put a new helper in `lib/` if other code can use it
 - Follow the file type rules and templates below
 - Use the `fn.zsh` library for all user-facing functions in `functions/`
 - Keep only native zsh commands in `functions/`, not wrappers for scripts in other languages or repositories
@@ -38,7 +38,6 @@ See also:
 | `plugins/*.zsh` | By the plugin loader | No | `#!/bin/zsh` | Plugin wrappers (sourced) |
 | `functions/*` | No | Yes | License header | Commands (autoloaded) |
 | `tests/*.test.zsh` | No | No | License header | Test files |
-| `scripts/*.zsh` | No | No | `#!/usr/bin/env zsh` | Maintenance scripts |
 | `templates/user/*` | No | Only `function` | A comment | Templates of the user's files, copied by `zconfig` (never loaded) |
 
 Files in `functions/` are autoloaded, not sourced, so they must not use file tracking. For the tracking system, see [ZFILES.md](ZFILES.md).
@@ -77,7 +76,7 @@ Files in `functions/` are autoloaded, not sourced, so they must not use file tra
 
 4. **Use the function header template:**
    ```zsh
-   # One-line description (shown by zman and in docs/FUNCTIONS.md)
+   # One-line description (shown by zman)
    # Usage: name <required> [optional]
    # Example: name foo -> bar            (optional)
    # Output: what is printed; also sets REPLY
@@ -91,9 +90,6 @@ Files in `functions/` are autoloaded, not sourced, so they must not use file tra
    `name x; v=$REPLY` (no subshell) and `v=$(name x)` work.
 
 5. **Add tests** in `tests/*.test.zsh` and run `zsh tests/run.zsh`.
-
-6. **Regenerate the function list:** `zsh scripts/functions-md.zsh`
-   (CI fails when `docs/FUNCTIONS.md` is out of date).
 
 ### App Integrations (`apps/`)
 
@@ -129,7 +125,7 @@ To install a tool and link its configuration, add a recipe instead (see [ZAPP.md
 | `load_plugin_wrapper <name>` | Plugin with configuration in `plugins/<name>.zsh` |
 | `source_plugin <name>` | Standalone single-file plugin `plugins/<name>.zsh` |
 
-Missing plugins are installed automatically when `ZSH_PLUGINS_AUTOINSTALL=1`. For manual management, see the plugin functions in [FUNCTIONS.md](FUNCTIONS.md) (`install_plugin`, `update_plugins`, `list_plugins`, ...).
+Missing plugins are installed automatically when `ZSH_PLUGINS_AUTOINSTALL=1`. For manual management, see the plugin functions (`zman plugin`: `install_plugin`, `update_plugins`, `list_plugins`, ...).
 
 Wrapper template (no tracking calls: the loader tracks the file):
 
@@ -170,7 +166,7 @@ Plugins are cloned to `$ZSH_PLUGINS_DATA_DIR/<name>/`, outside the repository; `
 
 ### Aliases (`inc/aliases.zsh`)
 
-1. Write one alias per line, in the matching section, with a description at the end:
+1. Write one alias per line, in the matching section, with a description at the end, which `zalias` shows:
    ```zsh
    alias_if nvim view='nvim -R' # Neovim, read-only
    ```
@@ -178,7 +174,6 @@ Plugins are cloned to `$ZSH_PLUGINS_DATA_DIR/<name>/`, outside the repository; `
    - An alias that needs an integration belongs in the file of that application in `apps/` (e.g. `cd` in `apps/zoxide.zsh`), behind `ZSH_LOAD_ALIASES`
 2. An alias that hides a standard command must accept its common options. If it cannot, put a function with a name of its own in `lib/aliases.zsh` and point the alias to it
 3. Keep personal shortcuts out: they belong in `$ZCONFDIR/zshrc.zsh` ([USER.md](USER.md#aliases))
-4. Regenerate the list: `zsh scripts/aliases-md.zsh` (CI fails when `docs/ALIASES.md` is out of date)
 
 ## Performance
 

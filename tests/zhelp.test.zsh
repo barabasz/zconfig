@@ -68,7 +68,7 @@ for line in $rows; do
 done
 
 ## The end: one line with zman, zdoc and zinfo, and no Documentation section
-assert_eq "${${(f)out}[-1]}" "All functions: zman · aliases: zdoc aliases · documentation: zdoc · state: zinfo" "zhelp ends with the line of zman, zdoc and zinfo"
+assert_eq "${${(f)out}[-1]}" "All functions: zman · aliases: zalias · documentation: zdoc · state: zinfo" "zhelp ends with the line of zman, zdoc and zinfo"
 assert_fail _zh_has "$out" "Documentation*"
 
 ## The update note: only when the last fetch found commits that are not here

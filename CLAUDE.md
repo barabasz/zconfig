@@ -20,7 +20,7 @@ Targets: current macOS and Debian-based Linux (mainly Ubuntu Server).
 - **When unsure, ask.** The user always prefers to talk it through over a blind decision.
 - **Talk to the user in Polish.** Code, comments, docs and commit messages are in English.
 - **Zsh only, using 100% of its features.** Compatibility with bash or other shells does not matter. The only exception is `install.sh` (bash, because it runs before zsh exists).
-- **Reuse before writing.** Before building a helper, check whether `lib/` already has it (`docs/FUNCTIONS.md`). If it doesn't, and other code could use it, consider adding it to `lib/`.
+- **Reuse before writing.** Before building a helper, check whether `lib/` already has it (`zsh -ic zman`). If it doesn't, and other code could use it, consider adding it to `lib/`.
 - **DRY and single source of truth,** in code and in docs. Never describe the same thing in two places, link instead. Contradictions in the docs are the worst outcome.
 - **Update `docs/` with every change.** Only `README.md` and `CLAUDE.md` belong in the root; all other docs go to `docs/`.
 - **Always consider tests** in `tests/` after a change or a new function.
@@ -66,8 +66,8 @@ A new file in `lib/`, `apps/` or `functions/` loads automatically: `source_zsh_d
 | Naming | [docs/NAMING.md](docs/NAMING.md) |
 | Writing commands with `fn.zsh` | [docs/FN.md](docs/FN.md) |
 | `zapp` and recipes | [docs/ZAPP.md](docs/ZAPP.md) |
-| All functions (generated, do not edit) | [docs/FUNCTIONS.md](docs/FUNCTIONS.md) |
-| All aliases (generated, do not edit) | [docs/ALIASES.md](docs/ALIASES.md) |
+| All functions | `zsh -ic zman`, or `zsh -ic 'zman <keyword>'` |
+| All aliases | `zsh -ic zalias` |
 | File tracking | [docs/ZFILES.md](docs/ZFILES.md) |
 | Examples | [docs/EXAMPLES.md](docs/EXAMPLES.md) |
 | Installation, updating | [docs/INSTALL.md](docs/INSTALL.md) |
@@ -81,12 +81,9 @@ Read the relevant file before working in that area, especially `ZSH.md` and `GUI
 zsh tests/run.zsh                    # All tests, including the style lint
 zsh tests/run.zsh math               # Test files matching a pattern
 zsh -n lib/files.zsh                 # Syntax check
-zsh scripts/functions-md.zsh         # Regenerate docs/FUNCTIONS.md
-zsh scripts/functions-md.zsh --check # Check it is up to date
-zsh scripts/aliases-md.zsh           # Regenerate docs/ALIASES.md (also with --check)
 ```
 
-CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and macOS, and the checks of `FUNCTIONS.md` and `ALIASES.md`.
+CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and macOS.
 
 ## Traps
 
@@ -116,7 +113,7 @@ CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and ma
 
 1. Code follows `ZSH.md` and `GUIDELINES.md`.
 2. Tests are added or consciously skipped, and `zsh tests/run.zsh` passes.
-3. `docs/` is updated, and `zsh scripts/functions-md.zsh` or `zsh scripts/aliases-md.zsh` is run if any function or alias changed.
+3. `docs/` is updated. Functions and aliases are not listed there: their comments are the descriptions that `zman` and `zalias` show.
 4. Nothing is described twice, and nothing contradicts the docs.
 
 ## To Do

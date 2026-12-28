@@ -7,7 +7,7 @@ local -A _fn=(
     [info]="Display zconfig documentation"
     [desc]="View markdown documentation files from the zconfig repository.
             Supports interactive file selection or direct access by name/number."
-    [version]="0.4.6"
+    [version]="0.4.7"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -36,8 +36,6 @@ local -a docs=(
     "docs/INSTALL.md:Installation instructions"
     "docs/USER.md:Your settings and extensions"
     "docs/EXAMPLES.md:Examples and use cases"
-    "docs/ALIASES.md:List of all aliases"
-    "docs/FUNCTIONS.md:List of all functions"
     "docs/GUIDELINES.md:Development guidelines"
     "docs/NAMING.md:Naming conventions"
     "docs/ZSH.md:Zsh coding style"

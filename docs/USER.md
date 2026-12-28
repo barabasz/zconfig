@@ -95,10 +95,14 @@ Programs such as `conda init` or `rustup` add lines to `${ZDOTDIR:-$HOME}/.zshrc
 
 ### Aliases
 
-An alias in `zshrc.zsh` replaces one of zconfig ([ALIASES.md](ALIASES.md)) with the same name, and `unalias <name>` removes one. `alias_if` defines an alias only when its program is installed, so the same file works on every machine:
+`zalias` lists the aliases of zconfig and yours: what each one runs, which program it is missing, and which ones you have changed. `zalias <keyword>` filters them, and `zalias -l` shows the file and line of each definition. A comment at the end of the line is the description of your alias.
+
+On a terminal, `ls` and `cat` use eza and bat. In a pipe, a redirection or a heredoc, and with options that eza or bat would not understand, the real `ls` and `cat` run.
+
+An alias in `zshrc.zsh` replaces one of zconfig with the same name, and `unalias <name>` removes one. `ZSH_LOAD_ALIASES=0` turns off all aliases of zconfig. `alias_if` defines an alias only when its program is installed, so the same file works on every machine:
 
 ```zsh
-alias_if code vsc='code'
+alias_if code vsc='code' # Visual Studio Code
 ```
 
 ## Extensions

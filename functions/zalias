@@ -1,0 +1,172 @@
+# Part of zconfig · https://github.com/barabasz/zconfig · MIT License
+#
+# List aliases of zconfig and yours, with what they need
+# Use 'zalias --help' for more information.
+
+local -A _fn=(
+    [info]="List aliases of zconfig and yours, with what they need"
+    [desc]="Shows the aliases of this shell by section: what each one runs and its
+            description. Aliases of zconfig that are not active are listed too, with
+            the program they need."
+    [version]="0.1.0"
+    [created]="2026-12-28"
+    [modified]="2026-12-28"
+    [license]="MIT"
+    [author]="Andrzej Barabasz"
+    [notes]="Zsh does not remember where an alias was defined, so the files of zconfig
+            and \$ZCONFDIR are searched. Aliases from elsewhere (plugins, the command
+            line) are listed without a file."
+)
+
+local -a _fn_args=(
+    "keyword|Filter by name, command, description or section (case-insensitive)|o"
+)
+
+local -a _fn_opts=(
+    "location|l|Show the file and line of each definition, and long commands in full"
+)
+
+local -a _fn_examples=(
+    "zalias|List all aliases"
+    "zalias git|Aliases about git"
+    "zalias -l ls|Where the aliases with ls are defined"
+)
+
+local -A opts=() args=()
+_fn_init "$@" || return $REPLY
+
+setopt localoptions extendedglob
+
+local keyword=${(L)args[keyword]:-}
+local -i show_location=$(( ${+opts[location]} ))
+
+# All aliases of this shell, regular and global
+local -A live=("${(@kv)aliases}" "${(@kv)galiases}")
+
+## Definitions in files
+
+local -a zdefs udefs
+get_alias_defs $ZDOTDIR/inc/aliases.zsh $ZDOTDIR/apps/*.zsh(N) >/dev/null
+zdefs=("${reply[@]}")
+# In the order of loading, so that the last definition of a name is the one in use
+get_alias_defs $ZCONFDIR/{zconfig,zshenv}.zsh $ZCONFDIR/{lib,apps}/*.zsh(N) \
+    $ZCONFDIR/{zshrc,zlogin}.zsh >/dev/null
+udefs=("${reply[@]}")
+
+local -A user_at=() matching=() seen=()
+local -i i
+for (( i = 1; i <= ${#udefs}; i += 7 )); do
+    user_at[${udefs[i+4]}]=$i
+done
+# Two definitions can share a name (one for each system): the one in use counts
+for (( i = 1; i <= ${#zdefs}; i += 7 )); do
+    (( ${+live[${zdefs[i+4]}]} )) && [[ ${live[${zdefs[i+4]}]} == "${zdefs[i+5]}" ]] &&
+        matching[${zdefs[i+4]}]=$i
+done
+
+## Rows: section, name, command, description, note, location, active
+
+local -a rows=()
+
+# Usage: _zalias_row <section> <name> <command> <description> <note> <file:line>
+_zalias_row() {
+    [[ -z $keyword || ${(L)${(j: :)argv[1,4]}} == *"$keyword"* ]] || return 0
+    rows+=("${(@)argv[1,6]}" ${+live[$2]})
+}
+
+# Usage: _zalias_missing <needs>
+# Sets REPLY to why an alias is not active
+_zalias_missing() {
+    if [[ -n $1 ]] && (( ! ${+commands[$1]} )); then
+        REPLY="needs $1"
+    else
+        REPLY="not active"
+    fi
+}
+
+local file name value section note
+for (( i = 1; i <= ${#zdefs}; i += 7 )); do
+    file=${zdefs[i]} name=${zdefs[i+4]} value=${zdefs[i+5]} section=${zdefs[i+2]} note=""
+    [[ $file == */apps/* ]] && section=${file:t:r}
+    local where="$file:${zdefs[i+1]}" desc=${zdefs[i+6]}
+    if (( ${+live[$name]} )); then
+        # Only one row for an alias in use
+        (( ${matching[$name]:-$i} == i && ! ${+seen[$name]} )) || continue
+        if (( ${+user_at[$name]} )); then
+            local -i at=${user_at[$name]}
+            where="${udefs[at]}:${udefs[at+1]}"
+            [[ -n ${udefs[at+6]} ]] && desc=${udefs[at+6]}
+            note="changed by you"
+        elif (( ! ${+matching[$name]} )); then
+            where=""
+            note="changed"
+        fi
+        value=${live[$name]}
+    else
+        _zalias_missing "${zdefs[i+3]}"
+        note=$REPLY
+    fi
+    seen[$name]=1
+    _zalias_row "$section" "$name" "$value" "$desc" "$note" "$where"
+done
+
+for (( i = 1; i <= ${#udefs}; i += 7 )); do
+    name=${udefs[i+4]}
+    (( ${+seen[$name]} || user_at[$name] != i )) && continue
+    seen[$name]=1
+    note=""
+    if (( ! ${+live[$name]} )); then
+        _zalias_missing "${udefs[i+3]}"
+        note=$REPLY
+    fi
+    _zalias_row Yours "$name" "${live[$name]-${udefs[i+5]}}" "${udefs[i+6]}" "$note" "${udefs[i]}:${udefs[i+1]}"
+done
+
+for name in ${(ko)live}; do
+    (( ${+seen[$name]} )) || _zalias_row "Other sources" "$name" "${live[$name]}" "" "" ""
+done
+
+if (( ! ${#rows} )); then
+    printw "No aliases match: ${args[keyword]}"
+    return 1
+fi
+
+## Output
+
+local -i name_width=0 value_width=0 max_value=32 inactive=0
+for (( i = 1; i <= ${#rows}; i += 7 )); do
+    (( ${#rows[i+1]} > name_width )) && name_width=${#rows[i+1]}
+    (( ${#rows[i+2]} > value_width )) && value_width=${#rows[i+2]}
+done
+(( ! show_location && value_width > max_value )) && value_width=$max_value
+
+local out last=""
+for (( i = 1; i <= ${#rows}; i += 7 )); do
+    if [[ ${rows[i]} != "$last" ]]; then
+        [[ -n $last ]] && print
+        last=${rows[i]}
+        print -r -- "${y}${last}${x}"
+    fi
+    name=${rows[i+1]} value=${rows[i+2]//$'\n'/ }
+    (( ${#value} > value_width )) && value="${value[1,value_width-1]}…"
+    # No padding at the end of a line
+    [[ -n "${(j::)rows[i+3,i+5]}" ]] && value=${(r:value_width:)value}
+    if (( rows[i+6] )); then
+        out="  ${g}${(r:name_width:)name}${x}  ${c}${value}${x}"
+    else
+        out="  ${(r:name_width:)name}  ${value}"
+        (( ++inactive ))
+    fi
+    [[ -n ${rows[i+3]} ]] && out+="  ${rows[i+3]}"
+    [[ -n ${rows[i+4]} ]] && out+="  ${y}(${rows[i+4]})${x}"
+    if (( show_location )) && [[ -n ${rows[i+5]} ]]; then
+        get_tilde_path ${rows[i+5]} >/dev/null
+        out+="  ${p}$REPLY${x}"
+    fi
+    print -r -- "$out"
+done
+
+str_plural $(( ${#rows} / 7 )) alias aliases >/dev/null
+print "\nTotal: $REPLY$( (( inactive )) && print ", $inactive not active" )"
+(( ZSH_LOAD_LIB && ! ZSH_LOAD_ALIASES )) && printi "The aliases of zconfig are turned off (ZSH_LOAD_ALIASES=0)."
+return 0

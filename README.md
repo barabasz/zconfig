@@ -25,10 +25,8 @@ Whether you are a Zsh power user or just taking your first steps in the terminal
 
 | File | Description |
 |------|-------------|
-| [ALIASES.md](docs/ALIASES.md) | List of all aliases |
 | [EXAMPLES.md](docs/EXAMPLES.md) | Examples and use cases |
 | [FN.md](docs/FN.md) | Function library for building standardized functions |
-| [FUNCTIONS.md](docs/FUNCTIONS.md) | List of all available functions |
 | [GUIDELINES.md](docs/GUIDELINES.md) | Development guidelines |
 | [INSTALL.md](docs/INSTALL.md) | Installation instructions |
 | [NAMING.md](docs/NAMING.md) | Naming conventions |
@@ -51,8 +49,8 @@ Whether you are a Zsh power user or just taking your first steps in the terminal
 |----------|---------|---------|
 | `.zshenv`, `.zshrc`, ... | Startup files | [STRUCTURE.md](docs/STRUCTURE.md#startup-order) |
 | `inc/` | Core configuration modules, one concern per file | [STRUCTURE.md](docs/STRUCTURE.md) |
-| `lib/` | Helper function library | [FUNCTIONS.md](docs/FUNCTIONS.md) |
-| `functions/` | Autoloaded user commands | [FUNCTIONS.md](docs/FUNCTIONS.md), [FN.md](docs/FN.md) |
+| `lib/` | Helper function library | `zman` |
+| `functions/` | Autoloaded user commands | `zman`, [FN.md](docs/FN.md) |
 | `apps/` | Integrations with external tools | [GUIDELINES.md](docs/GUIDELINES.md#app-integrations-apps) |
 | `recipes/` | Application recipes for `zapp` | [ZAPP.md](docs/ZAPP.md) |
 | `plugins/` | Lightweight plugin system, without Oh-My-Zsh | [GUIDELINES.md](docs/GUIDELINES.md#plugins-plugins) |
@@ -77,7 +75,7 @@ All configuration variables are defined in `inc/zconfig.zsh` with sensible defau
 | `ZSH_LOAD_PLUGINS` | 1 | Load plugins from `plugins/` |
 | `ZSH_PLUGINS_AUTOINSTALL` | 1 | Auto-install missing plugins |
 | `ZSH_LOAD_KEYS` | 1 | Load key bindings from `keys.zsh` |
-| `ZSH_LOAD_ALIASES` | 1 | Load aliases ([ALIASES.md](docs/ALIASES.md)) |
+| `ZSH_LOAD_ALIASES` | 1 | Load aliases (listed by `zalias`) |
 | `ZSH_LOAD_COLORS` | 1 | Load colors from `colors.zsh` |
 | `ZSH_LOAD_COMPLETION` | 1 | Load completion config from `completion.zsh` |
 | `ZSH_LOAD_HASHDIRS` | 1 | Load directory hashes from `hashdirs.zsh` |
@@ -137,13 +135,14 @@ Run `zcheck` to verify zconfig installation, the core tools (git, Homebrew, oh-m
 
 ### zconfig Tools
 
-The most important commands; all of them are listed in [FUNCTIONS.md](docs/FUNCTIONS.md).
+The most important commands; `zman` lists all of them.
 
 | Command | Description |
 |---------|-------------|
 | `zhelp` | Display helpful commands of zconfig |
 | `zdoc` | Browse and view documentation files |
 | `zman` | List all functions from `lib/` and `functions/` |
+| `zalias` | List aliases, zconfig's and yours, with what they need |
 | `zapp` | Install applications and link their configuration |
 | `zdotfiles` | Clone the dotfiles repository with application configuration |
 | `zgit` | Git wrapper for bulk operations on repositories |

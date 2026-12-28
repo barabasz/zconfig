@@ -7,9 +7,8 @@ zfile_track_start ${0:A}
 ##
 # Aliases
 # Depends on: lib/aliases.zsh
-# One alias per line, with a description at its end: docs/ALIASES.md is generated
-# from them (scripts/aliases-md.zsh). An alias of a program that may be missing is
-# defined with alias_if.
+# One alias per line, with a description at its end, in a section: zalias shows
+# them. An alias of a program that may be missing is defined with alias_if.
 ##
 
 ## Shell

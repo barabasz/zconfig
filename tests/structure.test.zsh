@@ -36,7 +36,7 @@ forbidden+='|\$\?|\$#([^a-zA-Z{]|$)'
 forbidden+='|(^[[:space:]]*|if |&& |\|\| |; )\[ '
 local -a violations=()
 local -i n
-for file in $REPO_DIR/{lib,inc,apps,scripts}/*.zsh(N.) $REPO_DIR/functions/^*.zwc(N.) \
+for file in $REPO_DIR/{lib,inc,apps}/*.zsh(N.) $REPO_DIR/functions/^*.zwc(N.) \
             $REPO_DIR/tests/^structure.test.zsh(N.) $REPO_DIR/.z(shenv|shrc|profile|login|logout)(N.); do
     n=0
     for line in "${(@f)$(<$file)}"; do
@@ -65,19 +65,33 @@ for file in $REPO_DIR/lib/*.zsh(N.); do
 done
 assert_eq "${no_usage[*]}" "" "functions without Usage:"
 
+## Every function and alias has a description, which zman and zalias show
+fpath=($REPO_DIR/functions $fpath)
+autoload -Uz zman
+local -a undescribed=()
+for line in ${${(f)"$(zman)"}[2,-2]}; do
+    [[ $line == [^[:space:]]##[[:space:]]##[^[:space:]]##[[:space:]]##[^[:space:]]* ]] || undescribed+=(${line%%[[:space:]]*})
+done
+get_alias_defs $REPO_DIR/inc/aliases.zsh $REPO_DIR/apps/*.zsh >/dev/null
+assert_eq "$(( ${#reply} > 7 * 40 ))" 1 "aliases found"
+for (( i = 1; i <= ${#reply}; i += 7 )); do
+    [[ -n ${reply[i+6]} ]] || undescribed+=("alias ${reply[i+4]}")
+done
+assert_eq "${undescribed[*]}" "" "functions and aliases without a description"
+
 ## No function is defined in two lib files
 assert_eq "${(j: :)${(@)all_names:#_*}}" "${(j: :)${(@u)${(@)all_names:#_*}}}" "duplicate function names"
 
 ## Every code file carries the license header
 local -a no_header=()
-for file in $REPO_DIR/{lib,inc,apps,tests,scripts}/*.zsh(N.) $REPO_DIR/plugins/*.zsh(N.) $REPO_DIR/functions/^*.zwc(N.); do
+for file in $REPO_DIR/{lib,inc,apps,tests}/*.zsh(N.) $REPO_DIR/plugins/*.zsh(N.) $REPO_DIR/functions/^*.zwc(N.); do
     [[ "$(<$file)" == *"# Part of zconfig · https://github.com/barabasz/zconfig · MIT License"* ]] || no_header+=(${file:t})
 done
 assert_eq "${no_header[*]}" "" "files without license header"
 
 ## Section comments use '## Title', not banners (docs/ZSH.md)
 local -a banners=()
-for file in $REPO_DIR/{lib,inc,apps,scripts}/*.zsh(N.) $REPO_DIR/functions/^*.zwc(N.) $REPO_DIR/install.sh; do
+for file in $REPO_DIR/{lib,inc,apps}/*.zsh(N.) $REPO_DIR/functions/^*.zwc(N.) $REPO_DIR/install.sh; do
     for line in "${(@f)$(<$file)}"; do
         [[ $line == [[:space:]]#\#[[:space:]]#(---|===)* ]] && banners+=(${file:t})
     done

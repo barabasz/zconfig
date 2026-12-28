@@ -24,18 +24,10 @@ jobs:
         shell: zsh {0}
         run: |
           integer failed=0
-          for file in lib/*.zsh inc/*.zsh apps/*.zsh plugins/*.zsh(N) functions/* .zshenv .zshrc .zprofile .zlogin .zlogout tests/*.zsh scripts/*.zsh; do
+          for file in lib/*.zsh inc/*.zsh apps/*.zsh plugins/*.zsh(N) functions/* .zshenv .zshrc .zprofile .zlogin .zlogout tests/*.zsh; do
             zsh -n "$file" || { print "::error file=$file::syntax error"; (( failed++ )) }
           done
           (( failed == 0 ))
 
       - name: Unit tests
         run: zsh tests/run.zsh
-
-      - name: docs/FUNCTIONS.md is up to date
-        if: runner.os == 'Linux'
-        run: zsh scripts/functions-md.zsh --check
-
-      - name: docs/ALIASES.md is up to date
-        if: runner.os == 'Linux'
-        run: zsh scripts/aliases-md.zsh --check

@@ -6,11 +6,10 @@
 local -A _fn=(
     [info]="List all functions of zconfig from lib/ and functions/ directories"
     [desc]="Scans the zconfig lib/ and functions/ directories for function definitions
-            and displays them with their descriptions. Supports filtering, grouping, and
-            markdown export."
-    [version]="0.6.1"
+            and displays them with their descriptions. Supports filtering and grouping."
+    [version]="0.7.0"
     [created]="2025"
-    [modified]="2026-12-27"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Functions starting with _ are excluded from the listing.
@@ -23,24 +22,16 @@ local -a _fn_args=(
 
 local -a _fn_opts=(
     "group|g|Group functions by source file/directory"
-    "markdown|m|Output as markdown table (excludes -g)"
 )
 
 local -a _fn_examples=(
     "zman|List all functions"
     "zman array|Filter functions containing 'array'"
     "zman -g -group --group group file--group.txt|Group by source file"
-    "zman -m > funcs.md|Export to markdown"
 )
 
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
-
-# Options -g and -m are mutually exclusive
-if (( ${+opts[group]} && ${+opts[markdown]} )); then
-    printe "Options -g and -m are mutually exclusive"
-    return 1
-fi
 
 local keyword="${args[keyword]:-}"
 local zsh_dir="$ZDOTDIR"
@@ -180,7 +171,7 @@ for ((i=1; i<=${#funcs}; i++)); do
     sortable+=("${funcs[i]}:$i")
 done
 # C collation in an anonymous function: same order regardless of the user
-# locale (keeps docs/FUNCTIONS.md stable), without changing the locale elsewhere
+# locale, without changing the locale elsewhere
 () { local LC_ALL=C; sortable=(${(o)sortable}) }
 for entry in "${sortable[@]}"; do
     sorted_indices+=("${entry##*:}")
@@ -203,21 +194,7 @@ _zman_count_group() {
 local total_count=0
 
 # Output based on mode
-if (( ${+opts[markdown]} )); then
-    print "| function | location | description |"
-    print "| -------- | -------- | ----------- |"
-
-    for idx in "${sorted_indices[@]}"; do
-        local name="${funcs[idx]}" src="${sources[idx]}" desc="${descs[idx]}"
-        if [[ -n "$keyword" ]]; then
-            _zman_matches "$name" || _zman_matches "$src" || _zman_matches "$desc" || continue
-        fi
-        desc="${desc//|/\\|}"
-        print "| ${name} | ${src} | ${desc} |"
-        (( total_count++ ))
-    done
-
-elif (( ${+opts[group]} )); then
+if (( ${+opts[group]} )); then
     local group_count=0
 
     _zman_count_group "functions"
@@ -256,5 +233,5 @@ else
     done
 fi
 
-(( ${+opts[markdown]} )) || print "\nTotal: $total_count functions"
+print "\nTotal: $total_count functions"
 return 0

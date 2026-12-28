@@ -23,6 +23,54 @@ alias_if() {
     builtin alias -- "${@:2}"
 }
 
+## Reading definitions
+
+# Find the aliases that zsh files define
+# The files are parsed, not loaded: alias and alias_if at the end of a line, with
+# an optional comment as the description. Suffix aliases (alias -s) are skipped.
+# Usage: get_alias_defs <file>...
+# Output: "file line section needs name value description" lines, separated by
+#         tabs (stdout); also sets reply to the same fields, seven per alias
+# Returns: 0 success, 2 invalid usage
+get_alias_defs() {
+    (( ARGC )) || return 2
+    setopt localoptions extendedglob
+    reply=()
+    local file line section needs desc def
+    local -a words lines
+    local -i at n
+    for file; do
+        [[ -r $file ]] || continue
+        section=""
+        n=0
+        lines=("${(@f)$(<$file)}")
+        for line in "${lines[@]}"; do
+            (( ++n ))
+            [[ $line == '## '* ]] && section=${line#\#\# }
+            # Cheap test first: splitting into words is slow for whole files
+            [[ $line == *alias* && $line != [[:space:]]#\#* ]] || continue
+            words=("${(@Z:c:)line}")
+            at=${words[(I)(alias|alias_if)]}
+            (( at )) || continue
+            desc=""
+            [[ ${words[-1]} == \#* ]] && desc=${words[-1]##\#[[:space:]]#}
+            needs=""
+            [[ ${words[at]} == alias_if ]] && needs=${(Q)words[++at]}
+            for def in "${(@)words[at + 1,-1]}"; do
+                [[ $def == -s ]] && break
+                [[ $def == -* ]] && continue
+                def=${(Q)def}
+                [[ $def == [^=[:space:]\$\(\)]##=* ]] || break
+                reply+=("$file" $n "$section" "$needs" "${def%%=*}" "${def#*=}" "$desc")
+            done
+        done
+    done
+    local -i i
+    for (( i = 1; i <= ${#reply}; i += 7 )); do
+        print -r -- "${(pj:\t:)reply[i,i+6]}"
+    done
+}
+
 ## Replacements of standard commands
 
 # Show files with bat on a terminal, otherwise run the real cat
