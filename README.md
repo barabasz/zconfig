@@ -124,7 +124,7 @@ See [GUIDELINES.md](docs/GUIDELINES.md) for project rules, file types, and perfo
 
 ### Changes Not Applied
 
-1. Run `reload` to restart the shell with the new configuration
+1. Run `reload` to restart the shell with the new configuration; after editing `zconfig.zsh`, open a new terminal instead (see [USER.md](docs/USER.md#managing-with-zconfig))
 2. After editing `functions/` or `lib/`: `reload_zconfig` reloads them in the current shell
    (`zupdate` does this automatically after pulling changes)
 

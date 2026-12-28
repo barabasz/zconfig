@@ -49,7 +49,7 @@ A directory without files shows `empty`, and a file or directory that does not e
 - **A name you type is checked first**, so that a typo such as `zconfig function zpdate` creates nothing by mistake. For `function`, `app` and `lib`, `zconfig` validates the name, warns about a conflict with zconfig, and then asks, e.g. `Function 'zpdate' does not exist in ~/.config/zconfig/functions. Create it? [y/N]`. Only `y` creates the file; any other answer ends with status 1 and no change. Without a terminal, e.g. in a script, it does not ask: it reports that the file does not exist and returns 1. The settings files have fixed names, so they are created without a question, as is everything `init` creates.
 - **Names** are letters, digits, `_` and `-`, starting with a letter or digit, so a file can never land outside `$ZCONFDIR`. A command with a name that zconfig uses is still created, with a warning, because it would not be used (see [Extensions](#extensions)).
 - **`$ZCONFDIR` can be a symlink,** e.g. to a dotfiles repository: files are created in its target, and the link stays. `zconfig link` creates it.
-- **After an edit,** `zconfig` says how to apply it: `reload_zconfig` for `lib/` and `functions/`, `reload` for the others, and a new terminal (or `reload`) for `zconfig.zsh` and `zshenv.zsh`, whose values programs started before have inherited.
+- **After an edit,** `zconfig` says how to apply it: `reload_zconfig` for `lib/` and `functions/`, `reload` for the others, and a new terminal for `zconfig.zsh`. `reload` is not enough there: the variables are exported, so the reloaded shell inherits the old values, and `${NAME:-value}` keeps them. For `zshenv.zsh`, `reload` works in the current terminal, but programs started before keep the values they have inherited.
 - `zcheck` reports the settings files and the conflicting names too, and suggests `zconfig init` when there are no settings files yet.
 
 ### Linking to Your Dotfiles
@@ -62,7 +62,7 @@ A directory without files shows `empty`, and a file or directory that does not e
 - **`$ZCONFDIR` is a folder:** after a question, it is moved to a backup next to it, `~/.config/zconfig.bak-<YYYY-MM-DD>` (or with `-2`, `-3`... if that name is taken), and only then the link takes its place; `zconfig` says where the backup is. A folder inside `$ZCONFDIR` cannot be linked, because it would move away with it.
 - Every question defaults to no. Without a terminal, `zconfig` does not ask: it reports what it would ask, changes nothing, and returns 1.
 
-After the change, run `reload`, or open a new terminal.
+After the change, open a new terminal: `reload` would keep the old values of `zconfig.zsh`.
 
 ## Settings Files
 

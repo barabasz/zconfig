@@ -137,7 +137,8 @@ assert_fail _has "$out" "Created"
 ## Hints: how to apply each kind of change
 _zc_reset
 assert_ok _has "$(_zc rc)" "Run reload to apply"
-assert_ok _has "$(_zc env)" "new terminal"
+assert_ok _has "$(_zc config)" "Open a new terminal" "reload keeps the old values"
+assert_ok _has "$(_zc env)" "new terminal, or run reload"
 assert_ok _has "$(_zc_tty y lib x)" "reload_zconfig"
 assert_ok _has "$(_zc_tty y function y)" "reload_zconfig"
 assert_ok _has "$(_zc_tty y app z)" "Run reload to apply"
@@ -407,7 +408,7 @@ out=$(_zc link $dots/zconfig)
 assert_eq "${out##*$'\n'}" "rc=0" "link without ZCONFDIR"
 assert_eq "${ZCONFDIR:A}" "${dots:A}/zconfig" "link points to the folder"
 assert_eq "$(readlink $ZCONFDIR)" "${dots:A}/zconfig" "link target is absolute"
-assert_ok _has "$out" "Linked ~/.config/deep/zconfig → ~/dots/zconfig" "Run reload"
+assert_ok _has "$out" "Linked ~/.config/deep/zconfig → ~/dots/zconfig" "Open a new terminal"
 # The same link: nothing to do
 out=$(_zc link $dots/zconfig/)
 assert_eq "${out##*$'\n'}" "rc=0" "link to the same folder"

@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The state of the whole installation is shown by ${g}zinfo${x}.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="2.0.0"
+    [version]="2.0.1"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -64,7 +64,9 @@ local zconf_label=$REPLY
 # Usage: _zconfig_hint <kind>
 _zconfig_hint() {
     case $1 in
-        config|env)  printi "Open a new terminal, or run ${g}reload${x}, to apply the changes." ;;
+        # The values are exported, and ${NAME:-value} keeps the one that reload inherits
+        config)      printi "Open a new terminal to apply the changes (${g}reload${x} keeps the old values)." ;;
+        env)         printi "Open a new terminal, or run ${g}reload${x}, to apply the changes." ;;
         logout)      printi "The changes apply when a login shell exits." ;;
         lib|function) printi "Run ${g}reload_zconfig${x} to apply the changes." ;;
         *)           printi "Run ${g}reload${x} to apply the changes." ;;
@@ -242,7 +244,7 @@ _zconfig_link() {
     fi
     prints "Linked $zconf_label → $target_label."
     [[ -n $backup ]] && printi "Your previous configuration is in $backup_label."
-    printi "Run ${g}reload${x} to use it."
+    printi "Open a new terminal to use it (${g}reload${x} keeps the old values of zconfig.zsh)."
 }
 
 _zconfig_init() {
