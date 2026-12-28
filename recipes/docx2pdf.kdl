@@ -5,6 +5,7 @@ recipe id="docx2pdf" schema=1 {
     description "Convert DOCX files to PDF using Microsoft Word on macOS or Windows"
     homepage "https://github.com/AlJohri/docx2pdf"
     command "docx2pdf"
+    os "macos"
 
     dependencies {
         install id="python"

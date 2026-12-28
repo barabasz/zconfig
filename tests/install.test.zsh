@@ -324,6 +324,24 @@ print -l '#!/bin/sh' '[ "$1" = version ] && echo 3.11.2 || exit 80' > $stubs/das
 chmod +x $stubs/dasel
 local version_funcs=$(sed -n -e '/^cmd_exists() {/,/^}/p' -e '/^get_version() {/,/^}/p' $REPO_DIR/install.sh)
 assert_eq "$(PATH=$stubs:$PATH FUNCS=$version_funcs bash -c 'eval "$FUNCS"; get_version dasel')" "3.11.2" "dasel version"
+# A program that writes its default configuration even for --version
+print -r -- '#!/bin/sh
+dir=${XDG_CONFIG_HOME:-$HOME/.config}/writer
+mkdir -p "$dir" && : > "$dir/writer.yml"
+printf "%s\n" "$dir" >> "$HOME/runs"
+test "$1" = "$GOOD" && printf "writer version 3.1.0\n"' > $stubs/writer
+chmod +x $stubs/writer
+local version_home=$sandbox/version-home flag
+for flag in --version -V none; do
+    rm -rf $version_home
+    mkdir -p $version_home/.config $version_home/tmp
+    out=$(env -u XDG_CONFIG_HOME HOME=$version_home TMPDIR=$version_home/tmp GOOD=$flag PATH=$stubs:$PATH \
+        FUNCS=$version_funcs /bin/bash -c 'eval "$FUNCS"; get_version writer; printf "%s\n" "${XDG_CONFIG_HOME-unset}"')
+    [[ $flag == none ]] && assert_eq "$out" $'unknown\nunset' "no version" ||
+        assert_eq "$out" $'3.1.0\nunset' "version from $flag, and the variable only for the program"
+    assert_eq "$(print -rl -- $version_home/.config/*(DN) $version_home/tmp/*(DN))" "" "get_version leaves no files ($flag)"
+    assert_ok test -s $version_home/runs
+done
 
 ## Only the English locale is generated, and the timezone is left alone
 local locale_code=$(sed -n '/^configure_locales() {/,/^}/p' $REPO_DIR/install.sh)

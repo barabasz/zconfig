@@ -591,6 +591,38 @@ out=$(_za verify wrong)
 assert_ok _has "$out" "Unsupported schema: 2"
 assert_fail _has "$out" future
 
+## A program that writes its default configuration when it runs, as glow does
+_za_home dir
+autoload -Uz zwhat
+mkdir -p $repo/writer
+print mine > $repo/writer/writer.yml
+print -r -- '#!/bin/sh
+dir=${XDG_CONFIG_HOME:-$HOME/.config}/writer
+mkdir -p "$dir"
+test -e "$dir/writer.yml" || printf "default\n" > "$dir/writer.yml"
+printf "writer version 3.1.0\n"' > $stubs/writer
+chmod +x $stubs/writer
+rehash
+_za_recipe writer '"command": "writer", "install": {"package": "writer"}'
+mkdir -p $sandbox/packages/brew
+: > $sandbox/packages/brew/writer
+# Installed, not linked: these do not run it
+local action
+for action in "-t install" "-t upgrade" upgrade "status"; do
+    out=$(_za ${=action} writer)
+    assert_eq "${out##*$'\n'}" "rc=0" "$action of an unlinked program"
+    assert_fail test -e $CONFDIR/writer
+    assert_fail _has "$out" 3.1.0
+done
+out=$(_za install writer)
+assert_eq "${out##*$'\n'}" "rc=0" "install of an unlinked program"
+assert_eq "$(readlink $CONFDIR/writer):$(cat $CONFDIR/writer/writer.yml)" "$DOTSDIR/writer:mine" "its configuration is linked"
+assert_eq "$(print -rl -- $CONFDIR/writer.bak*(DN))" "" "there was nothing to back up"
+assert_ok _has "${out#*Result}" "3.1.0"
+assert_fail _has "${out%%Result*}" 3.1.0
+assert_ok _has "$(_za upgrade writer)" "3.1.0"
+rm -f $sandbox/packages/brew/writer $sandbox/log
+
 ## A circle ends with an error
 _za_bundle wrong '"name": "Wrong"' round
 _za_bundle round '"name": "Round"' wrong

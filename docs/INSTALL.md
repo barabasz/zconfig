@@ -142,9 +142,12 @@ zupdate -r    # Update only zconfig repository
 zupdate -d    # Update only your dotfiles
 zupdate -S    # Synchronize your dotfiles in both directions
 zupdate -p    # Update only plugins
-zupdate -s    # Update system packages (brew/apt)
+zupdate -s    # Update system packages
 zupdate -n    # Update zconfig without reloading it in the current shell
 ```
+
+System packages are those of Homebrew on macOS. On Linux they are those of `apt` and, if it is
+installed, of Homebrew. `zupdate -b` and `zupdate -A` choose one manager.
 
 When the update pulls zconfig changes, `zupdate` reloads `functions/` and `lib/`
 in the current shell (via `reload_zconfig`), so new versions work right away.

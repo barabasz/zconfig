@@ -13,13 +13,13 @@ local -A _fn=(
             After pulling zconfig changes, functions and lib are reloaded in the current shell.
             Startup files changed by an installer (e.g. conda init) stop the zconfig update.
             With ${p}-c${x}/${p}--check${x} it only checks the same choice for updates and changes nothing."
-    [version]="0.11.1"
+    [version]="0.12.0"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
-    [notes]="System packages: brew on macOS, apt on Linux.
+    [notes]="System packages: brew on macOS, apt and, if installed, brew on Linux.
             --check returns 0 when everything is confirmed up to date, and 1 when there are
             updates, dotfiles that are not committed or pushed, or something that could not
             be checked (the output says what).
@@ -34,9 +34,9 @@ local -a _fn_opts=(
     "sync|S|Synchronize only your dotfiles: commit, download and push"
     "check|c|Only check for updates, change nothing"
     "plugins|p|Update only zsh plugins"
-    "brew|b|Update only Homebrew packages (macOS)"
+    "brew|b|Update only Homebrew packages"
     "apt|A|Update only apt packages (Linux)"
-    "system|s|Update only system packages (brew or apt)"
+    "system|s|Update only system packages (brew, on Linux also apt)"
     "no-reload|n|Do not reload zconfig in the current shell after update"
     "quiet|q|Quieter output (suppress verbose messages)"
 )
@@ -46,7 +46,7 @@ local -a _fn_examples=(
     "zupdate -S|Commit your dotfiles, download and push"
     "zupdate -a|Update everything"
     "zupdate -p|Update only plugins"
-    "zupdate -s|Update system packages (brew/apt)"
+    "zupdate -s|Update system packages (brew, apt)"
     "zupdate -r -p|Update zconfig and plugins"
     "zupdate -c|Check zconfig and your dotfiles for updates"
     "zupdate -c -a|Check everything for updates"
@@ -69,10 +69,14 @@ local update_plugins=$(( ${+opts[plugins]} ))
 local update_brew=$(( ${+opts[brew]} ))
 local update_apt=$(( ${+opts[apt]} ))
 
-# -s/--system expands to brew (macOS) or apt (Linux)
-if (( ${+opts[system]} )); then
+# The package managers of --system and --all. The installer uses both on Linux, but
+# Homebrew is optional there, so its absence is not a problem
+if (( update_all || ${+opts[system]} )); then
     [[ $OSTYPE == darwin* ]] && update_brew=1
-    [[ $OSTYPE == linux* ]] && update_apt=1
+    if [[ $OSTYPE == linux* ]]; then
+        update_apt=1
+        (( ${+commands[brew]} )) && update_brew=1
+    fi
 fi
 
 if (( sync_dots && ${+opts[check]} )); then
@@ -733,13 +737,14 @@ if (( ${+opts[check]} )); then
     if (( update_all || update_plugins )); then
         _zupdate_check_plugins || (( unconfirmed++ ))
     fi
-    # As for the updates: with --all only the package manager of this system
-    if (( update_brew )) || { (( update_all )) && [[ $OSTYPE == darwin* ]] }; then
-        _zupdate_check_brew || (( unconfirmed++ ))
-    fi
-    if (( update_apt )) || { (( update_all )) && [[ $OSTYPE == linux* ]] }; then
+    if (( update_apt )); then
         _zupdate_check_apt || (( unconfirmed++ ))
     fi
+
+    if (( update_brew )); then
+        _zupdate_check_brew || (( unconfirmed++ ))
+    fi
+
     if (( ${+functions[_check_system_settings]} )) && ! _check_system_settings; then
         local message
         for message in "${reply[@]}"; do
@@ -777,16 +782,13 @@ if (( update_all || update_plugins )); then
     _zupdate_plugins || (( errors++ ))
 fi
 
-if (( update_all || update_brew )); then
-    if [[ $OSTYPE == darwin* ]] || (( update_brew )); then
-        _zupdate_brew || (( errors++ ))
-    fi
+# apt first, because it can ask for the sudo password
+if (( update_apt )); then
+    _zupdate_apt || (( errors++ ))
 fi
 
-if (( update_all || update_apt )); then
-    if [[ $OSTYPE == linux* ]] || (( update_apt )); then
-        _zupdate_apt || (( errors++ ))
-    fi
+if (( update_brew )); then
+    _zupdate_brew || (( errors++ ))
 fi
 
 # The timezone and locale of the settings, unless those may be half-way

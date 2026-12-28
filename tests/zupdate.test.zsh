@@ -98,6 +98,68 @@ else
     unhash brew
 fi
 
+## The package managers of --system and --all on each system, all of them stand-ins
+mkdir -p $tmp/bin $tmp/bin-brew
+print -r -- '#!/bin/sh
+printf "%s\n" "brew $1" >> "$PM_LOG"
+test "$PM_FAIL" != brew' > $tmp/bin-brew/brew
+print -r -- '#!/bin/sh
+for last in "$@"; do :; done
+printf "%s\n" "${0##*/} $last" >> "$PM_LOG"' > $tmp/bin/apt-get
+cp $tmp/bin/apt-get $tmp/bin/apt
+print -r -- '#!/bin/sh
+exec env "$@"' > $tmp/bin/sudo
+print -r -- '#!/bin/sh' > $tmp/bin/sync
+chmod +x $tmp/bin/* $tmp/bin-brew/*
+# Usage: _zu_pm <OSTYPE> <brew: 1|0> <args>
+# Sets out, and pms to the managers that ran, in order
+_zu_pm() {
+    local system=$1 with_brew=$2
+    shift 2
+    export PM_LOG=$tmp/pm.log
+    : > $PM_LOG
+    out=$(
+        # A link to git, because a real brew can be next to it
+        ln -sf $real_git $tmp/bin/git
+        path=($tmp/bin /usr/bin /bin)
+        (( with_brew )) && path=($tmp/bin-brew $path)
+        rehash
+        OSTYPE=$system DOTSDIR=$tmp/none
+        _apply_system_settings() { : }
+        _check_system_settings() { : }
+        _zu "$@"
+    )
+    pms=(${(f)"$(cat $PM_LOG)"})
+    pms=(${(u)pms%% *})
+}
+local real_git=${commands[git]:A} option
+local -a pms
+for option in -s -a; do
+    _zu_pm linux-gnu 1 $option -n
+    assert_eq "${out##*$'\n'}:$pms" "rc=0:apt-get brew" "$option on Linux"
+    _zu_pm linux-gnu 0 $option -n
+    assert_eq "${out##*$'\n'}:$pms" "rc=0:apt-get" "$option on Linux without Homebrew"
+    assert_fail eval '[[ $out == *Homebrew* ]]'
+    _zu_pm darwin27 1 $option -n
+    assert_eq "${out##*$'\n'}:$pms" "rc=0:brew" "$option on macOS"
+    # The state of apt depends on the machine, so only what was checked
+    _zu_pm linux-gnu 1 -c $option
+    assert_ok eval '[[ $out == *"Checking apt packages"*"Homebrew packages are up to date"* ]]'
+    _zu_pm linux-gnu 0 -c $option
+    assert_ok eval '[[ $out == *"Checking apt packages"* && $out != *Homebrew* ]]'
+    _zu_pm darwin27 1 -c $option
+    assert_eq "${out##*$'\n'}:$pms" "rc=0:brew" "check $option on macOS"
+done
+_zu_pm linux-gnu 1 -b
+assert_eq "$pms" brew "-b on Linux"
+_zu_pm linux-gnu 1 -A
+assert_eq "$pms" apt-get "-A on Linux"
+_zu_pm linux-gnu 0 -b
+assert_eq "${out##*$'\n'}" "rc=1" "-b without Homebrew"
+assert_ok eval '[[ $out == *"Homebrew is not installed"* ]]'
+PM_FAIL=brew _zu_pm linux-gnu 1 -s
+assert_eq "${out##*$'\n'}" "rc=1" "a failure of Homebrew on Linux"
+
 ## --repo updates zconfig; the old --config is gone
 out=$(_zu -r -n)
 assert_eq "${out##*$'\n'}" "rc=0" "--repo updates"
@@ -106,4 +168,5 @@ out=$(_zu --config)
 assert_eq "${out##*$'\n'}" "rc=2" "--config is no longer an option"
 
 rm -rf $tmp
-unfunction _zu _zu_state
+unset PM_LOG
+unfunction _zu _zu_state _zu_pm

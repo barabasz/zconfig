@@ -56,6 +56,8 @@ The first run of [`zdotfiles`](INSTALL.md#dotfiles-repository) calls `link` for 
 
 `--test` shows what would be done and changes nothing.
 
+`install` and `upgrade` show the version of the application at the end, and only when its links are in place: showing it runs the program, which can write its default configuration.
+
 `--quiet` hides routine output; the output of a failed child command is still shown. Nested recipes always run quietly.
 
 Without a recipe, `install` only suggests what to do: a similar ID, the command of the package manager, and `zconfig recipe <app>`.

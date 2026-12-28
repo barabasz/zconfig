@@ -27,7 +27,7 @@
 
 ## Configuration
 
-SCRIPT_VERSION="0.12.1"
+SCRIPT_VERSION="0.12.2"
 SCRIPT_DATE="2026-12-28"
 ZCONFIG_REPO="https://github.com/barabasz/zconfig.git"
 ZSHENV_LINK="$HOME/.zshenv"
@@ -290,22 +290,22 @@ get_version() {
     local cmd="$1"
     cmd_exists "$cmd" || { echo "unknown"; return 1; }
 
-    local output
-    if [[ "$cmd" == "7zz" || "$cmd" == "7z" ]]; then
-        # 7-Zip has no --version flag; its info command prints the banner.
-        output=$("$cmd" i 2>/dev/null) || { echo "unknown"; return 1; }
-    elif [[ "$cmd" == "tmux" ]]; then
-        # -v enables verbose logging; only -V reports tmux's version.
-        output=$("$cmd" -V 2>/dev/null) || { echo "unknown"; return 1; }
-    elif [[ "$cmd" == "dasel" ]]; then
-        # dasel has no version flags, only a subcommand.
-        output=$("$cmd" version 2>/dev/null) || { echo "unknown"; return 1; }
-    else
-        output=$("$cmd" --version 2>/dev/null) || \
-        output=$("$cmd" -v 2>/dev/null) || \
-        output=$("$cmd" -V 2>/dev/null) || \
-        { echo "unknown"; return 1; }
-    fi
+    local flag flags="--version -v -V"
+    case "$cmd" in
+        7zz|7z) flags="i" ;;       # No --version flag; its info command prints the banner
+        tmux)   flags="-V" ;;      # -v enables verbose logging
+        dasel)  flags="version" ;; # No version flags, only a subcommand
+    esac
+
+    # Some programs (glow) write their default configuration even for --version, and
+    # zdotfiles would find it in the place of its link: let them write it elsewhere
+    local config_dir output="" found=""
+    config_dir=$(mktemp -d "${TMPDIR:-/tmp}/zconfig-version.XXXXXX") || { echo "unknown"; return 1; }
+    for flag in $flags; do
+        output=$(XDG_CONFIG_HOME="$config_dir" "$cmd" "$flag" 2>/dev/null) && found=1 && break
+    done
+    rm -rf "$config_dir"
+    [[ -n "$found" ]] || { echo "unknown"; return 1; }
 
     # Extract version number from any line
     local version
