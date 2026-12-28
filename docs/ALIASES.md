@@ -91,9 +91,17 @@ On a terminal, `ls` and `cat` use eza and bat. In a pipe, a redirection or a her
 | `brewu` | `zupdate --brew; brew doctor` | `brew` | Update Homebrew packages, then check Homebrew |
 | `cal` | `cal_months` | `cal` | Three months; with arguments, plain cal |
 | `date` | `gdate` | `gdate` | GNU date |
-| `sed` | `gsed` | `gsed` | GNU sed, on macOS |
 | `mc` | `mc --nosubshell` | `mc` | Midnight Commander without a subshell |
 | `omp` | `oh-my-posh` | `oh-my-posh` | Oh My Posh |
+
+## System-specific
+
+| Alias | Runs | Needs | Description |
+|-------|------|-------|-------------|
+| `o` | `open` |  | Open a file, directory or URL in its application (macOS) |
+| `flushdns` | `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder` |  | Clear the DNS cache (macOS) |
+| `sed` | `gsed` | `gsed` | GNU sed (macOS) |
+| `flushdns` | `sudo resolvectl flush-caches` | `resolvectl` | Clear the DNS cache (Linux) |
 
 ## zoxide
 
