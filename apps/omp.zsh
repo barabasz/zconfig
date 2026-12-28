@@ -20,5 +20,11 @@ else
         "${commands[oh-my-posh]}" -- oh-my-posh init zsh
 fi
 
+# oh-my-posh keys the init script in its own cache by version and config, not by
+# its path: after a move, e.g. from ~/.local/bin to Homebrew, the script of the
+# same version still names the old executable, so the prompt fails once that is
+# removed. All uses are in functions, which run later: point them to PATH.
+(( ${+_omp_executable} )) && _omp_executable=${commands[oh-my-posh]}
+
 # Shell files tracking - keep at the end
 zfile_track_end ${0:A}

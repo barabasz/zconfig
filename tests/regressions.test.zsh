@@ -380,6 +380,23 @@ ssh_out=$(env -u SSH_AUTH_SOCK CONFDIR=$ssh_home REPO=$REPO_DIR zsh -fc '
 assert_eq "$ssh_out" "0" "apps/ssh.zsh does not export non-existent socket"
 rm -rf $ssh_home
 
+## apps/omp.zsh uses the oh-my-posh in PATH, whatever its own cached init names
+# oh-my-posh reuses its init script for the same version, even from another path
+local omp_tmp=$(mktemp -d)
+mkdir -p $omp_tmp/bin $omp_tmp/apps
+print -r -- '#!/bin/sh
+printf "%s\n" "_omp_executable=\$'"'"'/old/.local/bin/oh-my-posh'"'"'" "_omp_get() { print -r -- \$_omp_executable }"' \
+    > $omp_tmp/bin/oh-my-posh
+chmod +x $omp_tmp/bin/oh-my-posh
+local omp_out
+omp_out=$(env PATH=$omp_tmp/bin:$PATH ZSH_CACHE_DIR=$omp_tmp/cache ZSH_APPS_DIR=$omp_tmp/apps REPO=$REPO_DIR zsh -fc '
+    source $REPO/tests/run.zsh --lib-only
+    source $REPO/apps/omp.zsh; _omp_get
+    source $REPO/apps/omp.zsh; _omp_get
+' 2>&1)
+assert_eq "$omp_out" "$omp_tmp/bin/oh-my-posh"$'\n'"$omp_tmp/bin/oh-my-posh" "apps/omp.zsh: the prompt calls the oh-my-posh in PATH, also from the cache"
+rm -rf $omp_tmp
+
 ## inc/path.zsh respects custom CARGO_HOME
 local cargo_home=$(mktemp -d)
 mkdir -p $cargo_home/bin
