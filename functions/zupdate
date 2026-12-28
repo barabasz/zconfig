@@ -10,9 +10,9 @@ local -A _fn=(
             After pulling zconfig changes, functions and lib are reloaded in the current shell.
             Startup files changed by an installer (e.g. conda init) stop the zconfig update.
             With ${p}-c${x}/${p}--check${x} it only checks the same choice for updates and changes nothing."
-    [version]="0.9.0"
+    [version]="0.9.1"
     [created]="2025"
-    [modified]="2026-12-27"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
@@ -262,7 +262,8 @@ _zupdate_reload() {
     local -a changed=("${(@f)$(git -C "$zdir" diff --name-only "$old_head" "$new_head" 2>/dev/null)}")
     local -a startup=(${(M)changed:#(.z(shenv|profile|shrc|login|logout)|(inc|apps)/*.zsh|plugins/*.zsh)})
     if (( ${#startup} )); then
-        printw "Startup files changed: ${startup[*]}"
+        # Information, not a problem: unlike startup files changed by an installer
+        printi "The update changed files read at shell startup: ${startup[*]}"
         printi "Run ${c}reload${x} to apply them (functions and lib are already reloaded)."
     fi
     return 0

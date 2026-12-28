@@ -117,7 +117,7 @@ if (( $+commands[git] )); then
     zupdate >$tmp/out 2>&1
     local out=$(<$tmp/out)
     assert_eq "$(rlup)" up2 "function reloaded after zupdate"
-    assert_eq "${${out:#*Startup files changed: inc/x.zsh*}:-match}" match "startup file change reported"
+    assert_eq "${${out:#*"The update changed files read at shell startup: inc/x.zsh"*}:-match}" match "startup file change reported"
     assert_eq "${${out:#*zconfig reloaded*}:-match}" match "reload reported"
 
     # Nothing pulled: no reload
