@@ -312,4 +312,62 @@ local start_out=$(ZDOTDIR=$sandbox/other PATH=$sandbox/fakebin:$PATH FUNCS=$star
 ')
 assert_eq "${${(f)start_out}[-1]}" unset "exec zsh drops ZDOTDIR of the calling shell"
 
+
+## oh-my-posh is installed with Homebrew, and a failure stops the installer
+local omp_code=$(sed -n '/^install_omp() {/,/^}/p' $REPO_DIR/install.sh)
+mkdir -p $sandbox/omp/brew/bin $sandbox/omp/local
+print -r -- '#!/bin/sh' > $sandbox/omp/local/oh-my-posh
+cp $sandbox/omp/local/oh-my-posh $sandbox/omp/brew/bin/oh-my-posh
+chmod +x $sandbox/omp/local/oh-my-posh $sandbox/omp/brew/bin/oh-my-posh
+
+# Usage: _omp_run [VAR=value]...
+# LISTED=1: the formula is installed; FAIL=1: brew install fails; LOCAL=1: another
+# copy is in PATH, after that of Homebrew. Prints the brew calls and the
+# messages, then the status
+_omp_run() {
+    env "$@" PATH=$sandbox/omp/brew/bin:/usr/bin:/bin FUNCS=$omp_code HOMEBREW_PREFIX=$sandbox/omp/brew \
+        LOCALBIN=$sandbox/omp/local \
+        DEBUGLOG=$sandbox/omp.log bash -c '
+        eval "$FUNCS"
+        [[ -n "$LOCAL" ]] && PATH="$PATH:$LOCALBIN"
+        print_header() { :; }; fmt_version() { :; }
+        print_success() { echo "success: $1"; }; print_warning() { echo "warning: $1"; }
+        print_error() { echo "error: $1"; }
+        track_skip() { echo "skip: $1"; }; track_install() { echo "install: $1"; }
+        spin() { shift; "$@"; }
+        brew() {
+            printf "brew: %s\n" "$*"
+            case "$1" in
+                list) [[ -n "$LISTED" ]] ;;
+                install) [[ -z "$FAIL" ]] ;;
+            esac
+        }
+        c= g= x=
+        install_omp && printf "rc=0\n" || printf "rc=1\n"
+    ' 2>&1
+}
+
+out=$(_omp_run LISTED=1)
+assert_ok _has_line "$out" "skip: oh-my-posh"
+assert_eq "${#${(@M)${(@f)out}:#brew: install*}}" 0 "an installed formula is not installed again"
+assert_ok _has_line "$out" "rc=0"
+out=$(_omp_run)
+assert_ok _has_line "$out" "brew: install oh-my-posh"
+assert_ok _has_line "$out" "install: oh-my-posh"
+assert_ok _has_line "$out" "rc=0"
+assert_eq "${#${(@M)${(@f)out}:#warning: Another*}}" 0 "the copy of Homebrew is no other copy"
+# Only a copy outside Homebrew: brew installs it all the same, and the copy stays
+out=$(_omp_run LOCAL=1)
+assert_ok _has_line "$out" "brew: install oh-my-posh"
+assert_ok _has_line "$out" "warning: Another oh-my-posh is not used and can be removed: rm $sandbox/omp/local/oh-my-posh"
+assert_ok _has_line "$out" "rc=0"
+assert_eq "$(ls $sandbox/omp/local)" "oh-my-posh" "the other copy is not removed"
+out=$(_omp_run FAIL=1)
+assert_ok _has_line "$out" "error: Failed to install oh-my-posh (see $sandbox/omp.log)"
+assert_ok _has_line "$out" "rc=1"
+# main stops on a failure, and no install script is left
+local main_code=$(sed -n '/^main() {/,/^}/p' $REPO_DIR/install.sh)
+assert_ok _has_line "$main_code" "    install_omp || return 1"
+assert_fail grep -q -e OHMYPOSH -e ohmyposh.dev/install $REPO_DIR/install.sh
+
 rm -rf $sandbox

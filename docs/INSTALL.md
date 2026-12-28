@@ -26,7 +26,7 @@ The installer will:
 5. Install `git`
 6. Install Homebrew (if not present)
 7. Install utilities: `bat`, `curl`, `dasel`, `dig`, `eza`, `fzf`, `gh`, `glow`, `grep`, `htop`, `kitty-terminfo`, `lsof`, `man`, `sed`, `tldr`, `tmux`, `tput`, `yazi`, `yq`, `zoxide`, `zsh`
-8. Install `oh-my-posh` prompt theme engine
+8. Install `oh-my-posh`, the prompt engine, with Homebrew (like `git` and Homebrew, it is part of zconfig, and a failure stops the installer)
 9. Clone the repository to a staging directory
 10. Replace any existing installation (backup/remove) with the new clone
 11. Create symlink `~/.zshenv` → `~/.local/share/zconfig/.zshenv`

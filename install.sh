@@ -12,7 +12,7 @@
 #  5. Installing Homebrew (if not present)
 #  6. Installing extra utilities like 7-Zip, eza, fzf, etc.
 #  7. Installing the Z shell itself
-#  8. Installing oh-my-posh prompt theme engine
+#  8. Installing oh-my-posh, the prompt engine, with Homebrew
 #  9. Cloning the zconfig repository to a staging directory
 # 10. Replacing any existing installation (backup/remove) with the new clone
 # 11. Creating symlink ~/.zshenv -> ~/.local/share/zconfig/.zshenv
@@ -24,8 +24,8 @@
 
 ## Configuration
 
-SCRIPT_VERSION="0.9.2"
-SCRIPT_DATE="2026-12-27"
+SCRIPT_VERSION="0.10.0"
+SCRIPT_DATE="2026-12-28"
 ZCONFIG_REPO="https://github.com/barabasz/zconfig.git"
 ZSHENV_LINK="$HOME/.zshenv"
 
@@ -70,7 +70,6 @@ TOTAL_STEPS=10
 STEP_NUM=0
 
 URL_HOMEBREW="https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"
-URL_OHMYPOSH="https://ohmyposh.dev/install.sh"
 
 # Interactive mode (0 = automatic, 1 = ask questions)
 INTERACTIVE=${INTERACTIVE:-0}
@@ -1219,45 +1218,31 @@ install_git() {
 install_omp() {
     print_header "Installing oh-my-posh"
 
-    # Check common locations
-    if cmd_exists oh-my-posh || [[ -x "$XDG_BIN_HOME/oh-my-posh" ]]; then
-        local omp_ver
-        omp_ver=$(oh-my-posh --version 2>/dev/null || "$XDG_BIN_HOME/oh-my-posh" --version 2>/dev/null)
-        print_success "${g}oh-my-posh${x} is available${omp_ver:+ (${c}${omp_ver}${x})}"
+    # The formula itself, not any oh-my-posh in PATH: like git and Homebrew,
+    # it is part of zconfig, and zupdate keeps it current through brew
+    if brew list --formula oh-my-posh &>/dev/null; then
+        print_success "${g}oh-my-posh${x} is available$(fmt_version oh-my-posh)"
         track_skip "oh-my-posh"
-        return 0
-    fi
-
-    # Not found - install it
-    print_warning "${g}oh-my-posh${x} is not installed"
-
-    # Keep downloaded code out of the debug log; preserve download failures.
-    local omp_installer omp_status=0
-    omp_installer=$(mktemp "${TMPDIR:-/tmp}/omp-install.XXXXXX") || {
-        print_warning "Failed to create ${g}oh-my-posh${x} installer file (non-critical)"
-        FAILED_TOOLS+=("oh-my-posh")
-        return 0
-    }
-    if ! curl -fsSL "$URL_OHMYPOSH" -o "$omp_installer"; then
-        rm -f "$omp_installer"
-        print_warning "Failed to download ${g}oh-my-posh${x} installer (non-critical)"
-        FAILED_TOOLS+=("oh-my-posh")
-        return 0
-    fi
-
-    spin "Installing oh-my-posh..." bash "$omp_installer" -d "$XDG_BIN_HOME" || omp_status=$?
-    rm -f "$omp_installer"
-    if [[ "$omp_status" -eq 0 && -x "$XDG_BIN_HOME/oh-my-posh" ]]; then
-        local omp_ver
-        omp_ver=$("$XDG_BIN_HOME/oh-my-posh" --version 2>/dev/null)
-        print_success "${g}oh-my-posh${x} installed${omp_ver:+ (${c}${omp_ver}${x})}"
-        track_install "oh-my-posh"
-        return 0
     else
-        print_warning "Failed to install ${g}oh-my-posh${x} (non-critical; see $DEBUGLOG)"
-        FAILED_TOOLS+=("oh-my-posh")
-        return 0
+        print_warning "${g}oh-my-posh${x} is not installed with Homebrew"
+        if spin "Installing oh-my-posh via brew..." brew install oh-my-posh; then
+            hash -r
+            print_success "${g}oh-my-posh${x} installed$(fmt_version oh-my-posh)"
+            track_install "oh-my-posh"
+        else
+            print_error "Failed to install ${g}oh-my-posh${x} (see ${c}$DEBUGLOG${x})"
+            return 1
+        fi
     fi
+
+    # A copy from elsewhere, e.g. installed by its own script, is left alone:
+    # the bin directory of Homebrew comes first in PATH, so it is not used
+    local copy
+    while IFS= read -r copy; do
+        [[ -n "$copy" && "$copy" != "${HOMEBREW_PREFIX:-/nonexistent}"/* ]] || continue
+        print_warning "Another ${g}oh-my-posh${x} is not used and can be removed: ${g}rm $copy${x}"
+    done < <(type -ap oh-my-posh)
+    return 0
 }
 
 minimize_login_info() {
@@ -1658,7 +1643,7 @@ main() {
     install_git || return 1
     install_homebrew || return 1
     install_extra_utils || return 1
-    install_omp
+    install_omp || return 1
 
     # Cloning zconfig repository
     clone_repository || return 1
