@@ -1,0 +1,10 @@
+/- kdl-version 2
+
+recipe id="glow" schema=1 {
+    name "Glow"
+    description "Markdown viewer for the terminal"
+    homepage "https://github.com/charmbracelet/glow"
+    command "glow"
+
+    install package="glow"
+}
