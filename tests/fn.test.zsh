@@ -91,3 +91,53 @@ for content in _fn_usage _fn_usage_short; do
     assert_eq "${${(M)late_out:#*--help*}:+ok}" ok "$content still knows --help"
 done
 unfunction fndecl fnbare fnouter fnlate
+
+## fn.zsh: everything after the first -- is positional, as it is
+fnsep() {
+    local -A _fn=([info]="test" [version]="1.0.0")
+    local -a _fn_args=("a|A|o" "b|B|o" "c|C|o") _fn_opts=("num|n|Number|n|integer" "flag|f|Flag")
+    local -a _fn_commands=() _fn_examples=()
+    local -A opts=() args=()
+    _fn_init "$@" || return $REPLY
+    print -r -- "${#args}|${args[a]-}|${args[b]-}|${args[c]-}|${opts[num]-}|${+opts[flag]}"
+}
+assert_out "1|--help||||0" fnsep -- --help
+assert_out "3|-h|-xyz|--version||0" fnsep -- -h -xyz --version
+assert_out "3|x|--|-f|5|1" fnsep -n 5 x -f -- -- -f
+assert_out "3|| a  b |||0" fnsep -- "" " a  b " ""
+assert_out "2||x|||0" fnsep "" -- x
+assert_out "0|||||0" fnsep --
+assert_rc 2 fnsep -n -- 5
+assert_rc 2 fnsep --num -- 5
+assert_rc 2 fnsep --unknown -- x
+assert_rc 2 fnsep -- a b c d
+
+## fn.zsh: a usage error comes before a missing command, and nothing leaks
+fnreq() {
+    local -A _fn=([info]="test" [version]="1.0.0" [required]="no-such-command-zz")
+    local -a _fn_args=("num|Number|r|integer") _fn_opts=() _fn_commands=() _fn_examples=()
+    local -A opts=() args=()
+    _fn_init "$@" || return $REPLY
+}
+assert_rc 2 fnreq --no-such-option
+assert_rc 2 fnreq
+assert_rc 2 fnreq x
+assert_rc 1 fnreq 5
+assert_rc 0 fnreq --help
+assert_rc 0 fnreq --version
+typeset -g arg_spec=mine
+fnsep x >/dev/null
+assert_eq "$arg_spec" mine "_fn_init keeps arg_spec of the shell"
+unset arg_spec
+unfunction fnsep fnreq
+
+## fntest: its own examples work
+fpath=($REPO_DIR/functions $fpath)
+autoload -Uz fntest
+local -a fn_examples=(${(M)${(f)"$(fntest --help)"}:#  fntest *.(txt|csv)*})
+assert_eq "${#fn_examples}" 3 "fntest: examples found"
+local fn_example
+for fn_example in $fn_examples; do
+    assert_rc 0 ${=${fn_example%% - *}}
+done
+unfunction fntest

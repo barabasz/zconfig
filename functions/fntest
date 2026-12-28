@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Test function demonstrating fn.zsh library"
     [desc]="fntest function. This function is intended to showcase how to use the
             fn.zsh library for parsing command-line options and arguments in Zsh scripts."
-    [version]="0.2.0"
+    [version]="0.2.1"
     [created]="2025"
-    [modified]="2026-02-02"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="This is a test function and does not perform any real operations.
@@ -36,9 +36,9 @@ local -a _fn_opts=(
 )
 
 local -a _fn_examples=(
-    "fntest input.txt|Basic usage with input file only"
-    "fntest -c 8 input.txt output.txt"
-    "fntest --force --quiet data.csv results.csv"
+    "fntest input.txt 3|Basic usage with the required arguments only"
+    "fntest -c 8 input.txt 3 output.txt"
+    "fntest --force --quiet data.csv 3 results.csv"
 )
 
 ## Initialize

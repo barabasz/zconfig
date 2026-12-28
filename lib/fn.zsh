@@ -999,6 +999,7 @@ _fn_version() {
 #
 # Return codes (via $REPLY when _fn_init returns non-zero):
 #   0 - clean exit (help/version was shown)
+#   1 - a required command is missing
 #   2 - user input error (invalid option, missing argument, wrong type)
 #   3 - definition error (invalid _fn_args or _fn_opts specification)
 #
@@ -1112,6 +1113,15 @@ _fn_init() {
     # For help printed when _fn_opts is hidden or not declared by the caller
     _fn[_opts]=${(F)_fn_opts}
 
+    # Everything after the first -- is positional, as it is: set it aside before
+    # anything looks for options
+    local -a literal_args=()
+    local -i sep=${argv[(ie)--]}
+    if (( sep <= ARGC )); then
+        literal_args=( "${(@)argv[sep+1,-1]}" )
+        set -- "${(@)argv[1,sep-1]}"
+    fi
+
     # Pre-scan for -h/--help and -v/--version (priority over other parsing)
     # This ensures help/version work even if placed after options that expect values
     local _prescan_arg
@@ -1132,9 +1142,6 @@ _fn_init() {
     # Validate definitions before processing
     _fn_validate_args || { REPLY=3; return 3; }
     _fn_validate_opts || { REPLY=3; return 3; }
-
-    # Check required commands
-    _fn_check_required || { REPLY=1; return 1; }
 
     local -A parsed_opts=()
     local -a remaining_args=()
@@ -1174,15 +1181,9 @@ _fn_init() {
 
     # Preprocess arguments: expand grouped flags, handle -opt=value
     local -a processed_args=()
-    local arg char rest skip_next=0
+    local arg char rest
 
     for arg in "$@"; do
-        if (( skip_next )); then
-            processed_args+=( "$arg" )
-            skip_next=0
-            continue
-        fi
-
         # Long option
         if [[ "$arg" == --* ]]; then
             if ! _fn_has_opts; then
@@ -1267,28 +1268,15 @@ _fn_init() {
         REPLY=2; return 2
     fi
 
-    remaining_args=( "$@" )
-
-    # Remove -- separator and check for any remaining unknown options
-    local -a clean_args=()
-    local found_separator=0
-    for arg in "${remaining_args[@]}"; do
-        if [[ "$arg" == "--" ]]; then
-            found_separator=1
-            continue
-        fi
-        if (( found_separator )); then
-            clean_args+=( "$arg" )
-        elif [[ "$arg" == --* ]]; then
-            # Unknown long option (short ones caught in preprocessor)
+    # Unknown long options (short ones are caught in the preprocessor)
+    for arg in "$@"; do
+        if [[ "$arg" == --* ]]; then
             printe "Unknown option: ${arg}"
             _fn_usage_short >&2
             REPLY=2; return 2
-        else
-            clean_args+=( "$arg" )
         fi
     done
-    remaining_args=( "${clean_args[@]}" )
+    remaining_args=( "$@" "${literal_args[@]}" )
 
     # Normalize to long names (long is always the key in $opts)
     # Format: long|short|description|arg_name|type
@@ -1346,11 +1334,13 @@ _fn_init() {
         REPLY=2; return 2
     fi
 
+    local arg_spec
+
     # Check: not enough arguments
     if (( got_args < min_args )); then
         if (( min_args == 1 && got_args == 0 )); then
             # Special case: single missing required argument - show its name
-            local missing_name arg_spec
+            local missing_name
             for arg_spec in "${_fn_args[@]}"; do
                 if ! _fn_is_arg_optional "$arg_spec"; then
                     missing_name="${arg_spec%%|*}"
@@ -1413,6 +1403,9 @@ _fn_init() {
         _fn_usage_short >&2
         REPLY=2; return 2
     fi
+
+    # Last, so that a usage error is reported also without the required commands
+    _fn_check_required || { REPLY=1; return 1; }
 
     # Success - set caller's variables directly
     local k

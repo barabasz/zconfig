@@ -53,7 +53,7 @@ local -A _fn=(
 | `info`     | One-line description (help header)       | `-h/--help` |
 | `desc`     | Multi-line description                   | `-h/--help` |
 | `notes`    | Additional notes (after Examples)        | `-h/--help` |
-| `required` | Space-separated list of required commands | auto-check on init |
+| `required` | Space-separated list of required commands | [auto-check on init](#required-commands) |
 | `author`   | Author name (shown in footer with ©)     | - |
 | `created`  | Creation date YYYY-MM-DD (year for ©)    | - |
 | `modified` | Modified date YYYY-MM-DD (shown in footer) | - |
@@ -154,6 +154,16 @@ if (( ${+opts[force]} )); then
     print "Force mode enabled"
 fi
 ```
+
+### The `--` Separator
+
+Everything after the first `--` is a positional argument, exactly as given: options, `--help`, empty strings, and also another `--`.
+
+```zsh
+ftype -- --help      # the argument "--help", not the help
+```
+
+An option that needs a value cannot take it from behind the separator: `myfunc --cycles -- 5` is a usage error.
 
 ## Examples (_fn_examples)
 
@@ -522,7 +532,7 @@ local -A _fn=(
 )
 ```
 
-If any required command is missing, `_fn_init` will:
+The commands are checked last, so help, version and usage errors (exit code 2) do not depend on them. If any required command is missing, `_fn_init` will:
 1. Print an error listing the missing commands
 2. Suggest installation command (auto-detects brew or apt)
 3. Return with exit code 1
