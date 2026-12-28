@@ -6,7 +6,7 @@ zfile_track_start ${0:A}
 
 ##
 # Git repository helpers: discovery, parallel fetch, status parsing (used by zgit)
-# and update checks (used by zupdate and zconfig)
+# update checks (used by zupdate and zinfo) and addresses (used by zdotfiles)
 # Depends on: git, varia.zsh (run_timeout), files.zsh (get_file_mtime)
 ##
 
@@ -37,6 +37,66 @@ get_git_repos() {
     done
     (( ${#reply} )) || return 1
     print -rl -- $reply
+}
+
+# Get the top directory of the git working tree in which a path lies
+# The place of the path itself counts: a symlink at its end is not followed, but
+# those above it are. The path does not have to exist. A directory that is itself
+# a repository lies in the one around it, if any: see is_git_repo.
+# Usage: get_git_root <path>
+# Example: get_git_root ~/.config/zconfig -> ~/.dotfiles, when ~/.config is a link to it
+# Output: the directory (stdout); also sets REPLY
+# Returns: 0 success, 1 not in a repository, 2 invalid usage
+get_git_root() {
+    (( ARGC == 1 )) && [[ -n $1 ]] || return 2
+    REPLY=""
+    local dir=${1:a:h}
+    dir=${dir:A}
+    while ! is_git_repo $dir; do
+        [[ $dir == / ]] && return 1
+        dir=${dir:h}
+    done
+    REPLY=$dir
+    print -r -- "$REPLY"
+}
+
+## Addresses
+
+# Get a form of a repository address that is the same for every way to write it
+# On GitHub https, ssh, a missing .git and the letter case make no difference; a
+# local path becomes absolute, without symlinks; any other address stays as it is.
+# Usage: get_git_url_id <url>
+# Example: get_git_url_id git@github.com:Me/Dots.git -> github.com/me/dots
+# Output: the form to compare (stdout); also sets REPLY
+# Returns: 0 success, 2 invalid usage
+get_git_url_id() {
+    (( ARGC == 1 )) && [[ -n $1 ]] || return 2
+    local lower=${(L)1}
+    local -a match mbegin mend
+    if [[ $lower =~ '^(https?|git|ssh|git\+ssh)://([^/]*@)?((www|ssh)\.)?github\.com(:[0-9]+)?/+([^/]+)/([^/]+)/*$' ]]; then
+        REPLY=github.com/${match[6]}/${match[7]%.git}
+    elif [[ $lower =~ '^([^/@:]+@)?(ssh\.)?github\.com:/*([^/]+)/([^/]+)/*$' ]]; then
+        REPLY=github.com/${match[3]}/${match[4]%.git}
+    elif [[ $1 == *://* || ${1%%/*} == *:* ]]; then
+        REPLY=$1
+    else
+        REPLY=${1:A}
+    fi
+    print -r -- "$REPLY"
+}
+
+# Remove user names, passwords and tokens from every URL in a text, e.g. before
+# printing an address or a message of git
+# Usage: hide_url_credentials <text>
+# Example: hide_url_credentials https://me:token@example.com/x -> https://example.com/x
+# Output: the text (stdout); also sets REPLY
+# Returns: 0 success, 2 invalid usage
+hide_url_credentials() {
+    (( ARGC == 1 )) || return 2
+    setopt local_options extended_glob
+    # Up to the last @ before the path: a password can contain one
+    REPLY=${1//:\/\/[^\/[:space:]]##@/:\/\/}
+    print -r -- "$REPLY"
 }
 
 ## Remote

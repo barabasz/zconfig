@@ -7,15 +7,15 @@ local -A _fn=(
     [info]="Create symbolic link safely"
     [desc]="Creates a symbolic link with safety checks. Validates that source exists,
             creates parent directories if needed, handles existing targets gracefully."
-    [version]="0.5.1"
+    [version]="0.6.0"
     [created]="2025"
-    [modified]="2026-12-14"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="If target exists as a symlink pointing elsewhere, it is replaced.
             If target exists as a regular file/dir, it is backed up with .bak suffix
             (plus a timestamp, if that name is taken).
-            If target already points to source, nothing is done."
+            If target already points to source, by exactly this path, nothing is done."
 )
 
 local -a _fn_args=(
@@ -63,9 +63,10 @@ fi
 
 # Handle existing target
 if [[ -L "$target" ]]; then
-    # Target is a symlink - check if it already points to source
-    local current="${target:A}"
-    if [[ "$current" == "$source" ]]; then
+    # Target is a symlink - check if it already points to source. By its own text:
+    # one that reaches the same file another way (e.g. past ~/.dotfiles) is replaced
+    resolve_link "$target" >/dev/null
+    if [[ "$REPLY" == "$source" ]]; then
         return 0  # Already correct, nothing to do
     else
         rm "$target"  # Points elsewhere, remove and recreate

@@ -9,8 +9,8 @@ local -A _fn=(
             Recipes may manage a package, dependencies, configuration symlinks, setup actions,
             or any combination of them. Dependencies and bundles are processed recursively.
 
-            remove/unlink never remove or modify real files stored in GHCONFDIR."
-    [version]="0.1.7"
+            remove/unlink never remove or modify real files stored in DOTSDIR."
+    [version]="0.2.0"
     [created]="2026-10-04"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -20,7 +20,7 @@ local -A _fn=(
             verify validates KDL syntax and recipe schema 1.
 
             remove/unlink never delete real files. Only a verified symlink outside
-            GHCONFDIR may be removed."
+            DOTSDIR may be removed."
 )
 
 local -a _fn_args=(
@@ -234,7 +234,13 @@ _zapp_expand_path() {
     local xdg_cache="${XDG_CACHE_HOME:-$HOME/.cache}"
     local xdg_state="${XDG_STATE_HOME:-$HOME/.local/state}"
     local venvdir="${VENVDIR:-$HOME/.local/venv}"
-    local ghconf="${GHCONFDIR:-}"
+    local dotsdir="${DOTSDIR:-}"
+
+    # An empty prefix would turn $DOTSDIR/x into /x
+    if [[ -z $dotsdir && $value == *\$(DOTSDIR|\{DOTSDIR\})* ]]; then
+        printe "Cannot use ${c}${1}${x}: DOTSDIR is not set. Open a new terminal."
+        return 1
+    fi
 
     value="${value//\$\{XDG_CONFIG_HOME\}/$xdg_config}"
     value="${value//\$XDG_CONFIG_HOME/$xdg_config}"
@@ -248,8 +254,8 @@ _zapp_expand_path() {
     value="${value//\$VENVDIR/$venvdir}"
     value="${value//\$\{CONFDIR\}/$confdir}"
     value="${value//\$CONFDIR/$confdir}"
-    value="${value//\$\{GHCONFDIR\}/$ghconf}"
-    value="${value//\$GHCONFDIR/$ghconf}"
+    value="${value//\$\{DOTSDIR\}/$dotsdir}"
+    value="${value//\$DOTSDIR/$dotsdir}"
     value="${value//\$\{HOME\}/$HOME}"
     value="${value//\$HOME/$HOME}"
 
@@ -268,7 +274,9 @@ _zapp_link_status() {
         reply=("files missing" "none" "")
     elif is_link "$link_path"; then
         current=$(resolve_link "$link_path" 2>/dev/null)
-        if [[ "${link_path:A}" == "${real_path:A}" ]]; then
+        # The text of the link, not where it ends: a link to the same files past
+        # DOTSDIR would break when the repository moves, and unlink would not know it
+        if [[ "$current" == "${real_path:a}" ]]; then
             reply=("correctly linked" "none" "$current")
         else
             reply=("symlink points elsewhere" "replace symlink" "$current")
@@ -285,32 +293,32 @@ _zapp_link_status() {
 }
 
 # Normalize PATH's location without following its final component. If a parent
-# directory resolves into GHCONFDIR, deleting PATH would be unsafe.
+# directory resolves into DOTSDIR, deleting PATH would be unsafe.
 _zapp_path_location() {
     (( ARGC == 1 )) || return 2
     local p="$1"
     REPLY="${p:h:A}/${p:t}"
 }
 
-_zapp_is_inside_ghconf() {
+_zapp_is_inside_dots() {
     (( ARGC == 1 )) || return 2
-    [[ -n ${GHCONFDIR:-} ]] || return 1
+    [[ -n ${DOTSDIR:-} ]] || return 1
 
-    local gh_root="${GHCONFDIR:A}" candidate
+    local dots_root="${DOTSDIR:A}" candidate
     _zapp_path_location "$1"
     candidate="$REPLY"
-    [[ "$candidate" == "$gh_root" || "$candidate" == "$gh_root/"* ]]
+    [[ "$candidate" == "$dots_root" || "$candidate" == "$dots_root/"* ]]
 }
 
-# Expected sources must be named inside GHCONFDIR. Use :a rather than :A here:
+# Expected sources must be named inside DOTSDIR. Use :a rather than :A here:
 # the source itself may be a symlink, but zapp never removes or modifies it.
 _zapp_validate_source() {
     (( ARGC == 1 )) || return 2
-    [[ -n ${GHCONFDIR:-} ]] || return 1
+    [[ -n ${DOTSDIR:-} ]] || return 1
 
-    local gh_root="${GHCONFDIR:a}"
+    local dots_root="${DOTSDIR:a}"
     local source_abs="${1:a}"
-    [[ "$source_abs" == "$gh_root/"* ]]
+    [[ "$source_abs" == "$dots_root/"* ]]
 }
 
 _zapp_preflight_managed_link() {
@@ -318,12 +326,12 @@ _zapp_preflight_managed_link() {
     local real_path="$1" link_path="$2"
 
     if ! _zapp_validate_source "$real_path"; then
-        printe "Unsafe recipe source outside GHCONFDIR: ${c}${real_path}${x}"
+        printe "Unsafe recipe source outside DOTSDIR: ${c}${real_path}${x}"
         return 1
     fi
 
-    if _zapp_is_inside_ghconf "$link_path"; then
-        printe "Refusing to manage a link path inside GHCONFDIR: ${c}${link_path}${x}"
+    if _zapp_is_inside_dots "$link_path"; then
+        printe "Refusing to manage a link path inside DOTSDIR: ${c}${link_path}${x}"
         return 1
     fi
 
@@ -357,7 +365,7 @@ _zapp_unlink_status() {
 }
 
 # Absolute safety invariant: rm receives only the verified symlink path, never
-# the GHCONFDIR source. No recursive remove is used anywhere in zapp.
+# the DOTSDIR source. No recursive remove is used anywhere in zapp.
 _zapp_unlink_expected() {
     (( ARGC == 2 )) || return 2
     local real_path="$1" link_path="$2" current=""
@@ -644,7 +652,7 @@ if [[ "$root_type" == recipe ]]; then
         _zapp_heading "Config"
         if (( config_auto )); then
             _zapp_kv "Directory" "$config_dir"
-            real_path="\$GHCONFDIR/$config_dir"
+            real_path="\$DOTSDIR/$config_dir"
             link_path="\$CONFDIR/$config_dir"
             _zapp_kv "Files" "$real_path"
             _zapp_kv "Link" "$link_path -> $real_path"
@@ -664,7 +672,7 @@ if [[ "$root_type" == recipe ]]; then
                 else
                     target_spec="\$CONFDIR/$source_spec"
                 fi
-                real_path="\$GHCONFDIR/$source_spec"
+                real_path="\$DOTSDIR/$source_spec"
                 _zapp_kv "Files" "$real_path"
                 _zapp_kv "Link $j" "$target_spec -> $real_path"
             done
@@ -810,21 +818,21 @@ _zapp_kv "ID" "$app_id"
 _zapp_kv "Name" "$name"
 _zapp_kv "Schema" "$schema"
 
-local ghconf_state config_real_path="" config_link_path="$confdir/$config_dir"
-if [[ -z ${GHCONFDIR:-} ]]; then
-    ghconf_state="GHCONFDIR is not set"
-elif [[ ! -d "$GHCONFDIR" ]]; then
-    ghconf_state="GHCONFDIR directory does not exist"
+local dots_state config_real_path="" config_link_path="$confdir/$config_dir"
+if [[ -z ${DOTSDIR:-} ]]; then
+    dots_state="DOTSDIR is not set, open a new terminal"
+elif [[ ! -d "$DOTSDIR" ]]; then
+    dots_state="$DOTSDIR does not exist, clone your repository with zdotfiles"
 else
-    ghconf_state="available"
-    config_real_path="$GHCONFDIR/$config_dir"
+    dots_state="available"
+    config_real_path="$DOTSDIR/$config_dir"
 fi
 
 # Preflight every managed config path before any action that may modify state.
-# This protects GHCONFDIR not only from unlink/remove, but also from an unsafe
+# This protects DOTSDIR not only from unlink/remove, but also from an unsafe
 # link target that could make lns back up or replace a path inside the repo.
 if [[ "$action" == install || "$action" == remove || "$action" == link || "$action" == unlink ]] && \
-   [[ "$ghconf_state" == available ]]; then
+   [[ "$dots_state" == available ]]; then
     if (( config_auto )); then
         _zapp_preflight_managed_link "$config_real_path" "$config_link_path" || return
     fi
@@ -840,8 +848,8 @@ if [[ "$action" == install || "$action" == remove || "$action" == link || "$acti
         else
             pre_target="$confdir/$pre_source"
         fi
-        pre_real="$GHCONFDIR/$pre_source"
-        _zapp_expand_path "$pre_target"
+        pre_real="$DOTSDIR/$pre_source"
+        _zapp_expand_path "$pre_target" || return
         pre_link="$REPLY"
         _zapp_preflight_managed_link "$pre_real" "$pre_link" || return
     done
@@ -1062,9 +1070,9 @@ if [[ "$action" == install || "$action" == link ]]; then
     _zapp_heading "Config"
     if (( config_auto )); then
         _zapp_kv "Directory" "$config_dir"
-        _zapp_kv "GHCONFDIR" "$ghconf_state"
+        _zapp_kv "DOTSDIR" "$dots_state"
 
-        if [[ "$ghconf_state" == available ]]; then
+        if [[ "$dots_state" == available ]]; then
             _zapp_kv "Files" "$config_real_path"
             _zapp_kv "Link" "$config_link_path -> $config_real_path"
 
@@ -1093,7 +1101,7 @@ if [[ "$action" == install || "$action" == link ]]; then
             fi
         else
             if (( strict_link )); then
-                printe "Cannot link configuration safely: ${c}${ghconf_state}${x}."
+                printe "Cannot link configuration safely: ${c}${dots_state}${x}."
                 return 1
             fi
             _zapp_kv "Action" "skip user configuration and use application defaults"
@@ -1118,17 +1126,17 @@ if [[ "$action" == install || "$action" == link ]]; then
                 target_spec="$confdir/$source_spec"
             fi
 
-            if [[ "$ghconf_state" != available ]]; then
+            if [[ "$dots_state" != available ]]; then
                 if (( strict_link )); then
-                    printe "Cannot link configuration safely: ${c}${ghconf_state}${x}."
+                    printe "Cannot link configuration safely: ${c}${dots_state}${x}."
                     return 1
                 fi
-                printw "Skipping '${c}${source_spec}${x}': GHCONFDIR is not available."
+                printw "Skipping '${c}${source_spec}${x}': DOTSDIR is not available."
                 continue
             fi
 
-            real_path="$GHCONFDIR/$source_spec"
-            _zapp_expand_path "$target_spec"
+            real_path="$DOTSDIR/$source_spec"
+            _zapp_expand_path "$target_spec" || return
             link_path="$REPLY"
             _zapp_kv "Files" "$real_path"
             _zapp_kv "Link" "$link_path -> $real_path"
@@ -1166,9 +1174,9 @@ if [[ "$action" == remove || "$action" == unlink ]]; then
     _zapp_heading "Config"
     if (( config_auto )); then
         _zapp_kv "Directory" "$config_dir"
-        _zapp_kv "GHCONFDIR" "$ghconf_state"
+        _zapp_kv "DOTSDIR" "$dots_state"
 
-        if [[ "$ghconf_state" == available ]]; then
+        if [[ "$dots_state" == available ]]; then
             _zapp_kv "Files" "$config_real_path"
             _zapp_kv "Link" "$config_link_path -> $config_real_path"
             _zapp_unlink_status "$config_real_path" "$config_link_path"
@@ -1196,7 +1204,7 @@ if [[ "$action" == remove || "$action" == unlink ]]; then
             esac
         else
             if (( strict_unlink )); then
-                printe "Cannot unlink configuration safely: ${c}${ghconf_state}${x}."
+                printe "Cannot unlink configuration safely: ${c}${dots_state}${x}."
                 return 1
             fi
             _zapp_kv "Action" "skip symlink removal; target cannot be verified safely"
@@ -1221,18 +1229,18 @@ if [[ "$action" == remove || "$action" == unlink ]]; then
                 target_spec="$confdir/$source_spec"
             fi
 
-            if [[ "$ghconf_state" != available ]]; then
+            if [[ "$dots_state" != available ]]; then
                 if (( strict_unlink )); then
-                    printe "Cannot unlink configuration safely: ${c}${ghconf_state}${x}."
+                    printe "Cannot unlink configuration safely: ${c}${dots_state}${x}."
                     return 1
                 fi
                 _zapp_kv "Link $i" "$target_spec"
-                _zapp_kv "Action" "skip; GHCONFDIR is not available"
+                _zapp_kv "Action" "skip; DOTSDIR is not available"
                 continue
             fi
 
-            real_path="$GHCONFDIR/$source_spec"
-            _zapp_expand_path "$target_spec"
+            real_path="$DOTSDIR/$source_spec"
+            _zapp_expand_path "$target_spec" || return
             link_path="$REPLY"
             _zapp_kv "Files" "$real_path"
             _zapp_kv "Link" "$link_path -> $real_path"
@@ -1275,7 +1283,7 @@ if [[ "$action" == install ]] && (( mkdir_count || run_count )); then
         selector="$REPLY"
         _zapp_get "$recipe_file" "${selector}.path"
         mkdir_path="$REPLY"
-        _zapp_expand_path "$mkdir_path"
+        _zapp_expand_path "$mkdir_path" || return
         mkdir_path="$REPLY"
         item_when="always"
         _zapp_get "$recipe_file" "${selector}.when" && item_when="$REPLY"

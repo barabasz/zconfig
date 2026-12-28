@@ -1,7 +1,7 @@
 # zconfig: User Configuration
 
 Part of [zconfig](../README.md) documentation.
-Your own settings and extensions live in `$ZCONFDIR` (`~/.config/zconfig`), apart from the code of zconfig. zconfig never links or compiles anything there, and writes there only on request: the `zconfig` command creates the files you ask for, or makes `$ZCONFDIR` a link to your folder, and the installer a missing `zconfig.zsh` with your locale. Every file in it is optional. The files can be symlinks, for example to your [dotfiles repository](INSTALL.md#dotfiles-repository). Where the directories are, and when each file loads, is in [STRUCTURE.md](STRUCTURE.md).
+Your own settings and extensions live in `$ZCONFDIR` (`~/.config/zconfig`), apart from the code of zconfig. zconfig never links or compiles anything there, and writes there only on request: the `zconfig` command creates the files you ask for, or makes `$ZCONFDIR` a link to your folder, [`zdotfiles`](INSTALL.md#dotfiles-repository) does the latter for your repository, and the installer creates a missing `zconfig.zsh` with your locale, or moves or deletes the directory when you [choose so](INSTALL.md#questions). Every file in it is optional. The files can be symlinks, for example to your [dotfiles repository](INSTALL.md#dotfiles-repository). Where the directories are, and when each file loads, is in [STRUCTURE.md](STRUCTURE.md).
 
 ```
 ~/.config/zconfig/
@@ -54,12 +54,12 @@ A directory without files shows `empty`, and a file or directory that does not e
 
 ### Linking to Your Dotfiles
 
-`zconfig link <folder>` makes `$ZCONFDIR` a symlink to a folder, for example the `zconfig/` directory of your [dotfiles repository](INSTALL.md#dotfiles-repository), so that the same configuration is used on every machine. Nothing is ever removed:
+`zconfig link <folder>` makes `$ZCONFDIR` a symlink to a folder, for example the `zconfig/` directory of your [dotfiles repository](INSTALL.md#dotfiles-repository), so that the same configuration is used on every machine. `zdotfiles` does this for you; use the command for another folder, or after you have declined it there. Nothing is ever removed:
 
-- **The folder** must exist; the link points to its absolute path. When it holds none of your files (the five settings files, `lib/`, `functions/` or `apps/`), it is probably a wrong path, and `zconfig` asks before it links it.
+- **The folder** must exist; the link points to its absolute path, and symlinks in it are kept: a link to `~/.dotfiles/zconfig` still works when `~/.dotfiles` points elsewhere later. When it holds none of your files (the five settings files, `lib/`, `functions/` or `apps/`), it is probably a wrong path, and `zconfig` asks before it links it.
 - **No `$ZCONFDIR` yet:** the link is created, and the missing parent directory too.
-- **`$ZCONFDIR` is a link already:** to the same folder, nothing is done (status 0); to another one, `zconfig` asks before it replaces the link. Only the link is replaced: its old target stays.
-- **`$ZCONFDIR` is a folder:** after a question, it is moved to a backup next to it, `~/.config/zconfig.bak-<YYYY-MM-DD>` (or with `-2`, `-3`... if that name is taken), and only then the link takes its place; `zconfig` says where the backup is. A folder inside `$ZCONFDIR` cannot be linked, because it would move away with it.
+- **`$ZCONFDIR` is a link already:** to the same folder, nothing is done (status 0), unless you give a path in `~/.dotfiles` and the link goes past it; then, and for a link to another folder, `zconfig` asks before it replaces the link. Only the link is replaced: its old target stays.
+- **`$ZCONFDIR` is a folder:** after a question, it is moved to a backup next to it, `~/.config/zconfig.bak-<YYYY-MM-DD>` (or with `-2`, `-3`... if that name is taken), and only then the link takes its place; `zconfig` says where the backup is. When it is the given folder itself, e.g. because all of `~/.config` is a link to your dotfiles, nothing is done (status 0). A folder inside `$ZCONFDIR` cannot be linked, because it would move away with it.
 - Every question defaults to no. Without a terminal, `zconfig` does not ask: it reports what it would ask, changes nothing, and returns 1.
 
 After the change, open a new terminal: `reload` would keep the old values of `zconfig.zsh`.

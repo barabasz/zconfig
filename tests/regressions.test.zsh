@@ -485,7 +485,7 @@ assert_eq "${(j: :)lines[1,at-1]}" "${(j: :)lines[at+1,-1]}" "get_shell_options:
 assert_eq "${lines[(r)globdots]}" "globdots" "get_shell_options: globdots listed"
 assert_eq "$(print -l $tmp/tmpprefix/*(DN))" "" "get_shell_options leaves no temporary file"
 
-## lns never overwrites an earlier backup
+## lns never overwrites an earlier backup, and replaces a link that only ends at the source
 autoload -Uz lns rename-fonts zupdate urlinfo
 local keep=$(mktemp -d)
 print src > $keep/src
@@ -502,6 +502,13 @@ mkdir -p $keep/dir.bak $keep/dir
 lns $keep/src $keep/dir >/dev/null
 assert_eq "$(print -rl -- $keep/dir.bak/*(N))" "" "backup directory stays as it was"
 assert_ok test -L $keep/dir
+# A link that reaches the source another way is not the one asked for
+mkdir -p $keep/real
+print x > $keep/real/f
+ln -s $keep/real $keep/via
+ln -s $keep/real/f $keep/direct
+lns $keep/via/f $keep/direct >/dev/null
+assert_eq "$(readlink $keep/direct)" "$keep/via/f" "a direct link is replaced by one through a symlink"
 
 ## rename-fonts skips a name that is taken
 mkdir -p $keep/bin $keep/fonts

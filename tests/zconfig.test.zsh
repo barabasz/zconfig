@@ -63,6 +63,7 @@ print -r -- "source ${(q)REPO_DIR}/tests/run.zsh --lib-only
 fpath=(${(q)REPO_DIR}/functions \$fpath)
 autoload -Uz zconfig sysinfo logininfo
 typeset -gA ZFILES ZFILES_TIME ZFILES_START
+DOTSDIR=\$HOME/.dotfiles
 zconfig \"\$@\"
 print -r -- \"rc=\$status\"" > $sandbox/run-zconfig
 
@@ -407,7 +408,7 @@ ZCONFDIR=$sandbox/home/.config/deep/zconfig
 out=$(_zc link $dots/zconfig)
 assert_eq "${out##*$'\n'}" "rc=0" "link without ZCONFDIR"
 assert_eq "${ZCONFDIR:A}" "${dots:A}/zconfig" "link points to the folder"
-assert_eq "$(readlink $ZCONFDIR)" "${dots:A}/zconfig" "link target is absolute"
+assert_eq "$(readlink $ZCONFDIR)" "$dots/zconfig" "link target is absolute"
 assert_ok _has "$out" "Linked ~/.config/deep/zconfig → ~/dots/zconfig" "Open a new terminal"
 # The same link: nothing to do
 out=$(_zc link $dots/zconfig/)
@@ -473,6 +474,47 @@ print x > $ZCONFDIR
 out=$(_zc link $dots/zconfig)
 assert_eq "${out##*$'\n'}" "rc=1" "a file in place of ZCONFDIR"
 assert_eq "$(cat $ZCONFDIR)" x "the file stays"
+
+## Links go through ~/.dotfiles, also when it is a symlink
+_zc_dots
+DOTSDIR=$sandbox/home/.dotfiles
+ln -s $dots $DOTSDIR
+out=$(_zc link $DOTSDIR/zconfig)
+assert_eq "${out##*$'\n'}" "rc=0" "link through ~/.dotfiles"
+assert_eq "$(readlink $ZCONFDIR)" "$DOTSDIR/zconfig" "the symlink ~/.dotfiles is not resolved"
+out=$(_zc link $dots/zconfig)
+assert_eq "${out##*$'\n'}" "rc=0" "the same folder by its real path: nothing to do"
+assert_eq "$(readlink $ZCONFDIR)" "$DOTSDIR/zconfig" "a link through ~/.dotfiles stays"
+# A link to the same folder past ~/.dotfiles: replaced after a question
+rm $ZCONFDIR
+ln -s $dots/zconfig $ZCONFDIR
+out=$(_zc link $DOTSDIR/zconfig)
+assert_eq "${out##*$'\n'}" "rc=1" "replacing a direct link needs a terminal"
+assert_ok _has "$out" "the same folder, but not through ~/.dotfiles"
+assert_eq "$(readlink $ZCONFDIR)" "$dots/zconfig" "a direct link stays without a terminal"
+out=$(_zc_tty y link $DOTSDIR/zconfig)
+assert_eq "${out##*rc=}" 0 "a direct link is replaced after yes"
+assert_eq "$(readlink $ZCONFDIR)" "$DOTSDIR/zconfig" "a direct link is replaced after yes (target)"
+# All of ~/.config is a link to the dotfiles: the folder is in use already
+_zc_dots
+ln -s $dots $DOTSDIR
+rmdir $sandbox/home/.config
+ln -s $DOTSDIR $sandbox/home/.config
+out=$(_zc link $DOTSDIR/zconfig)
+assert_eq "${out##*$'\n'}" "rc=0" "ZCONFDIR is the folder itself"
+assert_ok _has "$out" "is this folder already"
+assert_fail test -L $dots/zconfig
+lines=($dots/zconfig*(N:t))
+assert_eq "$lines" "zconfig" "ZCONFDIR is the folder itself: no backup"
+# The same when the folder in the repository is a link: it must not point to itself
+mv $dots/zconfig $dots/real
+ln -s $dots/real $dots/zconfig
+out=$(_zc link $DOTSDIR/zconfig)
+assert_eq "${out##*$'\n'}" "rc=0" "ZCONFDIR is the same link"
+assert_eq "$(readlink $dots/zconfig)" "$dots/real" "the link in the repository stays"
+rm $sandbox/home/.config
+DOTSDIR=/nonexistent/dotfiles
+_zc_dots
 
 ## is_user_config_dir
 assert_ok is_user_config_dir $dots/zconfig

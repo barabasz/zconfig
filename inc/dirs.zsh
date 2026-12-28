@@ -19,6 +19,10 @@ export ZSH_PLUGINS_DIR=$ZDOTDIR/plugins
 ## User configuration (zconfig only reads it)
 export ZCONFDIR=$XDG_CONFIG_HOME/zconfig
 
+## Dotfiles repository of the user: a clone, or a symlink to one (zdotfiles)
+# Always set, also when nothing is there: check the directory, not the variable
+export DOTSDIR=$HOME/.dotfiles
+
 ## Data, state and cache (outside the repository)
 export ZSH_DATA_DIR=$XDG_DATA_HOME/zsh
 export ZSH_STATE_DIR=$XDG_STATE_HOME/zsh

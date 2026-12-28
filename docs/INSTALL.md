@@ -15,11 +15,13 @@ To get the most out of zconfig, you’ll want a modern [terminal emulator](https
 Run this single command:
 
 ```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/barabasz/zconfig/HEAD/install.sh)"
+/bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
 ```
 
+The short address redirects to `install.sh` in the repository. If it does not work, use the full one: `https://raw.githubusercontent.com/barabasz/zconfig/HEAD/install.sh`.
+
 The installer will:
-1. Check system requirements (macOS or Debian-based Linux)
+1. Check system requirements (macOS or Debian-based Linux) and ask everything it has to ask (see [Questions](#questions))
 2. Install `sudo` (Linux, if missing)
 3. Set the [timezone](#timezone), sync the clock and update system packages (Linux: `apt update && apt upgrade`)
 4. Generate English and [regional locales](#locale) and install core utilities (Linux: `unzip`, `coreutils`)
@@ -27,23 +29,35 @@ The installer will:
 6. Install Homebrew (if not present)
 7. Install utilities: `bat`, `curl`, `dasel`, `dig`, `eza`, `fzf`, `gh`, `glow`, `grep`, `htop`, `kitty-terminfo`, `lsof`, `man`, `sed`, `tldr`, `tmux`, `tput`, `yazi`, `yq`, `zoxide`, `zsh`
 8. Install `oh-my-posh`, the prompt engine, with Homebrew (like `git` and Homebrew, it is part of zconfig, and a failure stops the installer)
-9. Clone the repository to a staging directory
-10. Replace any existing installation (backup/remove) with the new clone
+9. Clone the repository to a temporary directory
+10. Replace any existing installation with the new clone
 11. Create symlink `~/.zshenv` → `~/.local/share/zconfig/.zshenv`
 12. Minimize login info (Linux: `.hushlogin`, disable MOTD scripts)
 13. Set zsh as your default shell
-14. Start zsh with new configuration
+14. Remove the old installation, and your old settings if you chose so
+15. Start zsh with new configuration
 
-An existing installation with uncommitted changes, unpushed commits or stashes is removed only after you type `yes`. A directory that is not zconfig is never removed. Only the code is replaced: your settings in `~/.config/zconfig`, the history and the plugins are elsewhere and stay (see [STRUCTURE.md](STRUCTURE.md#installation-layout)).
+Then, if you keep your configuration in a repository, connect it with one command: see [Dotfiles Repository](#dotfiles-repository). Otherwise `zconfig init` creates your settings files when you need them ([USER.md](USER.md)).
 
-Application configuration is a separate, optional step: see [Dotfiles Repository](#dotfiles-repository).
+### Questions
+
+Every question comes at the beginning, before the first change in the system, and then the installer works on its own. On a clean machine the only one is the password for `sudo`; on macOS only if Homebrew is missing or the default shell is not zsh.
+
+- **Local work in the old code directory:** uncommitted changes, unpushed commits or stashes are listed, and are lost only after you type `yes`. Work that appears after the answer stops the installer.
+- **Your settings in `~/.config/zconfig`:** a directory can be kept (the default), moved to `~/.config/zconfig.bak-<YYYY-MM-DD>` or deleted, and a link can be kept (the default) or removed, never its target. This is done at the very end, after a successful installation. Settings that belong to a git repository, and all settings when there is no terminal, are kept without a question.
+
+Exceptions, which may need you later: `sudo` that has to be set up with the root password, the Xcode Command Line Tools on macOS, and a machine without `git`, where the question about local work comes before the replacement. With `INTERACTIVE=1`, the installer also asks before single steps.
+
+### What Is Replaced
+
+Only the code: the history and the plugins are elsewhere and stay (see [STRUCTURE.md](STRUCTURE.md#installation-layout)). When a step fails, or you press Ctrl+C, the old code and the old `~/.zshenv` come back. A `~/.zshenv` that is not a link to zconfig is kept as `~/.zshenv.bak-<YYYY-MM-DD>`, and a directory that is not zconfig is never removed.
 
 ### Installation Directory
 
 The code goes to `~/.local/share/zconfig` (`$XDG_DATA_HOME/zconfig`). Choose another directory with `ZCONFIG_DIR`:
 
 ```bash
-ZCONFIG_DIR=~/src/zconfig /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/barabasz/zconfig/HEAD/install.sh)"
+ZCONFIG_DIR=~/src/zconfig /bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
 ```
 
 ### Timezone
@@ -51,7 +65,7 @@ ZCONFIG_DIR=~/src/zconfig /bin/bash -c "$(curl -fsSL https://raw.githubuserconte
 On Linux, the installer sets the timezone to `Europe/Warsaw`. Choose another one with `ZCONFIG_TIMEZONE`, or set it empty to keep the timezone of the system:
 
 ```bash
-ZCONFIG_TIMEZONE=Asia/Tokyo /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/barabasz/zconfig/HEAD/install.sh)"
+ZCONFIG_TIMEZONE=Asia/Tokyo /bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
 ```
 
 ### Locale
@@ -59,10 +73,10 @@ ZCONFIG_TIMEZONE=Asia/Tokyo /bin/bash -c "$(curl -fsSL https://raw.githubusercon
 Messages are in English, and regional formats (dates, numbers, sorting) use `pl_PL.UTF-8`. Choose another locale with `ZCONFIG_LOCALE`:
 
 ```bash
-ZCONFIG_LOCALE=de_DE.UTF-8 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/barabasz/zconfig/HEAD/install.sh)"
+ZCONFIG_LOCALE=de_DE.UTF-8 /bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
 ```
 
-The installer saves a non-default choice as `ZSH_LOCALE` in `~/.config/zconfig/zconfig.zsh` (see [USER.md](USER.md)), but only when that file does not exist yet: an existing file belongs to you, and may be a link to your dotfiles. Then the installer prints the line to add. A reinstallation keeps the file. After the installation, edit that file; on Linux an interactive shell generates a missing locale when `sudo` needs no password.
+The installer saves a non-default choice as `ZSH_LOCALE` in `~/.config/zconfig/zconfig.zsh` (see [USER.md](USER.md)), but only on a machine where `~/.config/zconfig` did not exist before. Otherwise it prints the line to add. After the installation, edit that file; on Linux an interactive shell generates a missing locale when `sudo` needs no password.
 
 ## Manual Installation
 
@@ -102,19 +116,30 @@ If you prefer to install manually:
 
 ## Dotfiles Repository
 
-zconfig works on its own. To also use your configuration of other programs, clone your dotfiles repository (one directory per program, as in `~/.config`) after the installation:
+zconfig works on its own. To use your settings from another machine, and your configuration of other programs, clone your dotfiles repository (one directory per program, as in `~/.config`) after the installation:
 
 ```zsh
-zdotfiles owner/config
+zdotfiles owner/repo
 ```
 
-It lands in `~/GitHub/config`, and is available as `$GHCONFDIR` at once. A private GitHub repository is handled too: when the plain clone fails, `zdotfiles` runs `gh auth login` if needed, which also works on a server without a browser.
+The whole repository is in `~/.dotfiles` (`$DOTSDIR`, `~dots`), and `~/.config` holds links only to the programs you have connected:
 
-Nothing is linked automatically. Link what you need with `zapp link <app>`, see [ZAPP.md](ZAPP.md). If the repository holds your zconfig settings too, link them with `zconfig link ~/GitHub/config/zconfig` (see [USER.md](USER.md#linking-to-your-dotfiles)).
+- **Your zconfig settings,** if the repository has them in `zconfig/`, are connected at once, as with [`zconfig link`](USER.md#linking-to-your-dotfiles). They are code that runs at every start of a shell, so the repository must be one you trust.
+- **Other programs** are never linked automatically. Link what you need with `zapp link <app>`, see [ZAPP.md](ZAPP.md).
+
+To keep the repository elsewhere, or to use a clone you already have, add the folder. `~/.dotfiles` is then a link to it, and the only place that remembers it; when the repository moves, change that one link:
+
+```zsh
+zdotfiles owner/repo ~/GitHub/config
+```
+
+`zdotfiles` can be run again at any time: it skips what is done, for example after a failure, and never changes another repository or folder that is in the way. A private GitHub repository is handled too: when the plain clone fails, `zdotfiles` runs `gh auth login` if needed, which also works on a server without a browser, and lets `git` use that login later.
+
+A program whose whole folder is linked writes its files straight to the repository. Put its state and cache in `.gitignore`, so that `zupdate -S` ([Updating](#updating)) does not commit them.
 
 ## Updating
 
-To update zconfig:
+To update zconfig and your [dotfiles](#dotfiles-repository):
 
 ```zsh
 zupdate
@@ -123,8 +148,10 @@ zupdate
 Or choose what to update:
 
 ```zsh
-zupdate -a    # Update everything (zconfig, plugins, system packages)
+zupdate -a    # Update everything (zconfig, dotfiles, plugins, system packages)
 zupdate -r    # Update only zconfig repository
+zupdate -d    # Update only your dotfiles
+zupdate -S    # Synchronize your dotfiles in both directions
 zupdate -p    # Update only plugins
 zupdate -s    # Update system packages (brew/apt)
 zupdate -n    # Update zconfig without reloading it in the current shell
@@ -133,21 +160,40 @@ zupdate -n    # Update zconfig without reloading it in the current shell
 When the update pulls zconfig changes, `zupdate` reloads `functions/` and `lib/`
 in the current shell (via `reload_zconfig`), so new versions work right away.
 Changes to startup files (`.zshenv`, `.zshrc`, `inc/`, `apps/`, plugin wrappers)
-are listed with a hint to run `reload`.
+are listed with a hint to run `reload`. The same goes for changes of your settings
+that come with your dotfiles.
 
 The update of zconfig stops when an installer (e.g. `conda init`) has changed its
 startup files; see [USER.md](USER.md#changes-by-installers).
 
+### Dotfiles
+
+Without `~/.dotfiles`, `zupdate` and `zupdate -a` skip this part. Except with `-S`, dotfiles are
+only downloaded, and only as a fast-forward: your uncommitted files and unpushed commits stay,
+and are counted. If they get in the way, `zupdate` changes nothing and suggests `-S`.
+
+`zupdate -S` (`--sync`) sends your changes too, on the current branch:
+
+1. It lists the changed, deleted and new files, and asks before it commits them all as
+   `Sync from <host>`. Check the list: ignored files are the only ones left out. Without a terminal
+   it commits nothing.
+2. It downloads the changes of other machines, puts your commits on top, and pushes.
+
+After a conflict, a failed download or a failed push your commit stays on this machine, nothing is
+forced, and the output says what to do. Commits you have made yourself are pushed without a question.
+
+### Checking for Updates
+
 To only check for updates, without changing anything, add `-c` (`--check`) to the same choice:
 
 ```zsh
-zupdate -c       # Check zconfig
+zupdate -c       # Check zconfig and your dotfiles
 zupdate -c -p    # Check plugins
 zupdate -c -a    # Check everything
 ```
 
-It returns 0 when everything is confirmed up to date, and 1 when there are updates or
-something could not be checked, e.g. without a network; the output says which.
+It returns 0 when everything is confirmed up to date, and 1 when there are updates, dotfiles
+that are not committed or pushed, or something could not be checked, e.g. without a network; the output says which.
 Homebrew and apt are checked against the package lists of their last update
 (`brew update`, `apt update`), without `sudo`: apt lists older than 24 hours do not
 confirm anything, and the output suggests `sudo apt update`.
@@ -170,7 +216,7 @@ The sections always come in the order of the table below, whatever the order of 
 | zconfig | Version, commit, date, branch, the update state from the last fetch with its time (before any fetch, the time of the clone; `never fetched` if neither is known), and the startup time of this shell: the total of `zfiles`, the sum of the startup files (`.zshenv`, `.zshrc`, ...), which include the files they source |
 | System | System and its version, kernel, architecture (named as in `sysinfo`, e.g. `x64`), zsh, `SHELL`, `TERM`, the terminal program, login and interactive shell, `EDITOR`, `VISUAL`, Homebrew with its prefix, oh-my-posh |
 | Locale | `LANG`, `LC_ALL`, and each `LC_*` that differs from `LANG`; with `-f`, several `LC_*` with one value take a single `LC_*` line that names the exceptions, while `-l` and `-r` keep one line each (`ZSH_LOCALE` is under Settings) |
-| Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link, or `(not created)`), other directories with `(missing)`: `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |
+| Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link, or `(not created)`), `DOTSDIR` (with the target of a link, or `(missing)`), other directories with `(missing)`: `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |
 | Environment | `path` and `fpath`, one directory per line in their order, with `(missing)`, `(not a directory)` and `(duplicate)` marks; with `-f`, three or more unmarked directories of `fpath` in a row under the parent of the first, with subdirectories, take one line such as `/usr/share/zsh/functions/** (28 dirs)` (Debian splits the functions of zsh so; `/*` when there are no subdirectories), while `path`, whose order matters most, `-e` and `-r` list every directory; `SHLVL`; `tmux` and `ssh` (only `yes` or `no`, never the addresses of an ssh connection); `TMPDIR`; `umask`; `HOMEBREW_PREFIX` when System is not shown or has no such row (then `unset`) |
 | Settings | Every [configuration variable](../README.md#configuration-variables), with `(default: X)` after a value that differs from the default |
 | User configuration | The rows of [`zconfig status`](USER.md#managing-with-zconfig) |
@@ -248,7 +294,7 @@ rm ~/.zshenv
 rm -rf ~/.local/share/zconfig
 ```
 
-Your settings, the history, the plugins and the cache stay. To remove them too:
+Your settings, dotfiles, the history, the plugins and the cache stay. To remove them too:
 
 ```zsh
 rm -rf ~/.config/zconfig ~/.local/state/zsh ~/.local/share/zsh ~/.cache/zsh

@@ -94,6 +94,33 @@ get_git_status $tmp/gh/noup >/dev/null
 assert_eq "$REPLY:${reply[1]}" "no-upstream:feature" "no upstream"
 assert_eq "$(get_git_status $tmp/gh/clean)" up-to-date "prints the state"
 
+## get_git_root: the repository around a path, by the place of the path itself
+mkdir -p $tmp/gh/clean/sub $tmp/noroot
+ln -s $tmp/gh/clean $tmp/cleanlink
+ln -s $tmp/gh/clean/sub $tmp/noroot/link
+assert_eq "$(get_git_root $tmp/gh/clean/sub/nothing)" "${tmp:A}/gh/clean" "get_git_root of a path that does not exist"
+assert_eq "$(get_git_root $tmp/cleanlink/sub)" "${tmp:A}/gh/clean" "get_git_root through a link above the path"
+assert_fail get_git_root $tmp/noroot/link
+assert_fail get_git_root $tmp/gh/clean
+assert_rc 2 get_git_root
+rmdir $tmp/gh/clean/sub
+
+## get_git_url_id: every way to write one address gives one form
+local url
+for url in https://github.com/Me/Dots https://github.com/me/dots.git https://github.com/me/dots/ git@github.com:me/dots.git \
+           ssh://git@github.com/me/dots.git ssh://git@ssh.github.com:443/me/dots https://me:secret@github.com/me/dots.git; do
+    assert_eq "$(get_git_url_id $url)" "github.com/me/dots" "get_git_url_id $url"
+done
+for url in https://example.com/Me/Dots.git git@example.com:me/dots.git file:///srv/dots.git \
+           https://github.com.example.com/me/dots https://notgithub.com/me/dots; do
+    assert_eq "$(get_git_url_id $url)" "$url" "get_git_url_id leaves $url"
+done
+assert_eq "$(cd $tmp && get_git_url_id gh/../gh/clean/)" "${tmp:A}/gh/clean" "get_git_url_id of a relative path"
+assert_rc 2 get_git_url_id
+assert_eq "$(hide_url_credentials "a 'https://me:p@ss@h.example/x' b ssh://git@h/y c@d")" \
+    "a 'https://h.example/x' b ssh://h/y c@d" "hide_url_credentials"
+assert_rc 2 hide_url_credentials
+
 ## get_git_update: the data of the last fetch, or a new fetch with -f
 get_git_update $tmp/gh/clean >/dev/null
 assert_eq "$status:$REPLY" "0:current" "get_git_update current"

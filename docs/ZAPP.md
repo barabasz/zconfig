@@ -13,12 +13,12 @@ A recipe can manage a package, dependencies, configuration symlinks, setup actio
 | `recipes/<id>.kdl` | Recipes and bundles ([KDL 2](https://kdl.dev/) files) |
 | `lib/apps.zsh` | Non-interactive package-manager layer (`app_install`, `app_remove`, ...); no user output, no config handling |
 | `functions/lns` | Creates symlinks, backing up an existing target to `<target>.bak`, or `<target>.bak.<timestamp>` if that name is taken |
-| `$GHCONFDIR` | Dotfiles repository, the source of linked configuration: one directory per program, as in `~/.config` |
+| `$DOTSDIR` | Dotfiles repository, the source of linked configuration: one directory per program, as in `~/.config` |
 
 ## Requirements
 
 - [dasel](https://github.com/TomWright/dasel) reads the KDL files. It is required for every action, and `install.sh` installs it.
-- `$GHCONFDIR` is optional. Any dotfiles repository works; [`zdotfiles`](INSTALL.md#dotfiles-repository) clones it, and `apps/git.zsh` sets the variable when `~/GitHub/config` exists. Without it, `install` and `remove` still handle packages, and `link`/`unlink` fail with an error.
+- `$DOTSDIR` (`~/.dotfiles`) is optional. Any dotfiles repository works, and [`zdotfiles`](INSTALL.md#dotfiles-repository) clones it. The variable is always set, so check the directory. Without it, `install` and `remove` still handle packages, and `link`/`unlink` fail with an error.
 - `$ZSH_RECIPES_DIR` overrides the recipe directory (default: `$ZDOTDIR/recipes`).
 
 ## Usage
@@ -106,11 +106,13 @@ recipe id="example" schema=1 {
 
 ### Configuration Links
 
-The automatic link is `$CONFDIR/<dir>` → `$GHCONFDIR/<dir>`. If the source does not exist, the application keeps its default configuration.
+The automatic link is `$CONFDIR/<dir>` → `$DOTSDIR/<dir>`. If the source does not exist, the application keeps its default configuration.
 
-`source` of an additional link is relative to `$GHCONFDIR`.
+Links go through `~/.dotfiles`, also when it is a symlink to a repository elsewhere, so that moving the repository means changing one link. `link` replaces a link that reaches the same directory another way, and `unlink` leaves it alone.
 
-These variables are expanded in `target` and `mkdir path`, as `$NAME` or `${NAME}`: `HOME`, `CONFDIR`, `GHCONFDIR`, `VENVDIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`.
+`source` of an additional link is relative to `$DOTSDIR`.
+
+These variables are expanded in `target` and `mkdir path`, as `$NAME` or `${NAME}`: `HOME`, `CONFDIR`, `DOTSDIR`, `VENVDIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`.
 
 ## Bundle Format (schema 1)
 
@@ -136,21 +138,21 @@ Within one run, every recipe is processed once. Circular dependencies are detect
 These rules protect the dotfiles repository. Any change to `zapp` must keep them.
 
 - `remove` and `unlink` never remove or modify real files.
-- Only a symlink verified to point at its expected source in `$GHCONFDIR` is removed. Anything else is preserved.
+- Only a symlink verified to point at its expected source in `$DOTSDIR` is removed. Anything else is preserved.
 - `rm` is never recursive, and it never receives a source path.
-- A source must be inside `$GHCONFDIR`, and a link path must be outside it.
+- A source must be inside `$DOTSDIR`, and a link path must be outside it.
 - All managed paths are checked before any action that changes state.
 - `install` and `link` back up an existing file or directory with `lns` before linking.
 
 ## Adding a Recipe
 
 1. Create `recipes/<id>.kdl`; use the simplest existing recipe with the same features as a starting point.
-2. Use `config auto=false` when the application has no configuration in `$GHCONFDIR`.
+2. Use `config auto=false` when the application has no configuration in `$DOTSDIR`.
 3. Run `zapp verify <id>`, `zapp show <id>` and `zapp -t install <id>`.
 
 ## Known Gaps
 
-- There are no automated tests for `functions/zapp` or `recipes/`.
+- The automated tests of `functions/zapp` cover `link` and `unlink`, with a stand-in for `dasel`: the installation of packages, the KDL syntax and the files in `recipes/` are not tested.
 - The `zapp link karabiner` example in `zapp --help` has no matching recipe.
 - `app_upgrade` exists in `lib/apps.zsh`, but `zapp` has no `upgrade` action.
 - Recipes of the user (`$ZCONFDIR/recipes`) are not supported: `zapp` reads one recipe directory, for the recipe, its includes and its dependencies. Once they are, `zconfig recipe <name>` can create and edit them, like the other user files ([USER.md](USER.md#managing-with-zconfig)).

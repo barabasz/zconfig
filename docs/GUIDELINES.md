@@ -11,7 +11,7 @@ See also:
 ## Rules
 
 - Write zsh only; `install.sh` is the only exception (see [ZSH.md](ZSH.md))
-- Keep zconfig self-contained: it must work without any other repository, so handle unset `$GHDIR` and `$GHCONFDIR`
+- Keep zconfig self-contained: it must work without any other repository, so handle an unset `$GHDIR` and a `$DOTSDIR` that does not exist
 - Keep the code directory clean: write history, caches and plugin clones to the directories of [STRUCTURE.md](STRUCTURE.md#installation-layout), never to `$ZDOTDIR` (only `.zwc` files are allowed there)
 - Only read `$ZCONFDIR`, the directory of the user ([USER.md](USER.md)): never write, link or compile anything there, and never assume that a file in it exists
 - Never hard-code the path of the code directory: use `$ZDOTDIR` and the `ZSH_*_DIR` variables

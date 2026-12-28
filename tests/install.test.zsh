@@ -1,7 +1,8 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# Tests for replacing an existing installation in install.sh
-# Runs the real functions in bash, with a throw-away HOME and a local repository
+# Tests for install.sh
+# Runs it in bash with a throw-away HOME, a local repository and stand-ins for the
+# steps that change the system
 
 local sandbox=$(mktemp -d)
 local origin=$sandbox/origin
@@ -12,103 +13,276 @@ print -r -- '# zfiles' > $origin/inc/zfiles.zsh
 git -C $origin add -A
 git -C $origin -c user.name=t -c user.email=t@t commit -qm init
 
-# The functions under test, taken from the real installer
-local install_funcs=$(sed -n -e '/^clone_repository() {/,/^}/p' -e '/^activate_repository() {/,/^}/p' \
-                             -e '/^handle_existing() {/,/^}/p' -e '/^is_zconfig_dir() {/,/^}/p' \
-                             -e '/^is_empty_dir() {/,/^}/p' $REPO_DIR/install.sh)
+# The whole installer without its last line, which starts it. The steps that change
+# the system are replaced: each only prints its name, and fails when FAIL names it.
+sed -e '$d' -e "s|^ZCONFIG_REPO=.*|ZCONFIG_REPO=$origin|" $REPO_DIR/install.sh > $sandbox/installer
+assert_eq "$(grep -c "^ZCONFIG_REPO=$origin\$" $sandbox/installer)" 1 "the tests clone a local repository"
+assert_eq "$(tail -n 1 $REPO_DIR/install.sh)" "main" "the last line starts the installer"
+print -r -- '
+detect_os() { OS_TYPE=${OS:-debian}; TOTAL_STEPS=15; }
+has_terminal() { [[ -n "$TTY" ]]; }
+spin() { shift; "$@" >> "$DEBUGLOG" 2>&1 & SPIN_PID=$!; wait $SPIN_PID; }
+step() { echo "STEP $1"; [[ "$FAIL" != "$1" ]]; }
+for name in install_sudo init_sudo update_system configure_locales install_core_utils install_git install_homebrew \
+            install_extra_utils install_omp set_default_shell; do
+    eval "$name() { step $name; }"
+done
+minimize_login_info() { :; }; post_install_fixes() { :; }; prompt_start_zsh() { echo "STEP start"; }
+[[ -n "$BREW" ]] && find_brew() { echo "$BREW"; }
+[[ -n "$NOBREW" ]] && find_brew() { return 1; }
+eval "$HOOK"
+main' >> $sandbox/installer
 
-# Usage: _install_run <repo> <answer to the confirmation> [<setup of the old directory>]
-# Runs from inside the installation directory, like `bash ./install.sh` there;
-# the old directory is a zconfig directory unless a setup command is given
-_install_run() {
-    local home=$sandbox/home dir=$sandbox/home/.local/share/zconfig
+local home=$sandbox/home zdir=$sandbox/home/.local/share/zconfig conf=$sandbox/home/.config/zconfig
+local out today=$(date +%Y-%m-%d)
+
+# Usage: _in_home [<setup>]
+# A new HOME, with the commands of the setup run in it
+_in_home() {
     rm -rf $home
-    mkdir -p $dir/inc $home/.config/zconfig
-    print old > $dir/.zshenv
-    print -r -- '# zfiles' > $dir/inc/zfiles.zsh
-    print -r -- 'ZSH_DEBUG=0' > $home/.config/zconfig/zconfig.zsh
-    ln -s $dir/.zshenv $home/.zshenv
-    [[ -n $3 ]] && ( cd $dir && eval $3 )
-    ( cd $dir && HOME=$home REPO=$1 ANSWER=$2 FUNCS=$install_funcs bash -c '
-        eval "$FUNCS"
-        print_header() { :; }; print_success() { :; }; print_info() { :; }
-        print_warning() { :; }; print_error() { :; }
-        spin() { shift; "$@"; }
-        confirm_no() { [[ $ANSWER == yes ]]; }
-        ZCONFIG_DIR=$HOME/.local/share/zconfig ZCONFIG_STAGING=$HOME/.local/share/zconfig.new
-        ZSHENV_LINK=$HOME/.zshenv ZCONFIG_REPO=$REPO
-        cd "$HOME" || exit 1
-        clone_repository && handle_existing && activate_repository
-    ' ) >/dev/null 2>&1
+    mkdir -p $home/.config $home/.local/share
+    ( cd $home && export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t HOME=$home
+      eval "$1" ) >/dev/null 2>&1
 }
-local zdir=$sandbox/home/.local/share/zconfig
+# An old installation: a clone with a link, one commit behind
+local old='git clone -q '$origin' .local/share/zconfig; ln -s '$zdir'/.zshenv .zshenv; print old > .local/share/zconfig/.git/old'
 
-## A failed clone leaves the existing installation untouched
-_install_run $sandbox/missing no
-assert_eq "$status" 1 "failed clone is reported"
-assert_eq "$(cat $zdir/.zshenv)" "old" "failed clone keeps the installation"
-assert_ok test -L $sandbox/home/.zshenv
-assert_fail test -e $zdir.new
+# Usage: _in <answers, with \n between them> [VAR=value]...
+# Runs the installer in the sandbox and prints its output, then its status
+_in() {
+    local output
+    output=$(print -n -- "$1" | env -i HOME=$home USER=${USER:-test} SHELL=/bin/zsh PATH=$PATH TERM=dumb \
+        GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "${@[2,-1]}" /bin/bash $sandbox/installer 2>&1)
+    local -i rc=$status
+    print -r -- "$output"
+    print -r -- "rc=$rc"
+}
 
-## A successful clone replaces the installation; user settings are not touched
-_install_run $origin no
-assert_eq "$status" 0 "replacing the installation succeeds"
-assert_eq "$(cat $zdir/.zshenv)" "new" "installation is replaced"
-assert_eq "$(cat $sandbox/home/.config/zconfig/zconfig.zsh)" "ZSH_DEBUG=0" "user settings are kept"
-assert_fail test -e $zdir.new
+# Usage: _has <text> <substring>...
+_has() {
+    local text=$1 part
+    shift
+    for part; do
+        [[ $text == *"$part"* ]] || return 1
+    done
+}
 
-## A backup keeps the old installation aside
-_install_run $origin yes
-assert_eq "$(cat $zdir/.zshenv)" "new" "installation is replaced after backup"
-local -a backups=($zdir.bak.*(N/))
-assert_eq "${#backups}" 1 "backup is created"
+# Usage: _in_clean <description>   Nothing but the installation is left next to it
+_in_clean() {
+    assert_eq "$(print -rl -- $home/.local/share/*(DN:t) $home/.zshenv.*(DN:t))" "${2-zconfig}" "$1: nothing left behind"
+}
+
+## A clean machine: no question, and the hints about the next step
+_in_home
+out=$(_in "" TTY=1)
+assert_eq "${out##*$'\n'}" "rc=0" "clean machine"
+assert_eq "$(readlink $home/.zshenv)" "$zdir/.zshenv" "clean machine: ~/.zshenv"
+assert_fail _has "$out" "?"
+assert_ok _has "$out" "zdotfiles <owner/repo>" "zconfig init"
+assert_fail test -e $conf
+_in_clean "clean machine"
+
+## An existing installation is replaced, and the old one removed at the end
+_in_home $old
+out=$(_in "" TTY=1)
+assert_eq "${out##*$'\n'}" "rc=0" "replacing the installation"
+assert_fail test -e $zdir/.git/old
+assert_eq "$(cat $home/.zshenv)" new "replacing the installation: new code"
+_in_clean "replacing the installation"
+# With INTERACTIVE=1 and "yes" to backups: both are kept
+out=$(_in 'y\n' INTERACTIVE=1)
+local -a backups=($zdir.bak.*(N/)) links=($home/.zshenv.bak.*(N@))
+assert_eq "${#backups} ${#links}" "1 1" "backups in the interactive mode"
 
 ## A directory that is not zconfig is never removed, an empty one is replaced
-_install_run $origin no 'rm -rf inc .zshenv; print data > notes'
-assert_eq "$status" 1 "foreign directory stops the installation"
+_in_home 'mkdir .local/share/zconfig; print data > .local/share/zconfig/notes'
+out=$(_in "")
+assert_eq "${out##*$'\n'}" "rc=1" "foreign directory stops the installation"
+assert_fail _has "$out" STEP
 assert_eq "$(cat $zdir/notes)" "data" "foreign directory is kept"
-assert_fail test -e $zdir.new
-_install_run $origin no 'rm -rf inc .zshenv'
-assert_eq "$status" 0 "empty directory is replaced"
-assert_eq "$(cat $zdir/.zshenv)" "new" "installation in an empty directory"
+_in_home 'mkdir .local/share/zconfig'
+out=$(_in "")
+assert_eq "${out##*$'\n'}" "rc=0" "empty directory is replaced"
+
+## A directory like the old fixed name of the clone belongs to the user
+_in_home "$old; mkdir .local/share/zconfig.new; print x > .local/share/zconfig.new/mine"
+out=$(_in "")
+assert_eq "$(cat $zdir.new/mine)" x "zconfig.new is not touched"
+
+## ~/.zshenv of the user is kept under a free name
+_in_home "print mine > .zshenv; print other > .zshenv.bak-$today"
+out=$(_in "")
+assert_eq "${out##*$'\n'}" "rc=0" "plain ~/.zshenv"
+assert_eq "$(cat $home/.zshenv.bak-$today-2)" mine "plain ~/.zshenv is kept"
+assert_eq "$(cat $home/.zshenv.bak-$today)" other "an earlier backup is kept"
+assert_ok _has "$out" "~/.zshenv.bak-$today-2"
 
 ## Work that exists only in the old directory is removed only after "yes"
+local commit='print x > new; git add new; git commit -qm work' setup
+for setup in $commit "git checkout -qb side; $commit; git checkout -q -" 'print x >> .zshenv; git stash -q' \
+             'print x >> .zshenv' 'mkdir -p "a b"; print x > "a b/new"'; do
+    _in_home "$old; cd .local/share/zconfig; $setup"
+    out=$(_in 'no\n')
+    assert_eq "${out##*$'\n'}" "rc=1" "local work, no: $setup"
+    # Asked before the first change in the system
+    assert_fail _has "$out" STEP
+    assert_ok test -e $zdir/.git/old
+    out=$(_in 'yes\n')
+    assert_eq "${out##*$'\n'}" "rc=0" "local work, yes: $setup"
+    assert_fail test -e $zdir/.git/old
+done
+# A worktree has a .git file
+_in_home "git clone -q $origin main; git -C main worktree add -q -b wt $zdir; cd $zdir; $commit"
+out=$(_in 'no\n')
+assert_eq "${out##*$'\n'}" "rc=1" "worktree with local work"
+assert_ok test -e $zdir/new
+# Work that appears after the answer stops the replacement; changed contents do not
+_in_home "$old; print x > .local/share/zconfig/one"
+out=$(_in 'yes\n' HOOK='install_omp() { echo y > "$ZCONFIG_DIR/two"; }')
+assert_eq "${out##*$'\n'}" "rc=1" "new work after the answer"
+assert_ok _has "$out" "file two"
+assert_ok test -e $zdir/.git/old
+_in_clean "new work after the answer"
+_in_home "$old; print x > .local/share/zconfig/one"
+out=$(_in 'yes\n' HOOK='install_omp() { echo y > "$ZCONFIG_DIR/one"; }')
+assert_eq "${out##*$'\n'}" "rc=0" "changed contents after the answer"
+# Without git at the beginning the question comes before the replacement
+_in_home "$old; print x > .local/share/zconfig/one"
+out=$(_in 'no\n' HOOK='git_usable() { return 1; }')
+assert_eq "${out##*$'\n'}" "rc=1" "no git at the beginning"
+assert_ok _has "${out%%lose this work*}" "STEP install_omp"
+assert_ok test -e $zdir/one
 
-# Usage: _install_guard <answer> <git command in the old clone...>
-# The old installation is a real clone with a clean tree; returns the status
-_install_guard() {
-    local home=$sandbox/guard dir=$sandbox/guard/.local/share/zconfig
-    rm -rf $home
-    mkdir -p $home/.local/share
-    git clone -q $origin $dir
-    ( cd $dir && export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-      eval "${(j:; :)@[2,-1]}" ) >/dev/null 2>&1
-    print -r -- $1 | HOME=$home FUNCS=$install_funcs bash -c '
-        eval "$FUNCS"
-        print_header() { :; }; print_success() { :; }; print_info() { :; }
-        print_warning() { :; }; print_error() { :; }; confirm_no() { return 1; }
-        ZCONFIG_DIR=$HOME/.local/share/zconfig ZCONFIG_STAGING=$HOME/.local/share/zconfig.new ZSHENV_LINK=$HOME/.zshenv
-        mkdir -p "$ZCONFIG_STAGING"
-        handle_existing
-    ' >/dev/null 2>&1
+## A failure brings back the old code and ~/.zshenv, and leaves the settings alone
+local settings='mkdir .config/zconfig; print mine > .config/zconfig/zshrc.zsh' hook
+# A failed clone, and failures after the code and after the link were replaced
+for hook in 'ZCONFIG_REPO=/nonexistent/repo' 'mv() { [[ "$1" != */new ]] && command mv "$@"; }' \
+            'create_symlink() { return 1; }' 'set_default_shell() { return 1; }' 'set_default_shell() { kill -INT $$; sleep 1; }' \
+            'set_default_shell() { kill -HUP $$; sleep 1; }'; do
+    _in_home "$old; $settings"
+    out=$(_in 'd\n' TTY=1 HOOK=$hook)
+    assert_fail _has "$out" "rc=0"
+    assert_ok test -e $zdir/.git/old
+    assert_eq "$(readlink $home/.zshenv)" "$zdir/.zshenv" "~/.zshenv is back: $hook"
+    assert_eq "$(cat $conf/zshrc.zsh)" mine "settings stay: $hook"
+    _in_clean "$hook"
+done
+# An old ~/.zshenv of the user comes back too
+_in_home "$old; rm .zshenv; print mine > .zshenv"
+out=$(_in "" FAIL=set_default_shell)
+assert_eq "$(cat $home/.zshenv)" mine "a plain ~/.zshenv is back"
+_in_clean "a plain ~/.zshenv is back"
+# Without an old installation the new code stays
+_in_home
+out=$(_in "" FAIL=set_default_shell)
+assert_eq "${out##*$'\n'}" "rc=1" "failure of a first installation"
+assert_eq "$(cat $home/.zshenv)" new "first installation: the new code stays"
+_in_clean "failure of a first installation"
+# Ctrl+C during the clone
+_in_home $old
+out=$(_in "" HOOK='git() { [[ "$1" == clone ]] || { command git "$@"; return; }; mkdir "${@: -1}"; kill -INT $$; exec sleep 5; }')
+assert_ok _has "$out" "rc=130"
+assert_ok test -e $zdir/.git/old
+_in_clean "Ctrl+C during the clone"
+
+## The user's settings: one question, before the first change; the answer is carried out at the end
+# Usage: _in_conf <answer> [VAR=value]...
+_in_conf() {
+    _in_home $settings
+    out=$(_in "$1" TTY=1 "${@[2,-1]}")
+    assert_eq "${out##*$'\n'}" "rc=0" "settings, answer '$1'"
 }
-local old_dir=$sandbox/guard/.local/share/zconfig
-local commit='print x > new; git add new; git commit -qm work'
-_install_guard no :
-assert_eq "$status" 0 "nothing to lose: no question"
-assert_fail test -e $old_dir
-_install_guard no $commit
-assert_eq "$status" 1 "unpushed commit stops the installation"
-assert_ok test -f $old_dir/new
-assert_fail test -e $old_dir.new
-_install_guard no 'git checkout -qb side' $commit 'git checkout -q -'
-assert_eq "$status" 1 "unpushed commit on another branch"
-_install_guard no 'print x >> .zshenv' 'git stash -q'
-assert_eq "$status" 1 "stash stops the installation"
-assert_ok test -d $old_dir
-_install_guard yes $commit
-assert_eq "$status" 0 "confirmed loss continues"
-assert_fail test -e $old_dir
+local answer
+for answer in '\n' 'k\n' 'x\n' 'yes\n' 'del\n' ''; do
+    _in_conf $answer
+    assert_eq "$(cat $conf/zshrc.zsh)" mine "settings are kept after '$answer'"
+    assert_eq "$(print -rl -- $home/.config/*(N:t))" zconfig "no backup after '$answer'"
+done
+assert_ok _has "${out%%STEP*}" "Existing user configuration found: ~/.config/zconfig. [K]eep, [b]ackup or [d]elete?"
+for answer in 'b\n' 'B\n' 'Backup\n'; do
+    _in_conf $answer
+    assert_fail test -e $conf
+    assert_eq "$(cat $conf.bak-$today/zshrc.zsh)" mine "settings are moved after '$answer'"
+done
+for answer in 'd\n' 'D\n' 'DELETE\n'; do
+    _in_conf $answer
+    assert_eq "$(print -rl -- $home/.config/*(N:t))" "" "settings are removed after '$answer'"
+done
+# A taken name of the backup
+_in_home "$settings; mkdir .config/zconfig.bak-$today"
+out=$(_in 'b\n' TTY=1)
+assert_eq "$(cat $conf.bak-$today-2/zshrc.zsh)" mine "a taken name of the backup"
+# No terminal: kept without a question
+_in_home $settings
+out=$(_in 'd\n')
+assert_eq "$(cat $conf/zshrc.zsh)" mine "no terminal: settings are kept"
+assert_fail _has "$out" "[K]eep"
+
+# A link, also a broken one: only the link is removed
+for setup in 'mkdir dots; print mine > dots/zshrc.zsh; ln -s '$home'/dots .config/zconfig' 'ln -s '$home'/dots .config/zconfig' \
+             'git init -q dots; ln -s '$home'/dots .config/zconfig'; do
+    for answer in '\n' 'y\n' 'x\n'; do
+        _in_home $setup
+        out=$(_in $answer TTY=1)
+        assert_eq "$(readlink $conf)" "$home/dots" "the link stays after '$answer'"
+    done
+    assert_ok _has "${out%%STEP*}" "Keep the link ~/.config/zconfig → ~/dots? [Y/n]"
+    out=$(_in 'N\n' TTY=1)
+    assert_eq "${out##*$'\n'}" "rc=0" "removing the link"
+    assert_fail test -L $conf
+    [[ $setup == mkdir* ]] && assert_eq "$(cat $home/dots/zshrc.zsh)" mine "the target of the link stays"
+done
+
+# Never a question: nothing, an empty directory, a file, and what a repository holds
+for setup in ':' 'mkdir .config/zconfig' 'print x > .config/zconfig' 'git init -q .config; '$settings \
+             'git init -q .config/zconfig' 'git init -q .config; ln -s '$home' .config/zconfig' \
+             'rmdir .config; git init -q dots; ln -s dots .config; '$settings; do
+    _in_home $setup
+    local before=$(cd $home && print -rl -- .config/**/*(DN))
+    out=$(_in 'd\n' TTY=1)
+    assert_eq "${out##*$'\n'}" "rc=0" "no question: $setup"
+    assert_fail _has "$out" "?"
+    assert_eq "$(cd $home && print -rl -- .config/**/*(DN))" "$before" "nothing changed: $setup"
+done
+
+# Changed since the question: left as it is
+_in_home $settings
+out=$(_in 'd\n' TTY=1 HOOK='install_omp() { mv "$ZCONFDIR" "$HOME/moved"; ln -s "$HOME/moved" "$ZCONFDIR"; }')
+assert_ok _has "$out" "has changed since the question"
+assert_eq "$(cat $conf/zshrc.zsh)" mine "settings that changed stay"
+_in_home 'mkdir one two; ln -s '$home'/one .config/zconfig'
+out=$(_in 'n\n' TTY=1 HOOK='install_omp() { ln -sfn "$HOME/two" "$ZCONFDIR"; }')
+assert_eq "$(readlink $conf)" "$home/two" "a link that changed stays"
+
+## A locale is saved only where there never was a configuration
+local ufile=$conf/zconfig.zsh line='export ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}'
+_in_home
+out=$(_in "" ZCONFIG_LOCALE=de_DE.UTF-8)
+assert_eq "$(cat $ufile)" $line "locale is saved"
+rm -rf $sandbox/locale; mkdir -p $sandbox/locale; cp -R $home/.config $sandbox/locale/
+out=$(_in "" ZCONFIG_LOCALE=de_DE.UTF-8)
+assert_eq "$(cat $ufile)" $line "saving again changes nothing"
+assert_ok _has "$out" "already set"
+for answer in '\n' 'b\n' 'd\n'; do
+    _in_conf $answer ZCONFIG_LOCALE=de_DE.UTF-8
+    assert_fail test -e $ufile
+    assert_ok _has "$out" "Add this line" $line
+done
+for setup in 'mkdir .config/zconfig' 'git init -q .config' 'mkdir dots; ln -s '$home'/dots .config/zconfig'; do
+    _in_home $setup
+    out=$(_in 'n\n' TTY=1 ZCONFIG_LOCALE=de_DE.UTF-8)
+    assert_fail test -e $ufile
+    assert_ok _has "$out" "Add this line"
+done
+
+## macOS asks for sudo at the beginning, and only when a later step needs it
+_in_home
+out=$(_in "" OS=macos BREW=/opt/homebrew/bin/brew)
+assert_fail _has "$out" "STEP init_sudo"
+for setup in SHELL=/bin/bash NOBREW=1; do
+    out=$(_in "" OS=macos BREW=/opt/homebrew/bin/brew $setup)
+    assert_ok _has "${out%%STEP update_system*}" "STEP init_sudo"
+done
 
 ## dasel reports its version through a subcommand only
 local stubs=$sandbox/stubs
@@ -137,39 +311,20 @@ assert_eq "$(_timezone_run ZCONFIG_TIMEZONE=)" "" "empty value keeps the system 
 
 ## The locale is checked before anything is installed
 local locale_code=$(sed -n -e '/^DEFAULT_LOCALE=/p' -e '/^ZCONFIG_LOCALE=/p' -e '/^check_locale() {/,/^}/p' \
-                           -e '/^save_locale() {/,/^}/p' $REPO_DIR/install.sh)
+                       $REPO_DIR/install.sh)
 
 # Usage: _locale_run <function> [VAR=value]
 _locale_run() {
     env -u ZCONFIG_LOCALE "${@:2}" HOME=$sandbox/locale FUNCS=$locale_code FN=$1 bash -c '
         eval "$FUNCS"
         print_info() { :; }; print_warning() { :; }; print_error() { :; }
-        ZCONFDIR=$HOME/.config/zconfig
         $FN
     ' >/dev/null 2>&1
 }
-local ufile=$sandbox/locale/.config/zconfig/zconfig.zsh
-mkdir -p $sandbox/locale
 assert_ok _locale_run check_locale
 assert_ok _locale_run check_locale ZCONFIG_LOCALE=de_DE.UTF-8
 assert_fail _locale_run check_locale ZCONFIG_LOCALE=de_DE
 assert_fail _locale_run check_locale 'ZCONFIG_LOCALE=de_DE.UTF-8/; rm -rf x'
-
-## Only a non-default locale is saved, once, and an existing file is never changed
-_locale_run save_locale
-assert_fail test -e $ufile
-_locale_run save_locale ZCONFIG_LOCALE=de_DE.UTF-8
-assert_eq "$(cat $ufile)" 'export ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}' "locale is saved"
-_locale_run save_locale ZCONFIG_LOCALE=de_DE.UTF-8
-assert_eq "$(cat $ufile)" 'export ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}' "saving again changes nothing"
-_locale_run save_locale ZCONFIG_LOCALE=fr_FR.UTF-8
-assert_eq "$(cat $ufile)" 'export ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}' "another locale does not change the file"
-mv $ufile $sandbox/dotfiles-zconfig.zsh
-ln -s $sandbox/dotfiles-zconfig.zsh $ufile
-_locale_run save_locale ZCONFIG_LOCALE=fr_FR.UTF-8
-assert_eq "$(cat $sandbox/dotfiles-zconfig.zsh)" 'export ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}' "symlinked file is not changed"
-rm $ufile
-mv $sandbox/dotfiles-zconfig.zsh $ufile
 
 ## Later shells read the saved locale
 mkdir -p $sandbox/shell-default $sandbox/stubs-sudo
@@ -372,7 +527,6 @@ assert_fail grep -q -e OHMYPOSH -e ohmyposh.dev/install $REPO_DIR/install.sh
 
 ## The clone has the whole history, so that git describe gives the version from a tag
 local clone_code=$(sed -n '/^clone_repository() {/,/^}/p' $REPO_DIR/install.sh)
-assert_ok _has_line "$clone_code" '    if spin "Cloning from $c$ZCONFIG_REPO$x..." git clone --quiet "$ZCONFIG_REPO" "$ZCONFIG_STAGING"; then'
 assert_eq "${clone_code//--depth/}" "$clone_code" "the clone is not shallow"
 
 rm -rf $sandbox

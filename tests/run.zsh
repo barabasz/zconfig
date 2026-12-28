@@ -58,6 +58,8 @@ _tests_load_lib() {
     zmodload zsh/random 2>/dev/null
     typeset -g ZDOTDIR=$REPO_DIR ZSH_DEBUG=0
     typeset -g ZSH_LIB_DIR=$REPO_DIR/lib ZSH_FUNCS_DIR=$REPO_DIR/functions
+    # Never the real dotfiles of whoever runs the tests, whose shell exports DOTSDIR
+    export DOTSDIR=/nonexistent/dotfiles
     # Color variables used by print.zsh are empty, so output is plain text;
     # explicit assignment, because a bare typeset keeps values inherited from
     # the environment (inc/colors.zsh exports them)

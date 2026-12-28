@@ -36,6 +36,8 @@ Part of [zconfig](../README.md) documentation. Conventions for naming functions,
 **Environment Variables:**
 - Uppercase, descriptive
 - Examples: `ZDOTDIR`, `ZSH_INC_DIR`, `HOMEBREW_PREFIX`
+- Directories of the user: a short name with the suffix `DIR`, without underscores (`CONFDIR`, `VENVDIR`, `DOTSDIR`)
+- Internal directories of zconfig: `ZSH_<NAME>_DIR` (`ZSH_LIB_DIR`, `ZSH_CACHE_DIR`)
 
 **Local Variables:**
 - Lowercase, snake_case

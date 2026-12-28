@@ -1,7 +1,7 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
 # Tests for functions/zdotfiles
-# Runs with a throw-away HOME, a local repository and stubs of git and gh
+# Runs with a throw-away HOME, local repositories and a stub of gh
 
 if ! (( $+commands[git] )); then
     print -r -- "SKIP [$T_FILE] git not installed"
@@ -9,82 +9,329 @@ if ! (( $+commands[git] )); then
 fi
 
 local sandbox=$(mktemp -d)
-local origin=$sandbox/origin
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-git init -q $origin
-print content > $origin/file
-git -C $origin add -A
-git -C $origin -c user.name=t -c user.email=t@t commit -qm init
-
+sandbox=${sandbox:A}
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GH_CONFIG_DIR=$sandbox/gh
+zmodload zsh/zpty
 fpath=($REPO_DIR/functions $fpath)
-autoload -Uz zdotfiles
-ZSH_APPS_DIR=$REPO_DIR/apps
+autoload -Uz zdotfiles zconfig
 
-# Usage: _dotfiles_run <home> <repo>
-# Prints the resulting $GHCONFDIR, to check it reaches the calling shell
-_dotfiles_run() {
-    HOME=$1
-    unset GHDIR GHCONFDIR
-    zdotfiles $2 || return
-    print -r -- "conf=$GHCONFDIR"
+# Usage: _zd_origin <name> [<file>...]
+# A bare repository $sandbox/<name>.git with these files
+_zd_origin() {
+    local work=$sandbox/work-$1 file
+    git init -q $work
+    print content > $work/file
+    for file in ${@[2,-1]}; do
+        mkdir -p $work/${file:h}
+        print -r -- "# $file" > $work/$file
+    done
+    git -C $work add -A
+    git -C $work -c user.name=t -c user.email=t@t commit -qm init
+    git clone -q --bare $work $sandbox/$1.git
+}
+_zd_origin plain
+_zd_origin full zconfig/zshrc.zsh zconfig/functions/hi mc/ini
+_zd_origin other
+local plain=$sandbox/plain.git full=$sandbox/full.git other=$sandbox/other.git
+
+# Usage: _zd_home
+# A new empty HOME; sets dots and conf to the paths in it
+_zd_home() {
+    rm -rf $sandbox/home
+    HOME=$sandbox/home
+    mkdir -p $HOME/.config
+    typeset -g dots=$HOME/.dotfiles conf=$HOME/.config/zconfig
+    export DOTSDIR=$dots ZCONFDIR=$conf
 }
 
-## A plain clone lands in ~/GitHub/config and sets $GHCONFDIR
-local home=$sandbox/plain out
-mkdir -p $home
-out=$(_dotfiles_run $home $origin 2>&1)
-assert_eq "$status" 0 "clone succeeds"
-assert_eq "$(cat $home/GitHub/config/file)" "content" "repository is cloned"
-assert_eq "${#${(@M)${(@f)out}:#conf=$home/GitHub/config}}" 1 "GHCONFDIR is set in this shell"
+# Usage: _zd <args>
+# Runs zdotfiles without a terminal and prints its output, then its status
+_zd() {
+    local out
+    out=$(zdotfiles "$@" 2>&1 </dev/null)
+    local -i rc=$status
+    print -r -- "$out"
+    print -r -- "rc=$rc"
+}
 
-## An existing clone is left untouched
-print local > $home/GitHub/config/mine
-out=$(_dotfiles_run $home $sandbox/missing 2>&1)
-assert_eq "$status" 0 "existing clone is not an error"
-assert_eq "$(cat $home/GitHub/config/mine)" "local" "existing clone is kept"
+# Usage: _zd_tty <answer> <args>
+# Runs zdotfiles on a terminal and answers its question, if it asks one
+print -r -- "source ${(q)REPO_DIR}/tests/run.zsh --lib-only
+fpath=(${(q)REPO_DIR}/functions \$fpath)
+autoload -Uz zdotfiles zconfig
+export DOTSDIR=\$HOME/.dotfiles ZCONFDIR=\$HOME/.config/zconfig
+zdotfiles \"\$@\"
+print -r -- \"rc=\$status\"" > $sandbox/run-zdotfiles
+_zd_tty() {
+    local answer=$1 out="" chunk
+    shift
+    local -i i asked=0
+    zpty zd "HOME=${(q)HOME} zsh -f ${(q)sandbox}/run-zdotfiles ${(j: :)${(q)@}}"
+    for (( i = 0; i < 200; i++ )); do
+        while zpty -rt zd chunk 2>/dev/null; do
+            out+=$chunk
+        done
+        if (( ! asked )) && [[ $out == *"[y/N]"* ]]; then
+            zpty -w -n zd $answer
+            asked=1
+        fi
+        [[ $out == *rc=<->* ]] && break
+        zselect -t 5
+    done
+    zpty -d zd
+    print -r -- "${out//$'\r'/}"
+}
 
-## Something else in that place is never replaced
-home=$sandbox/occupied
-mkdir -p $home/GitHub/config
-print local > $home/GitHub/config/mine
-out=$(_dotfiles_run $home $origin 2>&1)
-assert_eq "$status" 1 "plain directory is refused"
-assert_eq "$(cat $home/GitHub/config/mine)" "local" "plain directory is kept"
+# Usage: _has <text> <substring>...
+_has() {
+    local text=$1 part
+    shift
+    for part; do
+        [[ $text == *"$part"* ]] || return 1
+    done
+}
 
-## A failed clone outside GitHub reports an error and leaves nothing
-home=$sandbox/failed
-mkdir -p $home
-out=$(_dotfiles_run $home $sandbox/missing 2>&1)
-assert_eq "$status" 1 "failed clone is reported"
-assert_fail test -e $home/GitHub/config
+# Usage: _zd_tree
+# Every path under HOME with its type and link target, to see that nothing changed
+_zd_tree() {
+    local file
+    for file in $HOME/**/*(DN); do
+        [[ -L $file ]] && print -r -- "$file -> $(readlink $file)" || print -r -- "$file"
+    done
+}
+
+local out before dots conf
+
+## One argument: ~/.dotfiles is the clone, and only zconfig/ is linked
+_zd_home
+out=$(_zd $full)
+assert_eq "${out##*$'\n'}" "rc=0" "clone succeeds"
+assert_eq "$(cat $dots/file)" "content" "the repository is in ~/.dotfiles"
+assert_fail test -L $dots
+assert_eq "$(readlink $conf)" "$dots/zconfig" "the settings are linked through ~/.dotfiles"
+assert_fail test -e $HOME/.config/mc
+assert_ok _has "$out" "zapp link <app>" "new terminal"
+# Again: nothing to do
+before=$(_zd_tree)
+out=$(_zd $full)
+assert_eq "${out##*$'\n'}" "rc=0" "running it again succeeds"
+assert_ok _has "$out" "already in ~/.dotfiles" "already links to"
+assert_eq "$(_zd_tree)" "$before" "running it again changes nothing"
+
+## A repository without settings: the clone only
+_zd_home
+out=$(_zd $plain)
+assert_eq "${out##*$'\n'}" "rc=0" "repository without zconfig/"
+assert_ok _has "$out" "no zconfig settings"
+assert_fail test -L $conf
+
+## Two arguments: the clone is in the folder, and ~/.dotfiles is a link to it
+_zd_home
+out=$(cd $HOME && _zd $full "my dots/config")
+assert_eq "${out##*$'\n'}" "rc=0" "clone to a folder with a space"
+assert_eq "$(readlink $dots)" "$HOME/my dots/config" "~/.dotfiles is an absolute link"
+assert_eq "$(readlink $conf)" "$dots/zconfig" "the settings are linked through the link"
+assert_eq "$(cat $conf/zshrc.zsh)" "# zconfig/zshrc.zsh" "the settings can be read"
+out=$(_zd $full)
+assert_eq "${out##*$'\n'}" "rc=0" "without a folder, a link to a clone is accepted"
+# An existing clone in the folder is used, also after a run that stopped half-way
+_zd_home
+git clone -q $full $HOME/config
+print local > $HOME/config/mine
+out=$(_zd $full $HOME/config)
+assert_eq "${out##*$'\n'}" "rc=0" "existing clone in the folder"
+assert_eq "$(cat $HOME/config/mine)" "local" "the existing clone is kept"
+assert_eq "$(readlink $dots)" "$HOME/config" "the existing clone is linked"
+assert_ok test -L $conf
+
+## A relative local path: git stores it as an absolute one
+_zd_home
+out=$(cd $sandbox/home && _zd ../full.git)
+assert_eq "${out##*$'\n'}" "rc=0" "clone from a relative path"
+out=$(cd $sandbox && _zd ./full.git)
+assert_eq "${out##*$'\n'}" "rc=0" "the same repository by another relative path"
+
+## Anything else in either place is an error, and nothing changes
+# Usage: _zd_refused <description> <message> <args>
+_zd_refused() {
+    before=$(_zd_tree)
+    out=$(_zd "${@[3,-1]}")
+    assert_eq "${out##*$'\n'}" "rc=1" "$1 is refused"
+    assert_ok _has "$out" "$2"
+    assert_eq "$(_zd_tree)" "$before" "$1: nothing changed"
+}
+_zd_home; git clone -q $other $dots
+_zd_refused "another repository" "another repository" $full
+_zd_refused "another repository, with a folder" "exists" $full $HOME/new
+_zd_home; mkdir $dots; print x > $dots/mine
+_zd_refused "a plain directory" "not a git repository" $full
+_zd_refused "a plain directory, with a folder" "exists" $full $HOME/new
+_zd_home; print x > $dots
+_zd_refused "a file" "not a git repository" $full
+_zd_home; ln -s $HOME/gone $dots
+_zd_refused "a broken link" "broken link" $full
+_zd_refused "a broken link, with a folder" "broken link" $full $HOME/new
+_zd_refused "a broken link to the folder" "broken link" $full $HOME/gone
+_zd_home; git clone -q $full $HOME/one; ln -s $HOME/one $dots
+_zd_refused "a link to another folder" "is a link to ~/one" $full $HOME/two
+_zd_home; mkdir $HOME/folder
+_zd_refused "a plain directory as the folder" "not a git repository" $full $HOME/folder
+_zd_refused "a folder inside ~/.dotfiles" "inside" $full $dots/sub
+
+## A failed clone reports the reason and leaves nothing
+_zd_home
+_zd_refused "a missing repository" "Cannot clone" $sandbox/missing
+assert_ok _has "$out" "does not exist"
+out=$(_zd https://me:s3cr3t@localhost:1/x.git)
+assert_eq "${out##*$'\n'}" "rc=1" "unreachable server"
+assert_fail _has "$out" s3cr3t
+
+## Existing settings: a question, and a backup
+_zd_home
+mkdir $conf
+print mine > $conf/zshrc.zsh
+out=$(_zd $full)
+assert_eq "${out##*$'\n'}" "rc=1" "settings are not replaced without a terminal"
+assert_ok _has "$out" "repository is ready, but your settings are not linked"
+assert_ok test -d $dots/.git
+assert_eq "$(cat $conf/zshrc.zsh)" "mine" "settings stay without a terminal"
+out=$(_zd_tty n $full)
+assert_eq "${out##*rc=}" 1 "settings stay after no"
+assert_ok _has "$out" "repository is ready, but your settings are not linked" "zconfig link ~/.dotfiles/zconfig"
+assert_fail test -L $conf
+out=$(_zd_tty y $full)
+assert_eq "${out##*rc=}" 0 "settings are linked after yes"
+assert_eq "$(readlink $conf)" "$dots/zconfig" "settings are linked after yes (target)"
+local -a backups=($conf.bak-*(N/))
+assert_eq "${#backups}:$(cat ${backups[1]}/zshrc.zsh)" "1:mine" "the old settings are in a backup"
+# A link past ~/.dotfiles works, so refusing to replace it is no failure
+_zd_home; git clone -q $full $HOME/config; ln -s $HOME/config/zconfig $conf
+out=$(_zd_tty n $full $HOME/config)
+assert_eq "${out##*rc=}" 0 "a direct link stays after no"
+assert_ok _has "$out" "still linked, but not through"
+out=$(_zd_tty y $full $HOME/config)
+assert_eq "$(readlink $conf)" "$dots/zconfig" "a direct link is replaced after yes"
+
+## All of ~/.config is a link to ~/.dotfiles: in use already, and the repository is untouched
+_zd_home
+rmdir $HOME/.config
+ln -s $dots $HOME/.config
+out=$(_zd $full)
+assert_eq "${out##*$'\n'}" "rc=0" "~/.config is a link to ~/.dotfiles"
+assert_ok _has "$out" "used from the repository already"
+assert_eq "$(git -C $dots status --porcelain)" "" "the repository is untouched"
+assert_eq "$(print -rl -- $dots/zconfig*(N:t))" "zconfig" "no backup in the repository"
+
+## Settings in another repository are never moved or replaced
+_zd_home
+git init -q $HOME/.config
+mkdir $conf
+print mine > $conf/zshrc.zsh
+out=$(_zd_tty y $full)
+assert_eq "${out##*rc=}" 1 "a folder in another repository"
+assert_ok _has "$out" "is in a git repository" "yourself"
+assert_eq "$(cat $conf/zshrc.zsh)" "mine" "a folder in another repository stays"
+rm -r $conf
+mkdir $HOME/elsewhere
+ln -s $HOME/elsewhere $conf
+out=$(_zd_tty y $full)
+assert_eq "${out##*rc=}" 1 "a link in another repository"
+assert_eq "$(readlink $conf)" "$HOME/elsewhere" "a link in another repository stays"
+_zd_home
+git init -q $conf
+out=$(_zd_tty y $full)
+assert_eq "${out##*rc=}" 1 "settings that are a repository"
+assert_ok test -d $conf/.git
+
+## ~dots works at once, unless directory hashes are off
+_zd_home
+assert_eq "$(zdotfiles $full >/dev/null 2>&1; print -r -- ${nameddirs[dots]-none})" "$dots" "~dots in this shell"
+assert_eq "$(unhash -d dots 2>/dev/null; ZSH_LOAD_HASHDIRS=0; zdotfiles $full >/dev/null 2>&1; print -r -- ${nameddirs[dots]-none})" "none" "ZSH_LOAD_HASHDIRS=0"
+assert_eq "$(INC=$REPO_DIR/inc zsh -fc 'zfile_track_start() { : }; zfile_track_end() { : }
+    source $INC/hashdirs.zsh; print -r -- ${nameddirs[dots]-none}')" "$dots" "~dots in a new shell"
+assert_eq "$(DOTSDIR=$HOME/none INC=$REPO_DIR/inc zsh -fc 'zfile_track_start() { : }; zfile_track_end() { : }
+    source $INC/hashdirs.zsh; print -r -- ${nameddirs[dots]-none}')" "none" "no ~dots without the directory"
+
+## A shell older than DOTSDIR: stop, never use an empty prefix
+_zd_home
+out=$(unset DOTSDIR; _zd $full)
+assert_eq "${out##*$'\n'}" "rc=1" "DOTSDIR is not set"
+assert_ok _has "$out" "open a new terminal"
 
 ## A private GitHub repository falls back to gh, with a login if needed
-local stubs=$sandbox/stubs log=$sandbox/log
+local stubs=$sandbox/stubs log=$sandbox/log real_git=$commands[git]
 mkdir -p $stubs
-print -l '#!/bin/sh' "echo \"git \$*\" >> $log" 'exit 1' > $stubs/git
-print -l '#!/bin/sh' "echo \"gh \$*\" >> $log" \
-    'case "$1 $2" in' \
-    '    "auth status") exit 1 ;;' \
-    '    "repo clone") mkdir -p "$4/.git" ;;' \
-    'esac' > $stubs/gh
+# git cannot reach GitHub, and does the rest
+print -r -- "#!/bin/sh
+case \" \$* \" in
+    *\" clone \"*|*\" ls-remote \"*) echo \"git \$*\" >> $log; exit 1 ;;
+esac
+exec $real_git \"\$@\"" > $stubs/git
+# gh is logged in once 'auth login' ran; FAIL names a command that fails
+print -r -- "#!/bin/sh
+printf '%s\\n' \"gh \$*\" >> $log
+test \"\$1 \$2\" = \"\$FAIL\" && exit 1
+case \"\$1 \$2\" in
+    'auth status') test -e $sandbox/logged-in ;;
+    'auth login')  touch $sandbox/logged-in ;;
+    'repo clone')  $real_git clone -q $full \"\$4\" && $real_git -C \"\$4\" config remote.origin.url \"\$3\" ;;
+esac" > $stubs/gh
 chmod +x $stubs/git $stubs/gh
-home=$sandbox/private
-mkdir -p $home
-out=$(PATH=$stubs:$PATH; _dotfiles_run $home owner/config 2>&1)
-assert_eq "$status" 0 "clone through gh succeeds"
-local -a calls=("${(@f)$(cat $log)}")
-assert_eq "${calls[1]}" "git clone --quiet https://github.com/owner/config.git $home/GitHub/config" "shorthand becomes a URL"
+# Usage: _zd_gh [VAR=value] <args>
+_zd_gh() {
+    ( : > $log; path=($stubs $path); rehash
+      [[ $1 == FAIL=* ]] && { export FAIL=${1#FAIL=}; shift }
+      _zd "$@" )
+}
+local -a calls
+_zd_home
+out=$(_zd_gh owner/config)
+assert_eq "${out##*$'\n'}" "rc=0" "clone through gh succeeds"
+calls=("${(@f)$(cat $log)}")
+assert_eq "${calls[1]}" "git clone --quiet -- https://github.com/owner/config.git $dots" "shorthand becomes a URL"
 assert_eq "${calls[3]}" "gh auth login --hostname github.com --git-protocol https --web" "gh logs in when needed"
-assert_eq "${calls[4]}" "gh repo clone https://github.com/owner/config.git $home/GitHub/config" "gh repeats the clone"
+assert_eq "${calls[4]}" "gh repo clone https://github.com/owner/config.git $dots" "gh repeats the clone"
+assert_eq "${calls[5]}" "gh auth setup-git --hostname github.com" "git gets the login of gh"
+assert_ok test -L $conf
+# A failed setup-git keeps the clone, says how to repeat it, and is repeated by the next run
+_zd_home
+out=$(_zd_gh "FAIL=auth setup-git" owner/config)
+assert_eq "${out##*$'\n'}" "rc=1" "failed setup-git is reported"
+assert_ok _has "$out" "gh auth setup-git --hostname github.com"
+assert_ok test -d $dots/.git
+assert_ok test -L $conf
+out=$(_zd_gh owner/config)
+assert_eq "${out##*$'\n'}" "rc=0" "the next run succeeds"
+assert_ok _has "$(cat $log)" "gh auth setup-git"
+assert_fail _has "$(cat $log)" "repo clone"
+# A failed login stops before cloning
+_zd_home
+rm -f $sandbox/logged-in
+out=$(_zd_gh "FAIL=auth login" owner/config)
+assert_eq "${out##*$'\n'}" "rc=1" "failed login is reported"
+assert_fail _has "$(cat $log)" "repo clone"
+assert_fail test -e $dots
+# gh is not used for other servers
+out=$(_zd_gh https://example.com/owner/config.git)
+assert_eq "${out##*$'\n'}" "rc=1" "another server fails without gh"
+assert_fail _has "$(cat $log)" "gh "
 
-## A failed login stops before cloning
-print -l '#!/bin/sh' "echo \"gh \$*\" >> $log" 'exit 1' > $stubs/gh
-rm -f $log
-home=$sandbox/nologin
-mkdir -p $home
-out=$(PATH=$stubs:$PATH; _dotfiles_run $home owner/config 2>&1)
-assert_eq "$status" 1 "failed login is reported"
-assert_eq "${#${(@M)${(@f)$(cat $log)}:#gh repo clone*}}" 0 "no clone without a login"
+## The same GitHub repository, however its address is written
+local address
+for address in https://github.com/Owner/Config git@github.com:owner/config.git \
+               ssh://git@github.com/owner/config https://me:s3cr3t@github.com/owner/config.git; do
+    _zd_home
+    git clone -q $full $dots
+    git -C $dots config remote.origin.url $address
+    out=$(_zd_gh owner/config)
+    assert_eq "${out##*$'\n'}" "rc=0" "origin $address is owner/config"
+    assert_ok test -L $conf
+    # Another one is refused, without printing the password
+    out=$(_zd_gh owner/another)
+    assert_eq "${out##*$'\n'}" "rc=1" "origin $address is not owner/another"
+    assert_ok _has "$out" "another repository"
+    assert_fail _has "$out" s3cr3t
+done
 
-unset GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
+unset GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GH_CONFIG_DIR
 rm -rf $sandbox

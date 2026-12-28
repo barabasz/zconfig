@@ -1,77 +1,238 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# Clone the dotfiles repository with application configuration
+# Clone your dotfiles repository and link your zconfig settings from it
 # Use 'zdotfiles --help' for more information.
 
 local -A _fn=(
-    [info]="Clone the dotfiles repository with application configuration"
-    [desc]="Clones a dotfiles repository to ${c}~/GitHub/config${x} and makes it available
-            as ${c}\$GHCONFDIR${x}, so ${c}zapp${x} can link configuration from it.
+    [info]="Clone your dotfiles repository and link your zconfig settings from it"
+    [desc]="Clones a dotfiles repository to ${c}~/.dotfiles${x} (${c}\$DOTSDIR${x}), or to a folder of
+            your choice, to which ${c}~/.dotfiles${x} becomes a symlink. When the repository
+            has your zconfig settings in ${c}zconfig/${x}, they are linked with ${g}zconfig link${x}.
+            It can be run again: a clone of the same repository stays as it is, and
+            only the missing steps are done.
             A private GitHub repository needs ${c}gh${x}: when the plain clone fails,
             ${c}gh auth login${x} is started if needed and the clone is repeated."
-    [version]="0.1.1"
+    [version]="1.0.0"
     [created]="2026-11-07"
-    [modified]="2026-11-08"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
-    [notes]="Nothing is linked automatically: use ${c}zapp link <app>${x} for what you need.
-             An existing clone is left untouched; update it with ${c}zgit pull${x}."
+    [notes]="No other program is linked: use ${c}zapp link <app>${x} for what you need.
+             An existing clone is not updated: use ${c}zupdate -d${x}.
+             The linked ${c}zconfig/${x} is code that every new shell runs: use only a
+             repository that you trust."
 )
 
 local -a _fn_args=(
     "repo|GitHub owner/name, or any URL accepted by git|r"
+    "folder|Where to clone, when not to ~/.dotfiles|o"
 )
 
 local -a _fn_opts=()
 local -a _fn_commands=()
 
 local -a _fn_examples=(
-    "zdotfiles owner/config|Clone a GitHub repository, public or private"
-    "zdotfiles git@example.com:me/config.git|Clone from any other git server"
+    "zdotfiles owner/dotfiles|Clone a GitHub repository, public or private"
+    "zdotfiles git@example.com:me/dotfiles.git|Clone from any other git server"
+    "zdotfiles owner/config ~/GitHub/config|Use a clone in another folder, also an existing one"
 )
 
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
-# The location apps/git.zsh looks for to set $GHCONFDIR
-local target=$HOME/GitHub/config
-local url=${args[repo]}
-
-if [[ -e $target || -L $target ]]; then
-    if is_git_repo $target; then
-        printi "Dotfiles repository already present: ${c}$target${x}"
-        return 0
-    fi
-    printe "$target exists and is not a git repository."
+# After an update from a version without it, the running shell does not have it yet
+if [[ -z ${DOTSDIR:-} ]]; then
+    printe "DOTSDIR is not set in this shell: open a new terminal and try again."
     return 1
 fi
 
-# GitHub shorthand, but not a relative path or an scp-like address
-[[ $url =~ '^[^./:][^/:]*/[^/:]+$' ]] && url=https://github.com/${url%.git}.git
+# Usage: _zdots_label <path>
+# Sets: REPLY to the path for messages, colored
+_zdots_label() {
+    get_tilde_path $1 >/dev/null
+    REPLY=$c$REPLY$x
+}
 
-mkdir -p ${target:h} || return 1
+# Check that a place is free or already has a clone of the wanted repository
+# Usage: _zdots_check <path>
+# Sets: present to 1 for a clone, 0 for a free place
+# Returns: 0 success, 1 something else is there (reported)
+_zdots_check() {
+    local label origin
+    _zdots_label $1
+    label=$REPLY
+    present=0
+    if [[ -L $1 && ! -e $1 ]]; then
+        printe "$label is a broken link: remove it, or restore its target."
+        return 1
+    fi
+    [[ -e $1 ]] || return 0
+    if ! is_git_repo $1; then
+        printe "$label exists and is not a git repository: move it away first."
+        return 1
+    fi
+    # The address as it was given to git clone, before any insteadOf
+    origin=$(git -C $1 config --get remote.origin.url 2>/dev/null)
+    if [[ -z $origin ]] || [[ "$(get_git_url_id $origin)" != "$(get_git_url_id $url)" ]]; then
+        hide_url_credentials "${origin:-no origin}" >/dev/null
+        printe "$label is a clone of another repository ($REPLY)."
+        return 1
+    fi
+    present=1
+}
 
-# A private repository has to fail here instead of asking for a password
-if ! GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git clone --quiet $url $target 2>/dev/null; then
-    if [[ $url != https://github.com/* ]] || ! is_installed gh; then
-        printe "Cannot clone $url."
+# Clone the repository, on GitHub also with the login of gh
+# Usage: _zdots_clone <target>
+# Sets: via_gh to 1 when gh was needed
+_zdots_clone() {
+    local out label
+    hide_url_credentials $url >/dev/null
+    label=$REPLY
+    if ! mkdir -p -- ${1:h}; then
+        _zdots_label ${1:h}
+        printe "Cannot create the folder $REPLY."
+        return 1
+    fi
+    printi "Cloning $label..."
+    # A private repository has to fail here instead of asking for a password
+    out=$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true git clone --quiet -- $url $1 2>&1) && return 0
+    if [[ $url != https://(*@|)github.com/* ]] || ! is_installed gh; then
+        printe "Cannot clone $label."
+        hide_url_credentials "$out" >/dev/null
+        [[ -n $REPLY ]] && print -ru2 -- "$REPLY"
         return 1
     fi
     printi "Plain clone failed, trying with GitHub authentication."
     # Only the choices that fit an https clone of github.com, so fewer questions
-    if ! gh auth status &>/dev/null && ! gh auth login --hostname github.com --git-protocol https --web; then
+    if ! gh auth status --hostname github.com &>/dev/null &&
+       ! gh auth login --hostname github.com --git-protocol https --web; then
         printe "GitHub authentication failed."
         return 1
     fi
-    if ! gh repo clone $url $target; then
-        printe "Cannot clone $url."
+    if ! gh repo clone $url $1; then
+        printe "Cannot clone $label."
         return 1
+    fi
+    via_gh=1
+}
+
+# Whether an earlier run may have stopped before git could use the login of gh:
+# the clone cannot be reached without a password, and gh is logged in
+# Usage: _zdots_needs_gh <clone>
+_zdots_needs_gh() {
+    [[ $(git -C $1 config --get remote.origin.url) == https://(*@|)github.com/* ]] || return 1
+    is_installed gh || return 1
+    local -x GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true
+    run_timeout 15 git -C $1 ls-remote --quiet origin HEAD </dev/null &>/dev/null && return 1
+    gh auth status --hostname github.com &>/dev/null
+}
+
+# Link the user's settings from the repository, with the questions of zconfig link
+# Usage: _zdots_settings
+# Returns: 0 linked, or there are none in the repository, 1 not linked
+_zdots_settings() {
+    local source=$DOTSDIR/zconfig source_label conf_label link_cmd
+    _zdots_label $source
+    source_label=$REPLY
+    get_tilde_path $source >/dev/null
+    link_cmd="${g}zconfig link $REPLY${x}"
+    if ! is_user_config_dir $source; then
+        printi "The repository has no zconfig settings ($source_label): nothing to link."
+        return 0
+    fi
+    if [[ -z ${ZCONFDIR:-} ]]; then
+        printe "ZCONFDIR is not set: cannot link your settings."
+        return 1
+    fi
+    _zdots_label $ZCONFDIR
+    conf_label=$REPLY
+    if [[ -e $ZCONFDIR || -L $ZCONFDIR ]]; then
+        # Not in this repository or another one: moving it would change that repository
+        if get_git_root $ZCONFDIR >/dev/null || { [[ ! -L $ZCONFDIR ]] && is_git_repo $ZCONFDIR }; then
+            if [[ ${ZCONFDIR:A} == ${source:A} ]]; then
+                prints "Your settings are used from the repository already: $conf_label"
+                return 0
+            fi
+            printw "The repository is ready, but your settings are not linked: $conf_label is in a git repository."
+            printi "Move it away in that repository yourself, then run $link_cmd"
+            return 1
+        fi
+    fi
+    (( ${+functions[zconfig]} )) || autoload -Uz zconfig
+    zconfig link $source && return 0
+    if [[ -e $ZCONFDIR && ${ZCONFDIR:A} == ${source:A} ]]; then
+        printi "The repository is ready. Your settings are still linked, but not through ${c}~/.dotfiles${x}."
+        return 0
+    fi
+    printw "The repository is ready, but your settings are not linked."
+    printi "To link them later, run $link_cmd"
+    return 1
+}
+
+local url=${args[repo]} folder=${args[folder]:-}
+local target=$DOTSDIR dots_label target_label
+local -i present=0 linked=0 via_gh=0 failed=0
+_zdots_label $DOTSDIR
+dots_label=$REPLY
+
+# GitHub shorthand, but not a relative path or an scp-like address
+[[ $url =~ '^[^./:][^/:]*/[^/:]+$' ]] && url=https://github.com/${url%.git}.git
+
+[[ -n $folder ]] && target=${folder:a}
+_zdots_label $target
+target_label=$REPLY
+if [[ $target == $DOTSDIR/* ]]; then
+    printe "$target_label is inside $dots_label: choose another folder."
+    return 1
+fi
+
+# Both places first, so that an error changes nothing
+_zdots_check $target || return 1
+if [[ $target != $DOTSDIR ]]; then
+    if [[ -L $DOTSDIR && ! -e $DOTSDIR ]]; then
+        _zdots_check $DOTSDIR
+        return 1
+    elif [[ -e $DOTSDIR ]]; then
+        if [[ ${DOTSDIR:A} != ${target:A} ]]; then
+            if [[ -L $DOTSDIR ]]; then
+                _zdots_label ${DOTSDIR:A}
+                printe "$dots_label is a link to $REPLY, not to $target_label."
+            else
+                printe "$dots_label exists: remove it, or run zdotfiles without a folder."
+            fi
+            return 1
+        fi
+        linked=1
     fi
 fi
 
-# Sets $GHDIR and $GHCONFDIR in this shell, no restart needed
-source $ZSH_APPS_DIR/git.zsh
+if (( present )); then
+    printi "The repository is already in $target_label."
+    _zdots_needs_gh $target && via_gh=1
+else
+    _zdots_clone $target || return 1
+    prints "Dotfiles repository cloned to $target_label"
+fi
 
-prints "Dotfiles repository cloned to ${c}$target${x}"
-printi "Link application configuration with ${g}zapp link <app>${x}"
+# Without it, a later git pull or push would ask for a password
+if (( via_gh )) && ! gh auth setup-git --hostname github.com; then
+    printw "git cannot use your GitHub login yet. Try again with: ${g}gh auth setup-git --hostname github.com${x}"
+    failed=1
+fi
+
+if [[ $target != $DOTSDIR ]] && (( ! linked )); then
+    if ! ln -s -- $target $DOTSDIR; then
+        printe "Cannot create the link $dots_label. The repository is in $target_label: run the same command again."
+        return 1
+    fi
+    prints "Linked $dots_label → $target_label"
+fi
+
+# As in inc/hashdirs.zsh, for this shell
+(( ${ZSH_LOAD_HASHDIRS:-1} )) && hash -d dots=$DOTSDIR
+
+_zdots_settings || failed=1
+
+printi "Open a new terminal, then link other programs with ${g}zapp link <app>${x}"
+return $failed

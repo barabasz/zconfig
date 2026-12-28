@@ -13,7 +13,7 @@ Targets: current macOS and Debian-based Linux (mainly Ubuntu Server).
 
 **zconfig is self-contained.** Once installed, it needs no other repository.
 
-**Dotfiles repository (optional):** configuration of other programs lives in a separate repo of the "dotfiles" kind, with one directory per program, as in `~/.config`. Any such repo works. `zdotfiles` clones it after the installation, it is available as `$GHCONFDIR`, and `zapp` symlinks configuration from it. The author's own one is private, so never copy its content into this public repo.
+**Dotfiles repository (optional):** configuration of other programs lives in a separate repo of the "dotfiles" kind, with one directory per program, as in `~/.config`. Any such repo works. `zdotfiles` clones it to `~/.dotfiles` (`$DOTSDIR`) after the installation and connects the user's `zconfig/` from it, `zupdate` downloads and synchronizes it, and `zapp` symlinks configuration of other programs. The author's own one is private, so never copy its content into this public repo.
 
 ## Working Agreement
 
@@ -50,7 +50,7 @@ A new file in `lib/`, `apps/` or `functions/` loads automatically: `source_zsh_d
 | `plugins/` | Plugin wrappers and standalone plugins (clones are in `$ZSH_PLUGINS_DATA_DIR`) | Sourced; tracked by the loader |
 | `recipes/` | `zapp` recipes: install an application and link its configuration | KDL, see [docs/ZAPP.md](docs/ZAPP.md) |
 | `templates/user/` | Templates of the user's files, which the `zconfig` command copies to `$ZCONFDIR` | Never loaded; not linted as code; each links to `docs/USER.md` |
-| `$ZCONFDIR` | The user's settings files and `lib/`, `functions/`, `apps/` (not in the repository) | Optional; written only on request (`zconfig`, the installer's locale); tracked; not linted or compiled |
+| `$ZCONFDIR` | The user's settings files and `lib/`, `functions/`, `apps/` (not in the repository) | Optional; written only on request (`zconfig`, `zdotfiles`, the installer); tracked; not linted or compiled |
 
 - **Style in one line:** `ARGC`, `status`, `(( ))` for numbers, `[[ ]]` for strings and files, `print` instead of `echo`, path modifiers and expansion flags instead of external tools, `REPLY`/`reply` instead of subshells.
 - **Comments:** `## Section name` for sections, `# Text` for comments, explaining why rather than what. No `# ---` or `# ===` banners. Details are in [docs/ZSH.md](docs/ZSH.md#comments).
@@ -89,7 +89,7 @@ CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and ma
 
 - **Never `local path`** or other tied names (`fpath`, `cdpath`, `manpath`, `mailpath`). It silently empties `PATH`, so every external command in that function fails.
 - **`lib/` is not available in `.zshenv`:** it loads only in interactive shells, from `.zshrc`. `inc/` files loaded by `.zshenv` run for every shell, so they must stay fast.
-- **`$GHDIR` and `$GHCONFDIR` may be unset.** They exist only if `~/GitHub` and `~/GitHub/config` do, so code must handle their absence.
+- **`$GHDIR` may be unset:** it exists only if `~/GitHub` does. **`$DOTSDIR` is always `~/.dotfiles`, but the path may not exist** or be a symlink, so check the directory; it is empty only in a shell started before an update that added it. Write links through it with `:a`, and use `:A` only to compare places.
 - **zconfig exports single-letter color variables** (`r g y b p c w x`). Don't use these names for anything else, and remember they leak into child shells.
 - **Global aliases** such as `G` can break code that is parsed at runtime; that is why `compile_file` and `reload_zconfig` set `noaliases`.
 - **The running shell keeps old code.** After a change, test in a new `zsh`, or use `reload_zconfig` (`lib/`, `functions/`) or `reload` (everything).
@@ -97,7 +97,7 @@ CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and ma
 - **`zsh -n` really performs `$(<file)` reads,** so a test using them on files created at runtime fails the CI syntax check while passing locally. Use `$(cat file)` in tests, and run `zsh -n` on every new file.
 - **`*.zwc` files are generated** and ignored by git. Never edit them.
 - **Nothing but `.zwc` may appear in the code directory.** History, caches and plugin clones have their own directories, and `tests/startup.test.zsh` checks that a shell start adds no other file. Installers that edit `.zshrc` change a file of the repository: `zcheck` and `zupdate` report it.
-- **`$ZCONFDIR` belongs to the user.** zconfig never links or compiles there, and none of its files may be assumed to exist. Only the `zconfig` command writes there, when the user asks it to create a file or to link `$ZCONFDIR` to a folder (`zconfig link`), and it never overwrites or removes anything: a replaced folder is moved to a backup (the installer only creates a missing `zconfig.zsh`). Logic about these files is in `lib/user.zsh`.
+- **`$ZCONFDIR` belongs to the user.** zconfig never links or compiles there, and none of its files may be assumed to exist. Only the `zconfig` command writes there, when the user asks it to create a file or to link `$ZCONFDIR` to a folder (`zconfig link`, also called by `zdotfiles`), and it never overwrites or removes anything: a replaced folder is moved to a backup. The installer moves or deletes it only after the user's answer, at its very end, and otherwise creates at most a missing `zconfig.zsh`. Logic about these files is in `lib/user.zsh`.
 
 ### Working on `install.sh`
 
@@ -105,7 +105,8 @@ CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and ma
 - **Real from-scratch tests are done by the user,** on a clean Ubuntu VM. Ask for such a run when a change needs it, especially for `sudo`, `apt`, locales and `chsh`, which a sandbox on macOS doesn't exercise.
 - **A push to `main` reaches users at once.** The install one-liner and `zupdate` both use `main`, not the tagged releases.
 - **It must run on macOS `/bin/bash` 3.2,** which is old and differs from current bash.
-- **By default it asks no questions** (`INTERACTIVE=0`): an existing installation is removed without a backup, after only a check for uncommitted changes, unpushed commits and stashes.
+- **All questions come first,** before any change in the system: about local work in the old code (only `yes` continues), about an existing `$ZCONFDIR`, and the `sudo` password. A clean machine sees only the password. `INTERACTIVE=1` adds questions at single steps. The list is in [docs/INSTALL.md](docs/INSTALL.md#questions).
+- **A failure brings the old installation back** (`rollback_installation`, run by the EXIT trap), so the old code is removed only by `finish_installation`, after all required steps.
 - **Customization goes through variables only.** The one-liner stays as simple as it is, every option has a default, and a variable (`ZCONFIG_*`) only overrides it.
 - **Never remove anything before its replacement exists.** Update `TOTAL_STEPS` when adding or removing steps, and extend `tests/install.test.zsh`, which runs the real functions in bash.
 

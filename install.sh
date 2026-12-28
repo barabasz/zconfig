@@ -2,10 +2,11 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
 # zconfig installer script
-# Usage: /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/barabasz/zconfig/HEAD/install.sh)"
+# Usage: /bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
 #
 # This script installs zconfig by:
-#  1. Checking system requirements (macOS or Debian-based Linux)
+#  1. Checking system requirements (macOS or Debian-based Linux) and asking
+#     everything it has to ask: about local changes, your settings, and for sudo
 #  2. Installing sudo and updating system packages (Linux only)
 #  3. Generating English and regional locales, then installing core utilities (Linux only)
 #  4. Installing git (xcode-select on macOS, apt on Linux)
@@ -13,18 +14,20 @@
 #  6. Installing extra utilities like 7-Zip, eza, fzf, etc.
 #  7. Installing the Z shell itself
 #  8. Installing oh-my-posh, the prompt engine, with Homebrew
-#  9. Cloning the zconfig repository to a staging directory
-# 10. Replacing any existing installation (backup/remove) with the new clone
+#  9. Cloning the zconfig repository to a temporary directory
+# 10. Replacing any existing installation with the new clone; the old one comes
+#     back when a later step fails
 # 11. Creating symlink ~/.zshenv -> ~/.local/share/zconfig/.zshenv
 # 12. Minimizing login info: .hushlogin, MOTD scripts (Linux only)
 # 13. Setting zsh as default shell
-# 14. Starting zsh with new configuration
+# 14. Removing the old installation, and your old settings if you chose so
+# 15. Starting zsh with new configuration
 # Primary test targets: current macOS and Ubuntu Server.
 # Older distribution releases are not a compatibility target.
 
 ## Configuration
 
-SCRIPT_VERSION="0.10.1"
+SCRIPT_VERSION="0.11.0"
 SCRIPT_DATE="2026-12-28"
 ZCONFIG_REPO="https://github.com/barabasz/zconfig.git"
 ZSHENV_LINK="$HOME/.zshenv"
@@ -47,9 +50,9 @@ TEMP=${TEMP:-$XDG_TMP_HOME}
 
 # Code directory; any location works, because .zshenv finds it from its own path
 ZCONFIG_DIR=${ZCONFIG_DIR:-$XDG_DATA_HOME/zconfig}
-ZCONFIG_STAGING="$ZCONFIG_DIR.new"
 
-# User configuration: the installer writes only a missing zconfig.zsh there
+# User configuration: moved to a backup or removed only when the user says so;
+# otherwise the installer creates at most a missing zconfig.zsh
 ZCONFDIR="$XDG_CONFIG_HOME/zconfig"
 
 # Ensure directories exist
@@ -70,6 +73,22 @@ TOTAL_STEPS=10
 STEP_NUM=0
 
 URL_HOMEBREW="https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"
+
+# State of the replacement, for a rollback (see rollback_installation)
+ZCONFIG_TMP=""       # Own temporary directory next to ZCONFIG_DIR
+OLD_CODE=""          # Where the old installation is kept until the end
+OLD_CODE_BACKUP=""   # Where it goes then; empty: it is removed
+OLD_ZSHENV=""        # Where the old ~/.zshenv is kept
+NEW_LINK=0           # 1 when ~/.zshenv is the link made by this run
+INSTALL_DONE=0       # 1 when all required steps have succeeded
+CLONING=0            # 1 while git clone runs in background
+SPIN_PID=""          # Background command of the spinner
+
+# Answers given at the beginning
+WORK_CHECKED=0       # 1 when the old code was checked for local work
+WORK_LIST=""         # What was found, one item per line
+CONF_STATE=""        # State of ZCONFDIR (see user_config_state)
+CONF_ACTION=keep     # keep, backup, delete or unlink
 
 # Interactive mode (0 = automatic, 1 = ask questions)
 INTERACTIVE=${INTERACTIVE:-0}
@@ -351,6 +370,59 @@ confirm_no() {
     [[ "$response" =~ ^[Yy]$ ]]
 }
 
+# Whether there is somebody to answer a question
+has_terminal() {
+    [[ -t 0 ]]
+}
+
+# Print a path with ~ for the home directory
+tilde_path() {
+    case "$1" in
+        "$HOME") printf '~\n' ;;
+        "$HOME"/*) printf '~%s\n' "${1#"$HOME"}" ;;
+        *) printf '%s\n' "$1" ;;
+    esac
+}
+
+# Print a free name for a backup, as get_backup_path in lib/files.zsh
+backup_path() {
+    local base candidate n=1
+    base="${1%/}.bak-$(date +%Y-%m-%d)"
+    candidate="$base"
+    while [[ -e "$candidate" || -L "$candidate" ]]; do
+        n=$((n + 1))
+        candidate="$base-$n"
+    done
+    printf '%s\n' "$candidate"
+}
+
+# Whether git can be used: /usr/bin/git on macOS is only a stub, which opens a
+# dialog, until the Xcode Command Line Tools are installed
+git_usable() {
+    cmd_exists git || return 1
+    [[ "$OS_TYPE" == "macos" && "$(command -v git)" == /usr/bin/git ]] || return 0
+    xcode-select -p &>/dev/null
+}
+
+# A clone has a .git directory, a worktree or a submodule a .git file
+is_git_dir() {
+    [[ -d "$1/.git" || -f "$1/.git" ]]
+}
+
+# Whether a path lies in a git working tree. The place of the path itself counts:
+# a link at its end is not followed, those above it are. Works without git.
+in_git_repo() {
+    local dir
+    dir=$(dirname "$1")
+    while [[ ! -d "$dir" ]]; do dir=$(dirname "$dir"); done
+    dir=$(cd "$dir" 2>/dev/null && pwd -P) || return 1
+    while true; do
+        is_git_dir "${dir%/}" && return 0
+        [[ "$dir" == / ]] && return 1
+        dir=$(dirname "$dir")
+    done
+}
+
 # Abort installation due to missing dependency
 abort_missing() {
     local dep="$1"
@@ -363,7 +435,8 @@ abort_missing() {
 # Recover Linux credentials after cache invalidation without another prompt.
 
 # Initialize sudo in the foreground, before any privileged background command.
-# Linux: called after install_sudo. macOS: called when privileges are needed.
+# Linux: called after install_sudo. macOS: at the beginning, when a later step
+# needs it (macos_needs_sudo).
 init_sudo() {
     [[ "$SUDO_INITIALIZED" -eq 1 ]] && return 0
 
@@ -475,6 +548,11 @@ sudo_checkpoint() {
     sudo_keepalive_stop
 
     if [[ "$OS_TYPE" == "macos" ]]; then
+        # The password was given at the beginning: keep it alive for chsh
+        if shell_change_needed && sudo_refresh; then
+            sudo_keepalive_start
+            return 0
+        fi
         # Homebrew can invalidate credentials on exit. Formula installation
         # needs no root access; renew natively only for a later privileged call.
         print_log "Sudo keep-alive stopped after $stage; macOS authentication will be renewed only if a privileged command needs it"
@@ -607,6 +685,7 @@ spin() {
     # Run command in background, verbose output to debug log only
     "$@" >> "$DEBUGLOG" 2>&1 &
     local pid=$!
+    SPIN_PID=$pid
 
     # Hide cursor
     printf '\033[?25l'
@@ -624,6 +703,7 @@ spin() {
     # Wait for process and capture exit code
     wait $pid 2>/dev/null
     local exit_code=$?
+    SPIN_PID=""
 
     # Clear line and show cursor
     printf "\r\033[K"
@@ -816,7 +896,6 @@ installation_successful() {
     print_info "$ZCONFIG installed to: ${c}$ZCONFIG_DIR${x}"
     print_info "Entry point for zsh:  ${c}$ZSHENV_LINK${x}"
     print_info "Your settings:        ${c}$ZCONFDIR${x} (optional, see docs/USER.md)"
-    print_info "                      create them with ${g}zconfig init${x}"
     print_info "Installation log:     ${c}$LOGFILE${x}"
     print_info "Debug log:            ${c}$DEBUGLOG${x}"
     printf "\n"
@@ -824,8 +903,9 @@ installation_successful() {
     print_info "  - Download and install required plugins"
     print_info "  - Compile zsh files for faster loading"
     printf "\n"
-    print_info "To add application configuration, clone your dotfiles repository:"
-    print_info "  ${g}zdotfiles <repo>${x} (see ${g}zdotfiles --help${x})"
+    print_info "Next step:"
+    print_info "  - with a dotfiles repository: ${g}zdotfiles <owner/repo>${x}"
+    print_info "  - without one: ${g}zconfig init${x} creates your settings files, if you need them"
     printf "\n"
 }
 
@@ -1292,162 +1372,342 @@ is_empty_dir() {
     [[ -d "$1" && -z "$(ls -A "$1" 2>/dev/null)" ]]
 }
 
+# Never replace a directory that is not zconfig, e.g. a mistyped ZCONFIG_DIR
+check_target_dir() {
+    [[ -e "$ZCONFIG_DIR" || -L "$ZCONFIG_DIR" ]] || return 0
+    is_zconfig_dir "$ZCONFIG_DIR" && return 0
+    is_empty_dir "$ZCONFIG_DIR" && return 0
+    print_error "Not a zconfig directory: $c$ZCONFIG_DIR$x"
+    print_info "Choose another ZCONFIG_DIR, or move this directory away first"
+    return 1
+}
+
+# List what exists only in the old code directory, one item per line: "file" and
+# the path, "commit" or "stash" and the hash with the title
+list_local_work() {
+    is_git_dir "$ZCONFIG_DIR" || return 0
+    local files
+    if ! files=$(git -C "$ZCONFIG_DIR" -c core.quotePath=false status --porcelain --untracked-files=all --no-renames 2>/dev/null); then
+        printf 'unknown git cannot read this repository\n'
+        return 0
+    fi
+    # Porcelain lines are "XY path"
+    [[ -n "$files" ]] && printf '%s\n' "$files" | sed 's/^.../file /'
+    # Commits that are on no remote
+    git -C "$ZCONFIG_DIR" log --format='commit %h %s' HEAD --branches --not --remotes 2>/dev/null
+    git -C "$ZCONFIG_DIR" stash list --format='stash %h %s' 2>/dev/null
+    return 0
+}
+
+# Ask before work that exists only in the old code directory is lost. The
+# question ALWAYS appears, even in unattended mode, and only "yes" continues.
+ask_local_work() {
+    WORK_LIST=$(list_local_work)
+    WORK_CHECKED=1
+    [[ -z "$WORK_LIST" ]] && return 0
+
+    print_error "Uncommitted changes, unpushed commits or stashes detected!"
+    print_warning "The existing installation in $c$ZCONFIG_DIR$x has work that is nowhere else:"
+    printf "\n"
+    printf '%s\n' "$WORK_LIST" | head -20 | sed 's/^/  /'
+    local count
+    count=$(printf '%s\n' "$WORK_LIST" | wc -l)
+    [[ "$count" -gt 20 ]] && printf '  ... and %d more\n' "$((count - 20))"
+    printf "\n"
+    print_warning "Continuing will permanently delete it!"
+
+    local response=""
+    printf "${r}!${x} Are you sure you want to continue and lose this work? [yes/NO] "
+    read -r response
+    if [[ "$response" != "yes" ]]; then
+        printf "\n"
+        print_info "Installation cancelled. Your work is safe."
+        print_info "Commit and push it first: ${g}cd $ZCONFIG_DIR && git add -A && git commit && git push${x}"
+        return 1
+    fi
+    print_warning "Proceeding despite local work..."
+}
+
+# Just before the replacement: stop when there is work the question did not name
+recheck_local_work() {
+    local added
+    added=$(list_local_work | grep -Fxv -f <(printf '%s\n' "$WORK_LIST"))
+    [[ -z "$added" ]] && return 0
+    print_error "The existing installation has changed since the installer started:"
+    printf '%s\n' "$added" | head -20 | sed 's/^/  /'
+    print_info "Nothing was replaced. Save this work, then run the installer again"
+    return 1
+}
+
+# Describe ZCONFDIR: "none", "empty", "dir", "link <target>", or "other <reason>"
+# for what the installer never touches
+user_config_state() {
+    if [[ -L "$ZCONFDIR" ]]; then
+        if in_git_repo "$ZCONFDIR"; then
+            printf 'other the link is in a git repository\n'
+        else
+            printf 'link %s\n' "$(readlink "$ZCONFDIR")"
+        fi
+    elif [[ ! -e "$ZCONFDIR" ]]; then
+        printf 'none\n'
+    elif [[ ! -d "$ZCONFDIR" ]]; then
+        printf 'other it is a file\n'
+    elif is_git_dir "$ZCONFDIR"; then
+        printf 'other it is a git repository\n'
+    elif is_empty_dir "$ZCONFDIR"; then
+        printf 'empty\n'
+    elif in_git_repo "$ZCONFDIR"; then
+        printf 'other it is in a git repository\n'
+    else
+        printf 'dir\n'
+    fi
+}
+
+# Ask what to do with the user's settings; the answer is carried out at the end
+# (apply_user_config). Without a terminal they stay.
+ask_user_config() {
+    local label response=""
+    label=$(tilde_path "$ZCONFDIR")
+    CONF_STATE=$(user_config_state)
+    CONF_ACTION=keep
+    case "$CONF_STATE" in
+        none|empty) return 0 ;;
+        other\ *)
+            print_info "Keeping your configuration ${c}$label${x}: ${CONF_STATE#other }"
+            return 0
+            ;;
+    esac
+    if ! has_terminal; then
+        print_info "Keeping your configuration ${c}$label${x}"
+        return 0
+    fi
+    if [[ "$CONF_STATE" == dir ]]; then
+        printf "${y}?${x} Existing user configuration found: ${c}%s${x}. [K]eep, [b]ackup or [d]elete? " "$label"
+    else
+        printf "${y}?${x} Keep the link ${c}%s${x} → ${c}%s${x}? [Y/n] " "$label" "$(tilde_path "${CONF_STATE#link }")"
+    fi
+    read -r response || printf "\n"
+    response=$(printf '%s' "$response" | tr '[:upper:]' '[:lower:]')
+    case "$CONF_STATE:$response" in
+        dir:b|dir:backup) CONF_ACTION=backup ;;
+        dir:d|dir:delete) CONF_ACTION=delete ;;
+        link*:n|link*:no) CONF_ACTION=unlink ;;
+    esac
+    print_log "User configuration: $label, action: $CONF_ACTION"
+    return 0
+}
+
+# Carry out the answer of ask_user_config, once the installation has succeeded
+apply_user_config() {
+    local label backup
+    label=$(tilde_path "$ZCONFDIR")
+    [[ "$CONF_ACTION" == keep ]] && return 0
+    if [[ "$(user_config_state)" != "$CONF_STATE" ]]; then
+        print_warning "Your configuration ${c}$label${x} has changed since the question, so it stays as it is"
+        return 0
+    fi
+    case "$CONF_ACTION" in
+        backup)
+            backup=$(backup_path "$ZCONFDIR")
+            if mv "$ZCONFDIR" "$backup"; then
+                print_info "Your previous configuration is in ${c}$(tilde_path "$backup")${x}"
+            else
+                print_warning "Could not move ${c}$label${x}: it stays as it is"
+            fi
+            ;;
+        delete)
+            if rm -rf "$ZCONFDIR"; then
+                print_info "Removed your previous configuration ${c}$label${x}"
+            else
+                print_warning "Could not remove ${c}$label${x} completely"
+            fi
+            ;;
+        unlink)
+            if rm "$ZCONFDIR"; then
+                print_info "Removed the link ${c}$label${x}; its target stays"
+            else
+                print_warning "Could not remove the link ${c}$label${x}"
+            fi
+            ;;
+    esac
+    return 0
+}
+
+# Whether ~/.zshenv is a link to a zconfig, here or in another clone
+is_zconfig_link() {
+    [[ -L "$1" ]] || return 1
+    local target
+    target=$(readlink "$1")
+    [[ "$target" == /* ]] || target="$(dirname "$1")/$target"
+    [[ "$target" == "$ZCONFIG_DIR/.zshenv" ]] && return 0
+    [[ "$(basename "$target")" == .zshenv ]] && is_zconfig_dir "$(dirname "$target")"
+}
+
+# Set the existing installation aside. Nothing is removed before the end of the
+# installation (finish_installation), so a failure can bring it back.
 handle_existing() {
     print_header "Checking for existing installation"
 
-    local has_existing=0
-
-    # Never remove a directory that is not zconfig, e.g. a mistyped ZCONFIG_DIR
-    if [[ -e "$ZCONFIG_DIR" ]] && ! is_zconfig_dir "$ZCONFIG_DIR" && ! is_empty_dir "$ZCONFIG_DIR"; then
-        rm -rf "$ZCONFIG_STAGING"
-        print_error "Not a zconfig directory: $c$ZCONFIG_DIR$x"
-        print_info "Choose another ZCONFIG_DIR, or move this directory away first"
-        return 1
-    fi
-
-    # Check what exists
-    [[ -e "$ZCONFIG_DIR" ]] && has_existing=1 && print_warning "Directory exists: $c$ZCONFIG_DIR$x"
-    [[ -e "$ZSHENV_LINK" || -L "$ZSHENV_LINK" ]] && has_existing=1 && print_warning "File exists: $c$ZSHENV_LINK$x"
-
-    if [[ $has_existing -eq 0 ]]; then
+    check_target_dir || return 1
+    if [[ ! -e "$ZCONFIG_DIR" && ! -L "$ZCONFIG_DIR" && ! -e "$ZSHENV_LINK" && ! -L "$ZSHENV_LINK" ]]; then
         print_success "No existing installation found"
         return 0
     fi
+    [[ -e "$ZCONFIG_DIR" ]] && print_warning "Directory exists: $c$ZCONFIG_DIR$x"
+    [[ -e "$ZSHENV_LINK" || -L "$ZSHENV_LINK" ]] && print_warning "File exists: $c$ZSHENV_LINK$x"
 
-    # CRITICAL: Check for uncommitted changes in existing git repo
-    # This check ALWAYS runs, even in unattended mode, to prevent data loss
-    if [[ -d "$ZCONFIG_DIR/.git" ]]; then
-        local git_status
-        git_status=$(git -C "$ZCONFIG_DIR" status --porcelain 2>/dev/null)
-
-        if [[ -n "$git_status" ]]; then
-            print_error "Uncommitted changes detected!"
-            print_warning "The existing installation has local changes that are not committed:"
-            printf "\n"
-            git -C "$ZCONFIG_DIR" status --short 2>/dev/null | head -20
-            printf "\n"
-            print_warning "Continuing will permanently delete these changes!"
-
-            # Force interactive prompt - override INTERACTIVE setting
-            local response
-            printf "${r}!${x} Are you sure you want to continue and lose these changes? [yes/NO] "
-            read -r response
-
-            if [[ "$response" != "yes" ]]; then
-                rm -rf "$ZCONFIG_STAGING"
-                print_info "Installation cancelled. Your changes are safe."
-                print_info "Commit your changes first: ${g}cd $ZCONFIG_DIR && git add -A && git commit -m 'backup'${x}"
-                return 1
-            fi
-
-            print_warning "Proceeding despite uncommitted changes..."
-        fi
-
-        # Commits that are on no remote, and stashes, exist only in this directory
-        local unpushed stashes
-        unpushed=$(git -C "$ZCONFIG_DIR" log --oneline HEAD --branches --not --remotes 2>/dev/null)
-        stashes=$(git -C "$ZCONFIG_DIR" stash list 2>/dev/null)
-
-        if [[ -n "$unpushed$stashes" ]]; then
-            print_error "Unpushed commits or stashes detected!"
-            print_warning "The existing installation has work that is not on any remote:"
-            printf "\n"
-            [[ -n "$unpushed" ]] && printf '%s\n' "$unpushed" | head -20
-            [[ -n "$stashes" ]] && printf '%s\n' "$stashes" | head -20
-            printf "\n"
-            print_warning "Continuing will permanently delete it!"
-
-            local answer
-            printf "${r}!${x} Are you sure you want to continue and lose this work? [yes/NO] "
-            read -r answer
-
-            if [[ "$answer" != "yes" ]]; then
-                rm -rf "$ZCONFIG_STAGING"
-                print_info "Installation cancelled. Your work is safe."
-                print_info "Push your commits first: ${g}cd $ZCONFIG_DIR && git push${x}"
-                return 1
-            fi
-
-            print_warning "Proceeding despite unpushed work..."
-        fi
+    # Without git at the beginning, the question comes only now
+    if [[ "$WORK_CHECKED" -eq 1 ]]; then
+        recheck_local_work || return 1
+    else
+        ask_local_work || return 1
     fi
 
     # Ask if user wants backup (default: no)
-    printf "\n"
+    local backup_suffix="" zshenv_backup=""
     if confirm_no "Do you want to create backups?"; then
-        # Create backups
-        local backup_timestamp
-        backup_timestamp=$(date +%Y%m%d_%H%M%S)
-
-        if [[ -e "$ZCONFIG_DIR" ]]; then
-            mv "$ZCONFIG_DIR" "${ZCONFIG_DIR}.bak.${backup_timestamp}"
-        fi
-        if [[ -e "$ZSHENV_LINK" || -L "$ZSHENV_LINK" ]]; then
-            mv "$ZSHENV_LINK" "${ZSHENV_LINK}.bak.${backup_timestamp}"
-        fi
-        print_info "Existing files backed up with .bak.${backup_timestamp} suffix"
-    else
-        # Just remove existing files
-        [[ -e "$ZCONFIG_DIR" ]] && rm -rf "$ZCONFIG_DIR"
-        [[ -e "$ZSHENV_LINK" || -L "$ZSHENV_LINK" ]] && rm -f "$ZSHENV_LINK"
-        print_info "Existing files removed"
+        backup_suffix=".bak.$(date +%Y%m%d_%H%M%S)"
+        zshenv_backup="$ZSHENV_LINK$backup_suffix"
+    elif [[ -e "$ZSHENV_LINK" || -L "$ZSHENV_LINK" ]] && ! is_zconfig_link "$ZSHENV_LINK"; then
+        # A file of the user, not of zconfig, is always kept
+        zshenv_backup=$(backup_path "$ZSHENV_LINK")
     fi
 
+    # The variables come first: after an interruption, the rollback looks whether
+    # the file is there
+    if is_empty_dir "$ZCONFIG_DIR"; then
+        rm -f "$ZCONFIG_DIR" 2>/dev/null || rmdir "$ZCONFIG_DIR" || return 1
+    elif [[ -e "$ZCONFIG_DIR" ]]; then
+        OLD_CODE="$ZCONFIG_TMP/old"
+        [[ -n "$backup_suffix" ]] && OLD_CODE_BACKUP="$ZCONFIG_DIR$backup_suffix"
+        if ! mv "$ZCONFIG_DIR" "$OLD_CODE"; then
+            print_error "Cannot move $c$ZCONFIG_DIR$x aside"
+            return 1
+        fi
+    fi
+    if [[ -e "$ZSHENV_LINK" || -L "$ZSHENV_LINK" ]]; then
+        OLD_ZSHENV="${zshenv_backup:-$ZCONFIG_TMP/zshenv}"
+        if ! mv "$ZSHENV_LINK" "$OLD_ZSHENV"; then
+            print_error "Cannot move $c$ZSHENV_LINK$x aside"
+            return 1
+        fi
+        [[ -n "$zshenv_backup" ]] && print_info "Your previous ${c}$(tilde_path "$ZSHENV_LINK")${x} is in ${c}$(tilde_path "$zshenv_backup")${x}"
+    fi
+    print_info "Existing installation set aside until the end"
     return 0
+}
+
+# Remove the own temporary directory, never with an old installation in it
+remove_temp_dir() {
+    [[ -n "$ZCONFIG_TMP" && -d "$ZCONFIG_TMP" ]] || return 0
+    if [[ -e "$ZCONFIG_TMP/old" || -L "$ZCONFIG_TMP/old" || -e "$ZCONFIG_TMP/zshenv" || -L "$ZCONFIG_TMP/zshenv" ]]; then
+        print_warning "Your previous installation is in ${c}$ZCONFIG_TMP${x}"
+        return 0
+    fi
+    rm -rf "$ZCONFIG_TMP"
+    ZCONFIG_TMP=""
+}
+
+# After an error or an interruption: bring back the old code and ~/.zshenv.
+# Without an old installation the new code stays.
+rollback_installation() {
+    if [[ "$CLONING" -eq 1 && -n "$SPIN_PID" ]]; then
+        kill "$SPIN_PID" 2>/dev/null
+        wait "$SPIN_PID" 2>/dev/null
+    fi
+    local restored=0
+    if [[ -n "$OLD_CODE" && ( -e "$OLD_CODE" || -L "$OLD_CODE" ) ]]; then
+        # What is in its place now can only be the new clone
+        if [[ ! -e "$ZCONFIG_DIR" ]] || mv "$ZCONFIG_DIR" "$ZCONFIG_TMP/failed"; then
+            mv "$OLD_CODE" "$ZCONFIG_DIR" && restored=1
+        fi
+        [[ "$restored" -eq 1 ]] || print_error "Cannot restore the previous installation: it is in $OLD_CODE"
+    fi
+    # The link made by this run: replaced by the old file, or dropped with the new code
+    if [[ "$NEW_LINK" -eq 1 && -L "$ZSHENV_LINK" ]] && [[ -n "$OLD_ZSHENV" || "$restored" -eq 1 ]]; then
+        rm -f "$ZSHENV_LINK"
+    fi
+    if [[ -n "$OLD_ZSHENV" && ( -e "$OLD_ZSHENV" || -L "$OLD_ZSHENV" ) ]]; then
+        if [[ ! -e "$ZSHENV_LINK" && ! -L "$ZSHENV_LINK" ]] && mv "$OLD_ZSHENV" "$ZSHENV_LINK"; then
+            restored=1
+        else
+            print_error "Cannot restore $ZSHENV_LINK: the previous one is in $OLD_ZSHENV"
+        fi
+    fi
+    [[ "$restored" -eq 1 ]] && print_info "The previous installation is back in place"
+    remove_temp_dir
+}
+
+# All required steps have succeeded: the old installation is not needed any more
+finish_installation() {
+    INSTALL_DONE=1
+    if [[ -n "$OLD_CODE" && -n "$OLD_CODE_BACKUP" ]]; then
+        if mv "$OLD_CODE" "$OLD_CODE_BACKUP"; then
+            print_info "The previous installation is in ${c}$OLD_CODE_BACKUP${x}"
+        fi
+    elif [[ -n "$OLD_CODE" ]]; then
+        rm -rf "$OLD_CODE"
+        print_info "The previous installation is removed"
+    fi
+    [[ -n "$ZCONFIG_TMP" ]] && rm -f "$ZCONFIG_TMP/zshenv"
+    remove_temp_dir
 }
 
 clone_repository() {
     print_header "Cloning $ZCONFIG repository"
 
-    # Ensure parent directory exists
-    mkdir -p "$(dirname "$ZCONFIG_DIR")"
-
-    # Clone to a staging directory: an existing installation is touched only
-    # after the new one is available. The whole history, which is small: with
-    # the tags, git describe gives the version (v2.1.0-12-g...), not a hash
-    rm -rf "$ZCONFIG_STAGING"
-    if spin "Cloning from $c$ZCONFIG_REPO$x..." git clone --quiet "$ZCONFIG_REPO" "$ZCONFIG_STAGING"; then
-        print_success "Repository cloned"
-        return 0
-    else
-        rm -rf "$ZCONFIG_STAGING"
+    # Clone to an own temporary directory next to the final one: an existing
+    # installation is touched only after the new one is available. The whole
+    # history, which is small: with the tags, git describe gives the version
+    # (v2.1.0-12-g...), not a hash
+    local parent status=0
+    parent=$(dirname "$ZCONFIG_DIR")
+    if ! mkdir -p "$parent" || ! ZCONFIG_TMP=$(mktemp -d "$parent/.zconfig-install.XXXXXX"); then
+        print_error "Cannot create a temporary directory in $c$parent$x"
+        return 1
+    fi
+    CLONING=1
+    spin "Cloning from $c$ZCONFIG_REPO$x..." git clone --quiet "$ZCONFIG_REPO" "$ZCONFIG_TMP/new" || status=$?
+    CLONING=0
+    if [[ "$status" -ne 0 ]]; then
         print_error "Failed to clone repository"
         return 1
     fi
+    print_success "Repository cloned"
 }
 
-# Move the staged clone to its final location
+# Move the new clone to its final location
 activate_repository() {
-    if mv "$ZCONFIG_STAGING" "$ZCONFIG_DIR"; then
+    if [[ ! -e "$ZCONFIG_DIR" ]] && mv "$ZCONFIG_TMP/new" "$ZCONFIG_DIR"; then
         print_success "Installed to $c$ZCONFIG_DIR$x"
         return 0
-    else
-        print_error "Failed to move $c$ZCONFIG_STAGING$x to $c$ZCONFIG_DIR$x"
-        return 1
     fi
+    print_error "Failed to move the new clone to $c$ZCONFIG_DIR$x"
+    return 1
 }
 
 # Shells started later must know the choice too, so it goes to the user's
-# zconfig.zsh. An existing file belongs to the user and may be a symlink to a
-# dotfiles repository: it is never changed, only checked.
+# zconfig.zsh. It is created only where the user never had a configuration: what
+# was kept, moved or removed at the user's wish stays so, and then the installer
+# prints the line to add.
 save_locale() {
     [[ "$ZCONFIG_LOCALE" == "$DEFAULT_LOCALE" ]] && return 0
     local file="$ZCONFDIR/zconfig.zsh"
     local line="export ZSH_LOCALE=\${ZSH_LOCALE:-$ZCONFIG_LOCALE}"
-    if [[ -e "$file" || -L "$file" ]]; then
-        if grep -qF -- "$ZCONFIG_LOCALE" "$file" 2>/dev/null; then
-            print_info "Locale ${c}$ZCONFIG_LOCALE${x} is already set in ${c}$file${x}"
+    if grep -v '^[[:space:]]*#' "$file" 2>/dev/null | grep -qF -- "$ZCONFIG_LOCALE"; then
+        print_info "Locale ${c}$ZCONFIG_LOCALE${x} is already set in ${c}$file${x}"
+        return 0
+    fi
+    if [[ "$CONF_STATE" == none && "$(user_config_state)" == none ]] && ! in_git_repo "$ZCONFDIR"; then
+        if mkdir -p "$ZCONFDIR" && printf '%s\n' "$line" > "$file"; then
+            print_info "Saved locale ${c}$ZCONFIG_LOCALE${x} in ${c}$file${x}"
         else
-            print_warning "Locale $ZCONFIG_LOCALE is not saved: $file exists"
-            print_info "Add this line to it: ${g}$line${x}"
+            print_warning "Could not save locale $ZCONFIG_LOCALE; set ZSH_LOCALE by hand"
         fi
         return 0
     fi
-    if mkdir -p "$ZCONFDIR" && printf '%s\n' "$line" > "$file"; then
-        print_info "Saved locale ${c}$ZCONFIG_LOCALE${x} in ${c}$file${x}"
-    else
-        print_warning "Could not save locale $ZCONFIG_LOCALE; set ZSH_LOCALE by hand"
-    fi
+    print_warning "Locale $ZCONFIG_LOCALE is not saved"
+    print_info "Add this line to ${c}$file${x}: ${g}$line${x}"
 }
 
 create_symlink() {
@@ -1463,6 +1723,7 @@ create_symlink() {
 
     # Create symlink
     if ln -s "$source_file" "$ZSHENV_LINK"; then
+        NEW_LINK=1
         print_success "Created symlink: $c$ZSHENV_LINK$x -> $c$source_file$x"
         return 0
     else
@@ -1471,20 +1732,24 @@ create_symlink() {
     fi
 }
 
+# Print the path of an installed brew
+find_brew() {
+    local brew_path
+    local brew_paths=(
+        "/opt/homebrew/bin/brew"               # macOS Apple Silicon
+        "/usr/local/bin/brew"                  # macOS Intel
+        "/home/linuxbrew/.linuxbrew/bin/brew"  # Linux
+        "$HOME/.linuxbrew/bin/brew"            # Linux (user install)
+    )
+    for brew_path in "${brew_paths[@]}"; do
+        [[ -x "$brew_path" ]] && printf '%s\n' "$brew_path" && return 0
+    done
+    return 1
+}
+
 init_brew_shellenv() {
     local brew_path brew_env
-    if [[ -x /opt/homebrew/bin/brew ]]; then
-        brew_path=/opt/homebrew/bin/brew
-    elif [[ -x /usr/local/bin/brew ]]; then
-        brew_path=/usr/local/bin/brew
-    elif [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
-        brew_path=/home/linuxbrew/.linuxbrew/bin/brew
-    elif [[ -x "$HOME/.linuxbrew/bin/brew" ]]; then
-        brew_path="$HOME/.linuxbrew/bin/brew"
-    else
-        return 1
-    fi
-
+    brew_path=$(find_brew) || return 1
     brew_env=$("$brew_path" shellenv) || return 1
     eval "$brew_env" || return 1
     cmd_exists brew
@@ -1493,24 +1758,14 @@ init_brew_shellenv() {
 install_homebrew() {
     print_header "Installing Homebrew"
 
-    # Check if Homebrew is already installed
-    local brew_paths=(
-        "/opt/homebrew/bin/brew"               # macOS Apple Silicon
-        "/usr/local/bin/brew"                  # macOS Intel
-        "/home/linuxbrew/.linuxbrew/bin/brew"  # Linux
-        "$HOME/.linuxbrew/bin/brew"            # Linux (user install)
-    )
-
-    for brew_path in "${brew_paths[@]}"; do
-        if [[ -x "$brew_path" ]]; then
-            init_brew_shellenv || { print_error "Failed to initialize Homebrew environment"; return 1; }
-            print_success "${g}Homebrew${x} is available$(fmt_version brew)"
-            track_skip "Homebrew"
-            brew analytics off &>/dev/null
-            sudo_checkpoint "Homebrew detection" || return 1
-            return 0
-        fi
-    done
+    if find_brew >/dev/null; then
+        init_brew_shellenv || { print_error "Failed to initialize Homebrew environment"; return 1; }
+        print_success "${g}Homebrew${x} is available$(fmt_version brew)"
+        track_skip "Homebrew"
+        brew analytics off &>/dev/null
+        sudo_checkpoint "Homebrew detection" || return 1
+        return 0
+    fi
 
     # Homebrew not found - ask to install
     print_warning "${g}Homebrew${x} is not installed"
@@ -1528,10 +1783,9 @@ install_homebrew() {
 
     # macOS: Homebrew installer in NONINTERACTIVE mode never prompts for
     # a password, it only checks `sudo -n` and aborts without cached
-    # credentials. Ask for the password here (in the foreground) and keep
-    # the credentials alive while the installer runs in the background.
+    # credentials. They were asked for at the beginning, and are kept alive
+    # while the installer runs in the background.
     if [[ "$OS_TYPE" == "macos" ]]; then
-        print_info "Homebrew requires administrator privileges (sudo)"
         init_sudo || return 1
     fi
 
@@ -1562,6 +1816,16 @@ install_homebrew() {
     fi
 }
 
+shell_change_needed() {
+    [[ "${SHELL##*/}" != "zsh" ]]
+}
+
+# Whether a later step will need the administrator password on macOS
+macos_needs_sudo() {
+    [[ "$OS_TYPE" == "macos" ]] || return 1
+    ! find_brew >/dev/null || shell_change_needed
+}
+
 set_default_shell() {
     print_header "Setting default shell"
 
@@ -1569,7 +1833,7 @@ set_default_shell() {
     zsh_path=$(command -v zsh) || { print_error "Cannot find zsh"; return 1; }
     local current_shell="${SHELL##*/}"
 
-    if [[ "$current_shell" == "zsh" ]]; then
+    if ! shell_change_needed; then
         print_success "${g}zsh${x} is already the default shell"
         return 0
     fi
@@ -1632,8 +1896,15 @@ main() {
     # Requirement checks
     check_os || return 1
     check_locale || return 1
+    check_target_dir || return 1
+
+    # Every question, before the first change in the system
+    if git_usable; then
+        ask_local_work || return 1
+    fi
+    ask_user_config
     install_sudo || return 1
-    if is_debian; then
+    if is_debian || macos_needs_sudo; then
         init_sudo || return 1
     fi
     update_system || return 1
@@ -1654,7 +1925,6 @@ main() {
 
     # Moving the clone to its final location
     activate_repository || return 1
-    save_locale
 
     # Creating .zshenv symlink
     create_symlink || return 1
@@ -1667,6 +1937,12 @@ main() {
 
     # Post-installation fixes
     post_install_fixes
+
+    # Everything required is in place: remove the old code, then do what the
+    # user answered about the settings
+    finish_installation
+    apply_user_config
+    save_locale
 
     # Stop keep-alive and clear cached credentials before exec zsh.
     cleanup_sudo
@@ -1681,6 +1957,9 @@ main() {
 # Always clean up on success, failure, Ctrl+C or termination.
 installer_exit() {
     local exit_code=$?
+    # A second Ctrl+C must not stop the rollback
+    trap '' INT TERM HUP
+    [[ "$INSTALL_DONE" -eq 1 ]] || rollback_installation
     cleanup_sudo
     [[ -t 1 ]] && printf '\033[?25h'
     if [[ "$exit_code" -ne 0 ]]; then
@@ -1694,6 +1973,7 @@ installer_exit() {
 trap installer_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 # Run main function
 main

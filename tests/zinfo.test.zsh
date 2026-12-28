@@ -10,6 +10,8 @@ fpath=($REPO_DIR/functions $fpath)
 autoload -Uz zinfo zconfig sysinfo logininfo
 ZDOTDIR=$REPO_DIR ZSH_FUNCS_DIR=$REPO_DIR/functions ZSH_LIB_DIR=${functions_source[printe]:h}
 typeset -gA ZFILES ZFILES_TIME ZFILES_START
+# Exported by the shell of whoever runs the tests, with plugins of their own
+unset ZSH_PLUGINS_DATA_DIR
 
 # Usage: _zc_reset [<ZCONFDIR>]
 # A new empty HOME, and $ZCONFDIR in it unless another one is given
@@ -245,6 +247,22 @@ assert_ok _has "$out" $'\nZCONFDIR: ~/.config/zconfig -> ~/real\n'
 rm -f $ZCONFDIR
 out=$(zinfo -r 2>&1)
 assert_ok _has "$out" $'\nZCONFDIR: ~/.config/zconfig (not created)\n' "not created (zconfig init creates it)"
+# DOTSDIR: a directory, a link with its target, and nothing there
+DOTSDIR=$sandbox/home/.dotfiles
+out=$(zinfo -r 2>&1)
+assert_ok _has "$out" $'\nDOTSDIR: ~/.dotfiles (missing)\n'
+mkdir $DOTSDIR
+out=$(zinfo -r 2>&1)
+assert_ok _has "$out" $'\nDOTSDIR: ~/.dotfiles\n'
+rmdir $DOTSDIR
+ln -s $sandbox/home/real $DOTSDIR
+out=$(zinfo -r 2>&1)
+assert_ok _has "$out" $'\nDOTSDIR: ~/.dotfiles -> ~/real\n'
+rm $DOTSDIR
+ln -s $sandbox/home/gone $DOTSDIR
+out=$(zinfo -r 2>&1)
+assert_ok _has "$out" $'\nDOTSDIR: ~/.dotfiles -> ~/gone (missing)\n'
+rm $DOTSDIR
 out=$(zinfo extra 2>&1)
 assert_eq "$status" 2 "zinfo takes no arguments"
 

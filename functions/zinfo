@@ -12,7 +12,7 @@ local -A _fn=(
             same order. ${p}-r${x} gives plain ${c}key: value${x} lines for diff, of every
             section unless some are chosen. Only the data of zconfig is shown,
             never the whole environment, and paths under the home directory as ~."
-    [version]="1.0.0"
+    [version]="1.1.0"
     [created]="2026"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -242,7 +242,7 @@ _zinfo_locale() {
 
 _zinfo_dirs_sec() {
     local var entry value
-    for var in ZDOTDIR ZCONFDIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME \
+    for var in ZDOTDIR ZCONFDIR DOTSDIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME \
                ZSH_STATE_DIR ZSH_CACHE_DIR ZSH_PLUGINS_DATA_DIR HISTFILE; do
         entry=${(P)var:-}
         if [[ -z $entry ]]; then
@@ -251,10 +251,13 @@ _zinfo_dirs_sec() {
             get_tilde_path $entry >/dev/null
             value=$REPLY
             if [[ -L $entry ]]; then
-                get_tilde_path ${entry:A} >/dev/null
+                # :A leaves a broken link as it is, so read where it points to
+                [[ -e $entry ]] && REPLY=${entry:A} || resolve_link $entry >/dev/null
+                get_tilde_path $REPLY >/dev/null
                 value+=" -> $REPLY"
+                [[ -e $entry ]] || value+=" (missing)"
             elif [[ ! -e $entry ]]; then
-                # $ZCONFDIR is optional; the others exist once a shell has started
+                # $ZCONFDIR and $DOTSDIR are optional; the others exist once a shell has started
                 [[ $var == ZCONFDIR ]] && value+=" (not created)" || value+=" (missing)"
             fi
         fi

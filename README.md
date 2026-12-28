@@ -6,7 +6,13 @@ Its purpose is simple: to set up a complete Zsh working environment on a new mac
 
 Whether you are a Zsh power user or just taking your first steps in the terminal, zconfig is built for you. It provides beginners with a stable, "batteries-included" environment out of the box, while offering veterans the modular flexibility needed to deeply customize and refine their workflow.
 
-👉 For installation instructions, see [INSTALL.md](docs/INSTALL.md).
+## Installation
+
+```
+/bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
+```
+
+👉 For detailed installation instructions, see [INSTALL.md](docs/INSTALL.md).
 
 ![zconfig](zconfig.png)
 
@@ -144,7 +150,7 @@ The most important commands; `zman` lists all of them.
 | `zman` | List all functions from `lib/` and `functions/` |
 | `zalias` | List aliases, zconfig's and yours, with what they need |
 | `zapp` | Install applications and link their configuration |
-| `zdotfiles` | Clone the dotfiles repository with application configuration |
+| `zdotfiles` | Clone your dotfiles repository and connect your zconfig settings from it ([INSTALL.md](docs/INSTALL.md#dotfiles-repository)) |
 | `zgit` | Git wrapper for bulk operations on repositories |
 | `zwhat` | Display version, path, and description of any command |
 | `zinfo` | Show the state of the zconfig installation ([INSTALL.md](docs/INSTALL.md#describing-the-installation)) |
@@ -152,7 +158,7 @@ The most important commands; `zman` lists all of them.
 | `zspeed` | Measure zsh startup performance |
 | `zcheck` | Check zconfig installation and configuration |
 | `zconfig` | Manage your settings and extensions in `~/.config/zconfig`, link them to your dotfiles ([USER.md](docs/USER.md#managing-with-zconfig)) |
-| `zupdate` | Update zconfig, plugins, and system packages, or only check for updates ([INSTALL.md](docs/INSTALL.md#updating)) |
+| `zupdate` | Update zconfig, your dotfiles, plugins, and system packages, or only check for updates ([INSTALL.md](docs/INSTALL.md#updating)) |
 
 ### Zsh Documentation
 

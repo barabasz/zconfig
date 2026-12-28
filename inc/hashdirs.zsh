@@ -13,6 +13,7 @@ hash -d conf=$CONFDIR
 hash -d cfg=$CONFDIR
 hash -d dl=$DLDIR
 hash -d doc=$DOCDIR
+[[ -d ${DOTSDIR:-} ]] && hash -d dots=$DOTSDIR
 [[ -n ${GHDIR:-} ]] && hash -d gh=$GHDIR
 hash -d lib=$LIBDIR
 hash -d tmp=$TMP

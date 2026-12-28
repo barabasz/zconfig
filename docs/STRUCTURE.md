@@ -89,7 +89,8 @@ Code, user configuration, data, state and cache are kept apart, following the [X
 | Location | Variable | Contents | Written by |
 |----------|----------|----------|------------|
 | `~/.local/share/zconfig` | `ZDOTDIR` | The repository: code only | git; zconfig adds only `.zwc` files |
-| `~/.config/zconfig` | `ZCONFDIR` | Settings and extensions of the user ([USER.md](USER.md)) | The user, also with the `zconfig` command; the installer only a missing `zconfig.zsh` |
+| `~/.config/zconfig` | `ZCONFDIR` | Settings and extensions of the user ([USER.md](USER.md)) | The user, also with the `zconfig` and `zdotfiles` commands; the installer only a missing `zconfig.zsh`, or its removal at the user's wish |
+| `~/.dotfiles` | `DOTSDIR` | Optional: the [dotfiles repository](INSTALL.md#dotfiles-repository), or a link to it; `~dots` for short | `zdotfiles`, `zupdate` |
 | `~/.local/share/zsh/plugins` | `ZSH_PLUGINS_DATA_DIR` | Plugin clones (`<name>/`) | Plugin functions |
 | `~/.local/state/zsh` | `ZSH_STATE_DIR` | Command history (`history`) | zsh |
 | `~/.cache/zsh` | `ZSH_CACHE_DIR` | Completion dump and cache, cached init scripts | zconfig, completion |
