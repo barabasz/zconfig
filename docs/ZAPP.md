@@ -9,22 +9,24 @@ A recipe can manage a package, dependencies, configuration symlinks, setup actio
 
 | Component | Role |
 |-----------|------|
-| `functions/zapp` | User command: parses and validates recipes, runs actions |
-| `recipes/<id>.kdl` | Recipes and bundles ([KDL 2](https://kdl.dev/) files) |
-| `lib/apps.zsh` | Non-interactive package-manager layer (`app_install`, `app_remove`, ...); no user output, no config handling |
+| `functions/zapp` | User command: runs actions and prints all messages |
+| `lib/recipes.zsh` | Finds, reads and validates recipes, and checks the state of links |
+| `recipes/<id>.kdl` | Recipes and bundles of zconfig ([KDL 2](https://kdl.dev/) files) |
+| `$ZCONFDIR/recipes/<id>.kdl` | [Your own ones](#your-own-recipes) |
+| `lib/apps.zsh` | Non-interactive package-manager layer (`app_install`, `app_upgrade`, `app_remove`, ...); no user output, no config handling |
 | `functions/lns` | Creates symlinks, backing up an existing target to `<target>.bak`, or `<target>.bak.<timestamp>` if that name is taken |
 | `$DOTSDIR` | Dotfiles repository, the source of linked configuration: one directory per program, as in `~/.config` |
 
 ## Requirements
 
-- [dasel](https://github.com/TomWright/dasel) reads the KDL files. It is required for every action, and `install.sh` installs it.
+- [dasel](https://github.com/TomWright/dasel) 3.10 or newer reads the KDL files. It is required for every action, and `install.sh` installs it.
 - `$DOTSDIR` (`~/.dotfiles`) is optional. Any dotfiles repository works, and [`zdotfiles`](INSTALL.md#dotfiles-repository) clones it. The variable is always set, so check the directory. Without it, `install` and `remove` still handle packages, and `link`/`unlink` fail with an error.
-- `$ZSH_RECIPES_DIR` overrides the recipe directory (default: `$ZDOTDIR/recipes`).
+- `$ZSH_RECIPES_DIR` overrides the directory of the recipes of zconfig (default: `$ZDOTDIR/recipes`).
 
 ## Usage
 
 ```zsh
-zapp [options] <action> <app>
+zapp [options] <action> [<app>]
 ```
 
 See `zapp --help` for options and examples.
@@ -32,21 +34,37 @@ See `zapp --help` for options and examples.
 | Action | Dependencies | Package | Extras | Config links | Setup |
 |--------|--------------|---------|--------|--------------|-------|
 | `install` | installed first | installed | installed | created | run |
+| `upgrade` | - | upgraded | - | - | - |
 | `remove` | preserved | removed | preserved | removed | - |
-| `link` | - | - | - | created | - |
+| `link` | - | - | - | created | only `when="linked"` |
 | `unlink` | - | - | - | removed | - |
 
-`show` prints the parsed recipe or bundle, and `verify` validates KDL syntax and the schema. Neither changes anything.
+`install` runs the steps in the column order above. `remove` removes the package first, then the links. `link` with nothing to link, because the dotfiles have no such files or the recipe manages none, is an error. `upgrade` needs an installed application; to update the whole system, use [`zupdate`](INSTALL.md#updating).
 
-`install` runs the steps in the column order above. `remove` removes the package first, then the links.
+These actions change nothing, and work on every system:
 
-`--test` shows what would be done and changes nothing. It does not apply to `show` and `verify`.
+| Action | Shows |
+|--------|-------|
+| `list [<text>]` | All recipes and bundles, or those with the text in the ID, name or description: where each comes from (`zconfig` or `user`), and its limits. It asks no package manager |
+| `status [<app>]` | What is installed, by which manager, and the state of the links: for every recipe, or for one recipe or the elements of a bundle |
+| `show <app>` | The parsed recipe or bundle |
+| `verify [<app>]` | Mistakes in all recipes, or in one: KDL syntax, the schema with unknown fields, and dependencies or includes that do not exist |
+
+In `status`, `installed (not by brew)` means that the command exists, but the manager of the recipe does not have the package. Recipes for another system are skipped.
+
+`--test` shows what would be done and changes nothing.
 
 `--quiet` hides routine output; the output of a failed child command is still shown. Nested recipes always run quietly.
 
+Without a recipe, `install` only suggests what to do: a similar ID, the command of the package manager, and `zconfig recipe <app>`.
+
+## Your Own Recipes
+
+`zconfig recipe <name>` creates or opens `$ZCONFDIR/recipes/<name>.kdl` (see [USER.md](USER.md#managing-with-zconfig)). A recipe there comes before the one of zconfig with the same ID, in every role: as the given application, a dependency, an extra or an element of a bundle. Recipes and bundles share one set of IDs. An invalid recipe of yours is an error: the one of zconfig is not used instead.
+
 ## Recipe Format (schema 1)
 
-The file name must match the `id`: `recipes/example.kdl` contains `recipe id="example"`. This recipe shows all nodes; real recipes are usually much shorter.
+The file name must match the `id`: `recipes/example.kdl` contains `recipe id="example"`. An ID has letters, digits, `_` and `-`. This recipe shows all nodes; real recipes are usually much shorter.
 
 ```kdl
 /- kdl-version 2
@@ -56,12 +74,13 @@ recipe id="example" schema=1 {
     description "Short description"
     homepage "https://example.com/"
     command "example"
+    os "macos" "linux"
 
     dependencies {
         install id="python"
     }
 
-    install package="example-package"
+    install package="example-package" apt="example"
 
     extras {
         install id="ripgrep"
@@ -74,6 +93,7 @@ recipe id="example" schema=1 {
     setup {
         mkdir path="$XDG_STATE_HOME/example"
         run label="First run setup" when="new" command="example --init"
+        run label="Log in" interactive=#true command="example login"
     }
 }
 ```
@@ -84,23 +104,36 @@ recipe id="example" schema=1 {
 | `name` | Yes | Display name |
 | `description`, `homepage` | No | Shown by `show` |
 | `command` | No | Executable checked after installation; a missing command is an error |
+| `os` | No | `"macos"`, `"linux"` or both; without it, every system. Also in a bundle. See [Platforms](#platforms) |
 | `install package` | No | Package to manage. A recipe without it manages configuration or setup only |
 | `install method` | No | `brew` (default), `apt` or `pipx` |
+| `install apt` | No | Name of the package in `apt`, for Linux; only with method `brew` and without `type` |
 | `install type` | No | `cask`; Homebrew recipes only |
 | `dependencies { install id }` | No | Recipes or bundles installed before the package; each must exist |
-| `extras { install id }` | No | Installed after the package: as a recipe if `recipes/<id>.kdl` exists, otherwise as a package of that name |
+| `extras { install id }` | No | Installed after the package: as a recipe if there is one with this ID, otherwise as a package of that name |
 | `config dir` | No | Directory for the automatic link (default: `id`) |
 | `config auto` | No | `false` disables the automatic link (default: `true`) |
 | `config { link source target }` | No | Additional link; `target` defaults to `$CONFDIR/<source>` |
 | `setup { mkdir path when }` | No | Directory to create |
-| `setup { run command label when }` | No | Command run with `eval` in the current shell |
+| `setup { run command label when interactive }` | No | Command run with `eval` in the current shell |
 
-`when` is `always` (default) or `new`. `new` runs the item only if the package was installed during this run.
+`when` is one of:
+
+- `always` (default): with every `install`.
+- `new`: with `install`, if the package was installed during this run.
+- `linked`: with `install` and `link`, if at least one link of the recipe leads to `$DOTSDIR` afterwards.
+
+`interactive=#true` is for commands that ask questions. Such a command uses the terminal also in quiet mode and in a bundle; without a terminal it is skipped with a warning.
+
+### Platforms
+
+On a system that is not in `os`, `install`, `upgrade`, `remove`, `link` and `unlink` end with an error, also with `--test`. A bundle and `extras` skip such a recipe and go on; as a dependency, it is an error.
 
 ### Package Manager Selection
 
-- The default method is `brew` on every platform; it is not derived from the operating system.
-- `--brew` and `--apt` override the method of system-package recipes and are passed on to nested recipes.
+- The default method is `brew` on every platform. With the `apt` attribute, Linux uses `apt`, as the installer does for its [utilities](INSTALL.md#quick-install-recommended).
+- With the `apt` attribute, a package that Linux already has from the other manager counts as installed, and `upgrade` and `remove` use that manager.
+- `--brew` and `--apt` override all this for system-package recipes, and are passed on to nested recipes. `--apt` uses the name in `apt`, or in `package` without it.
 - `pipx` recipes are not overridden; they still pass the option on to their dependencies.
 - A `cask` recipe cannot be forced to `--apt`.
 
@@ -110,7 +143,7 @@ The automatic link is `$CONFDIR/<dir>` → `$DOTSDIR/<dir>`. If the source does 
 
 Links go through `~/.dotfiles`, also when it is a symlink to a repository elsewhere, so that moving the repository means changing one link. `link` replaces a link that reaches the same directory another way, and `unlink` leaves it alone.
 
-`source` of an additional link is relative to `$DOTSDIR`.
+`source` of an additional link is relative to `$DOTSDIR`. It can be a single file, for an application that keeps something private to the machine next to its settings: the `gh` recipe links only `config.yml`, because `hosts.yml` in the same folder is the login.
 
 These variables are expanded in `target` and `mkdir path`, as `$NAME` or `${NAME}`: `HOME`, `CONFDIR`, `DOTSDIR`, `VENVDIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`.
 
@@ -131,6 +164,8 @@ bundle id="terminal" schema=1 {
 
 At least one `include` is required. Includes may be recipes or other bundles, and the action is applied to each of them.
 
+Elements with nothing to link, or not installed for `upgrade`, are skipped and listed at the end; when there are no others, it is an error.
+
 Within one run, every recipe is processed once. Circular dependencies are detected and reported as an error.
 
 ## Safety Rules
@@ -146,13 +181,11 @@ These rules protect the dotfiles repository. Any change to `zapp` must keep them
 
 ## Adding a Recipe
 
-1. Create `recipes/<id>.kdl`; use the simplest existing recipe with the same features as a starting point.
+1. Create `recipes/<id>.kdl`; use the simplest existing recipe with the same features as a starting point. For a recipe of your own, use `zconfig recipe <id>`.
 2. Use `config auto=false` when the application has no configuration in `$DOTSDIR`.
 3. Run `zapp verify <id>`, `zapp show <id>` and `zapp -t install <id>`.
 
 ## Known Gaps
 
-- The automated tests of `functions/zapp` cover `link` and `unlink`, with a stand-in for `dasel`: the installation of packages, the KDL syntax and the files in `recipes/` are not tested.
-- The `zapp link karabiner` example in `zapp --help` has no matching recipe.
-- `app_upgrade` exists in `lib/apps.zsh`, but `zapp` has no `upgrade` action.
-- Recipes of the user (`$ZCONFDIR/recipes`) are not supported: `zapp` reads one recipe directory, for the recipe, its includes and its dependencies. Once they are, `zconfig recipe <name>` can create and edit them, like the other user files ([USER.md](USER.md#managing-with-zconfig)).
+- The tests use stand-ins for the package managers, so real installations are not tested.
+- `status` finds an application installed without the package manager only by its command, so not one without a `command` in `PATH`.

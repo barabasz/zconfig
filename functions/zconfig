@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The state of the whole installation is shown by ${g}zinfo${x}.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="2.2.1"
+    [version]="2.3.0"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -21,7 +21,7 @@ local -A _fn=(
 
 local -a _fn_args=(
     "command|Command to run (default: status)|o"
-    "name|Name of the command, app or lib file, or the folder to link|o"
+    "name|Name of the command, app, lib or recipe file, or the folder to link|o"
 )
 
 local -a _fn_commands=(
@@ -34,6 +34,7 @@ local -a _fn_commands=(
     "function|Create or edit functions/<name>; without a name, list them"
     "app|Create or edit apps/<name>.zsh; without a name, list them"
     "lib|Create or edit lib/<name>.zsh; without a name, list them"
+    "recipe|Create or edit recipes/<name>.kdl for zapp; without a name, list them"
     "init|Create the missing settings files and directories"
     "link|Make \$ZCONFDIR a link to a folder, e.g. in your dotfiles"
 )
@@ -43,6 +44,7 @@ local -a _fn_examples=(
     "zconfig rc|Edit zshrc.zsh, e.g. to add aliases"
     "zconfig function hello|Create or edit your command 'hello'"
     "zconfig app fzf|Add to the fzf configuration of zconfig"
+    "zconfig recipe micro|Create or edit your zapp recipe 'micro'"
     "zconfig init|Create all settings files and directories"
     "zconfig link ~/.dotfiles/zconfig|Use the configuration in your dotfiles"
 )
@@ -61,13 +63,14 @@ fi
 get_tilde_path $ZCONFDIR >/dev/null
 local zconf_label=$REPLY
 
-# Usage: _zconfig_hint <kind>
+# Usage: _zconfig_hint <kind> [<name>]
 _zconfig_hint() {
     case $1 in
         # The values are exported, and ${NAME:-value} keeps the one that reload inherits
         config)      printi "Open a new terminal to apply the changes (${g}reload${x} keeps the old values)." ;;
         env)         printi "Open a new terminal, or run ${g}reload${x}, to apply the changes." ;;
         logout)      printi "The changes apply when a login shell exits." ;;
+        recipe)      printi "Check it with ${g}zapp verify $2${x}, then see ${g}zapp -t install $2${x}." ;;
         lib|function) printi "Run ${g}reload_zconfig${x} to apply the changes." ;;
         *)           printi "Run ${g}reload${x} to apply the changes." ;;
     esac
@@ -99,10 +102,13 @@ _zconfig_edit() {
             printw "zconfig's lib/ has a function '${file:t}': it wins, so your command will not be used."
         fi
     fi
+    if [[ $kind == recipe && ! -e $file && -e ${ZSH_RECIPES_DIR:-$ZDOTDIR/recipes}/${file:t} ]]; then
+        printi "zconfig has a recipe '${file:t:r}': yours will be used instead of it."
+    fi
     # 3. A name typed by the user may be a typo: ask before creating it, and
     # never create it without a terminal to ask on
-    if [[ $kind == (function|app|lib) && ! -e $file && ! -L $file ]]; then
-        local -A labels=(function Function app App lib Library)
+    if [[ $kind == (function|app|lib|recipe) && ! -e $file && ! -L $file ]]; then
+        local -A labels=(function Function app App lib Library recipe Recipe)
         name=${file:t}
         [[ $kind == function ]] || name=${name:r}
         get_tilde_path ${file:h} >/dev/null
@@ -116,12 +122,12 @@ _zconfig_edit() {
     esac
     (( created )) && prints "Created $zconf_label${file#"$ZCONFDIR"}"
     ${=EDITOR:-vi} $file || return 1
-    _zconfig_hint $kind
+    _zconfig_hint $kind ${file:t:r}
 }
 
 # Usage: _zconfig_list <kind>
 _zconfig_list() {
-    local -A dirs=(function functions app apps lib lib)
+    local -A dirs=(function functions app apps lib lib recipe recipes)
     if get_user_files $1 >/dev/null; then
         print -rl -- ${reply:t}
     else
@@ -227,7 +233,7 @@ _zconfig_link() {
         return 1
     fi
     if ! is_user_config_dir $target; then
-        _zconfig_ask "$target_label has none of your files (settings files, lib/, functions/, apps/): it is probably a wrong path." \
+        _zconfig_ask "$target_label has none of your files (settings files, lib/, functions/, apps/, recipes/): it is probably a wrong path." \
             "Link it anyway?" || return 1
     fi
 
@@ -287,7 +293,7 @@ _zconfig_init() {
         esac
     done
     local dir
-    for dir in lib functions apps; do
+    for dir in lib functions apps recipes; do
         [[ -d $ZCONFDIR/$dir ]] && continue
         if ! mkdir -p -- $ZCONFDIR/$dir 2>/dev/null; then
             printe "Cannot create the directory $zconf_label/$dir"
@@ -328,7 +334,7 @@ case $cmd in
         _zconfig_link $name || return
         _zconfig_system
         ;;
-    function|app|lib)
+    function|app|lib|recipe)
         if [[ -z $name ]]; then
             _zconfig_list $cmd
         else

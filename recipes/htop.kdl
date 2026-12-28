@@ -1,0 +1,10 @@
+/- kdl-version 2
+
+recipe id="htop" schema=1 {
+    name "htop"
+    description "Interactive process viewer"
+    homepage "https://htop.dev/"
+    command "htop"
+
+    install package="htop" apt="htop"
+}

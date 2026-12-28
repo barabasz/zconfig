@@ -50,7 +50,7 @@ A new file in `lib/`, `apps/` or `functions/` loads automatically: `source_zsh_d
 | `plugins/` | Plugin wrappers and standalone plugins (clones are in `$ZSH_PLUGINS_DATA_DIR`) | Sourced; tracked by the loader |
 | `recipes/` | `zapp` recipes: install an application and link its configuration | KDL, see [docs/ZAPP.md](docs/ZAPP.md) |
 | `templates/user/` | Templates of the user's files, which the `zconfig` command copies to `$ZCONFDIR` | Never loaded; not linted as code; each links to `docs/USER.md` |
-| `$ZCONFDIR` | The user's settings files and `lib/`, `functions/`, `apps/` (not in the repository) | Optional; written only on request (`zconfig`, `zdotfiles`, the installer); tracked; not linted or compiled |
+| `$ZCONFDIR` | The user's settings files and `lib/`, `functions/`, `apps/`, `recipes/` (not in the repository) | Optional; written only on request (`zconfig`, `zdotfiles`, the installer); tracked; not linted or compiled |
 
 - **Style in one line:** `ARGC`, `status`, `(( ))` for numbers, `[[ ]]` for strings and files, `print` instead of `echo`, path modifiers and expansion flags instead of external tools, `REPLY`/`reply` instead of subshells.
 - **Comments:** `## Section name` for sections, `# Text` for comments, explaining why rather than what. No `# ---` or `# ===` banners. Details are in [docs/ZSH.md](docs/ZSH.md#comments).

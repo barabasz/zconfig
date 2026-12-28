@@ -17,6 +17,7 @@ zfile_track_start ${0:A}
 
 # Validate the name of a user file, so it can never point outside $ZCONFDIR (internal)
 # Command files have no extension, so a name ending in .zsh is refused for them.
+# The other names come here without their extension.
 # Usage: _user_name_ok <kind> <name>
 # Returns: 0 valid, 2 invalid name
 _user_name_ok() {
@@ -34,7 +35,8 @@ _user_name_ok() {
 
 # Get the path of a user file in $ZCONFDIR
 # Kinds: config, env, rc, login, logout (the settings files, no name), and
-# function, app, lib (with a name; .zsh at the end of an app or lib name is optional).
+# function, app, lib, recipe (with a name; the extension .zsh or .kdl is optional,
+# but not allowed for function).
 # Usage: get_user_file <kind> [<name>]
 # Example: get_user_file app fzf -> ~/.config/zconfig/apps/fzf.zsh
 # Output: the path; also sets REPLY
@@ -47,17 +49,17 @@ get_user_file() {
         return 2
     fi
     local -A settings=(config zconfig env zshenv rc zshrc login zlogin logout zlogout)
-    local -A dirs=(function functions app apps lib lib)
+    local -A dirs=(function functions app apps lib lib recipe recipes)
+    local -A extensions=(app .zsh lib .zsh recipe .kdl)
     local kind=$1 name=${2:-}
     if (( ${+settings[$kind]} )); then
         (( ARGC == 1 )) || return 2
         REPLY=$ZCONFDIR/${settings[$kind]}.zsh
     elif (( ${+dirs[$kind]} )); then
         (( ARGC == 2 )) || return 2
-        [[ $kind == function ]] || name=${name%.zsh}
+        name=${name%${extensions[$kind]:-}}
         _user_name_ok $kind $name || return 2
-        REPLY=$ZCONFDIR/${dirs[$kind]}/$name
-        [[ $kind == function ]] || REPLY+=.zsh
+        REPLY=$ZCONFDIR/${dirs[$kind]}/$name${extensions[$kind]:-}
     else
         return 2
     fi
@@ -65,7 +67,7 @@ get_user_file() {
 }
 
 # List the existing user files of a kind
-# Kinds: settings (the five settings files, in loading order), function, app, lib.
+# Kinds: settings (the five settings files, in loading order), function, app, lib, recipe.
 # Symlinks to files count; .zwc files and commands starting with _ or . do not.
 # Usage: get_user_files <kind>
 # Output: paths, one per line; also sets reply
@@ -86,6 +88,7 @@ get_user_files() {
             ;;
         app)      reply=($ZCONFDIR/apps/*.zsh(N-.)) ;;
         lib)      reply=($ZCONFDIR/lib/*.zsh(N-.)) ;;
+        recipe)   reply=($ZCONFDIR/recipes/*.kdl(N-.)) ;;
         *)        return 2 ;;
     esac
     (( ${#reply} )) || return 1
@@ -93,7 +96,7 @@ get_user_files() {
 }
 
 # Check if a directory holds a user configuration: at least one of the five
-# settings files or the directories lib/, functions/, apps/ (e.g. before linking)
+# settings files or the directories lib/, functions/, apps/, recipes/ (e.g. before linking)
 # Usage: is_user_config_dir <dir>
 # Returns: 0 true, 1 false, 2 invalid usage
 is_user_config_dir() {
@@ -103,7 +106,7 @@ is_user_config_dir() {
     for name in zconfig.zsh zshenv.zsh zshrc.zsh zlogin.zsh zlogout.zsh; do
         [[ -f $1/$name ]] && return 0
     done
-    for name in lib functions apps; do
+    for name in lib functions apps recipes; do
         [[ -d $1/$name ]] && return 0
     done
     return 1
@@ -203,6 +206,8 @@ get_user_load_state() {
 # loaded, exists (zlogout.zsh), not created; for a directory: not created, empty,
 # or a count such as "2 libraries". details and extra may be empty: a load time,
 # a reason in parentheses, or for lib/ and apps/ "N loaded" and their time.
+# recipes/ is never loaded: zapp reads it, so details only name the recipes of
+# zconfig that yours override.
 # loaded is 1 for a file loaded in this shell, and for a directory of which
 # something is in use (functions/ in fpath), else 0.
 # Usage: get_user_status
@@ -232,12 +237,12 @@ get_user_status() {
         rows+=("$name.zsh|$state|$detail||$in_use")
     done
 
-    local -A singular=(lib library function function app "app config")
-    local -A plural=(lib libraries function functions app "app configs")
+    local -A singular=(lib library function function app "app config" recipe recipe)
+    local -A plural=(lib libraries function functions app "app configs" recipe recipes)
     local kind dir
     integer loaded
     float ms
-    for kind dir in lib lib function functions app apps; do
+    for kind dir in lib lib function functions app apps recipe recipes; do
         detail="" extra="" in_use=0
         if [[ ! -d $ZCONFDIR/$dir ]]; then
             state="not created"
@@ -247,7 +252,13 @@ get_user_status() {
             files=($reply)
             str_plural ${#files} ${singular[$kind]} ${plural[$kind]} >/dev/null
             state=$REPLY
-            if [[ $kind == function ]]; then
+            if [[ $kind == recipe ]]; then
+                reasons=()
+                for file in $files; do
+                    [[ -e ${ZSH_RECIPES_DIR:-$ZDOTDIR/recipes}/${file:t} ]] && reasons+=(${file:t:r})
+                done
+                (( ${#reasons} )) && detail="${#reasons} instead of zconfig's: ${(j:, :)reasons}"
+            elif [[ $kind == function ]]; then
                 (( ${fpath[(Ie)$ZCONFDIR/functions]} )) && in_use=1
                 if (( ! ${ZSH_LOAD_LIB:-1} )); then
                     detail="(ZSH_LOAD_LIB=0)"
@@ -302,6 +313,7 @@ create_user_file() {
     case $1 in
         function) template=function name=${file:t} ;;
         app|lib)  template=$1.zsh name=${file:t:r} ;;
+        recipe)   template=recipe.kdl name=${file:t:r} ;;
         *)        template=${file:t} ;;
     esac
     template=$ZDOTDIR/templates/user/$template

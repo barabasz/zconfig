@@ -8,10 +8,13 @@ recipe id="gh" schema=1 {
 
     install package="gh"
 
-    config auto=false
+    // One file only: hosts.yml in the same folder is the login of this machine
+    config auto=false {
+        link source="gh/config.yml"
+    }
 
     setup {
-        run label="Check GitHub authentication" command=#"""
+        run label="Check GitHub authentication" interactive=#true command=#"""
             if gh auth status >/dev/null 2>&1; then
                 gh auth status
             else

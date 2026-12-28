@@ -106,7 +106,7 @@ assert_fail test -e $ZCONFDIR
 out=$(_zc init)
 assert_eq "${out##*$'\n'}" "rc=0" "init succeeds"
 lines=($ZCONFDIR/**/*(DN:t))
-assert_eq "${(oj: :)lines}" "apps functions lib zconfig.zsh zlogin.zsh zlogout.zsh zshenv.zsh zshrc.zsh" "init creates only the settings files and directories"
+assert_eq "${(oj: :)lines}" "apps functions lib recipes zconfig.zsh zlogin.zsh zlogout.zsh zshenv.zsh zshrc.zsh" "init creates only the settings files and directories"
 assert_eq "$(cat $ZCONFDIR/zshrc.zsh)" "$(cat $REPO_DIR/templates/user/zshrc.zsh)" "settings file is its template"
 assert_ok _has "$(cat $ZCONFDIR/zconfig.zsh)" "XDG_*, ZDOTDIR and" "cannot be changed"
 assert_eq "$(cat $EDLOG)" "" "init opens no editor"
@@ -170,7 +170,12 @@ for file in $REPO_DIR/templates/user/*.zsh; do
     assert_ok zsh -n $file
 done
 
+_zc_tty y recipe micro >/dev/null
+assert_ok _has "$(cat $ZCONFDIR/recipes/micro.kdl)" 'recipe id="micro" schema=1'
+
 ## Without a name: a list of the files of that kind
+out=$(_zc recipe)
+assert_eq "$out" $'micro.kdl\nrc=0' "recipe without a name lists the files"
 out=$(_zc function)
 assert_eq "$out" $'hello\nrc=0' "function without a name lists the commands"
 out=$(_zc app)
@@ -235,6 +240,13 @@ assert_ok _has "$out" "no extension" "use 'foo'"
 out=$(_zc_tty y lib tools.zsh)
 assert_ok test -f $ZCONFDIR/lib/tools.zsh
 assert_fail test -e $ZCONFDIR/lib/tools.zsh.zsh
+# A recipe with the id of one of zconfig is announced before the question
+out=$(_zc_tty y recipe mc.kdl)
+assert_ok test -f $ZCONFDIR/recipes/mc.kdl
+assert_ok _has "${out%%"Create it?"*}" "zconfig has a recipe 'mc'" "Recipe 'mc' does not exist in ~/.config/zconfig/recipes"
+assert_ok _has "$out" "zapp verify mc" "rc=0"
+out=$(_zc_tty y recipe ../x)
+assert_fail _has "$out" "rc=0"
 
 ## A name zconfig uses is a warning only
 _zc_reset
@@ -307,6 +319,11 @@ assert_eq "$(_zc_row "$out" zlogout.zsh)" " zlogout.zsh exists (loads on logout)
 assert_eq "$(_zc_row "$out" lib/)" " lib/ 1 library 1 loaded 0.25 ms" "status: lib/ count and time"
 assert_eq "$(_zc_row "$out" functions/)" " functions/ 1 function 1 hidden by zconfig: zupdate" "status: hidden commands"
 assert_eq "$(_zc_row "$out" apps/)" " apps/ 1 app config 0 loaded (created after this shell started)" "status: apps/ not loaded yet"
+assert_eq "$(_zc_row "$out" recipes/)" " recipes/ empty" "status: recipes/ created by init"
+create_user_file recipe mc >/dev/null
+create_user_file recipe micro >/dev/null
+out=$(LC_ALL=C _zc status)
+assert_eq "$(_zc_row "$out" recipes/)" " recipes/ 2 recipes 1 instead of zconfig's: mc" "status: recipes"
 
 # Usage: _zc_columns <status output> <column>
 # Prints the distinct offsets at which a column starts, in rows that have it;
@@ -520,6 +537,8 @@ _zc_dots
 assert_ok is_user_config_dir $dots/zconfig
 assert_ok is_user_config_dir $dots/other
 assert_fail is_user_config_dir $dots/empty
+mkdir -p $dots/only/recipes
+assert_ok is_user_config_dir $dots/only
 assert_fail is_user_config_dir $dots/nowhere
 assert_rc 2 is_user_config_dir
 

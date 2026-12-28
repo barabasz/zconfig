@@ -1,0 +1,18 @@
+/- kdl-version 2
+
+// Your own recipe for zapp: how to install an application and link its
+// configuration from your dotfiles. It comes before a recipe of zconfig with
+// the same id. Check it with: zapp verify @NAME@
+// All fields: zdoc zapp, or https://github.com/barabasz/zconfig/blob/main/docs/ZAPP.md
+// See: zdoc user, or https://github.com/barabasz/zconfig/blob/main/docs/USER.md#extensions
+recipe id="@NAME@" schema=1 {
+    name "@NAME@"
+    description "One-line description"
+    command "@NAME@"
+
+    // Homebrew; add apt="..." to use apt on Linux
+    install package="@NAME@"
+
+    // Links ~/.config/@NAME@ to ~/.dotfiles/@NAME@. Without configuration there:
+    // config auto=#false
+}

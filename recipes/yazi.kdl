@@ -9,6 +9,10 @@ recipe id="yazi" schema=1 {
     install package="yazi"
 
     setup {
-        run label="Install Yazi packages" command="ya pkg install"
+        run label="Install Yazi packages" when="linked" command=#"""
+            if [[ -f "$CONFDIR/yazi/package.toml" ]] && is_installed ya; then
+                ya pkg install
+            fi
+            """#
     }
 }

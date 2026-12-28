@@ -1,0 +1,11 @@
+/- kdl-version 2
+
+recipe id="karabiner" schema=1 {
+    name "Karabiner-Elements"
+    description "Keyboard customizer"
+    homepage "https://karabiner-elements.pqrs.org/"
+    command "karabiner_cli"
+    os "macos"
+
+    install package="karabiner-elements" type="cask"
+}

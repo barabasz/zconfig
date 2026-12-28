@@ -12,7 +12,8 @@ Your own settings and extensions live in `$ZCONFDIR` (`~/.config/zconfig`), apar
 ├── zlogout.zsh     # Login shells, on exit
 ├── lib/            # Helper functions
 ├── functions/      # Commands
-└── apps/           # Application configuration
+├── apps/           # Application configuration
+└── recipes/        # Recipes for zapp
 ```
 
 ## Managing with `zconfig`
@@ -25,8 +26,9 @@ The `zconfig` command shows the state of these files, and creates or edits them 
 | `zconfig config`, `env`, `rc`, `login`, `logout` | Edits `zconfig.zsh`, `zshenv.zsh`, `zshrc.zsh`, `zlogin.zsh` or `zlogout.zsh`; the file names without `.zsh` work too (`zconfig zshrc`) |
 | `zconfig function <name>` | Edits `functions/<name>`, a [command](#extensions); with no extension: `foo.zsh` is refused |
 | `zconfig app <name>`, `zconfig lib <name>` | Edits `apps/<name>.zsh` or `lib/<name>.zsh` |
-| `zconfig function`, `app`, `lib` | Lists the files of that kind |
-| `zconfig init` | Creates the missing settings files and the empty `lib/`, `functions/` and `apps/` |
+| `zconfig recipe <name>` | Edits `recipes/<name>.kdl`, a [recipe](ZAPP.md#your-own-recipes) for `zapp` |
+| `zconfig function`, `app`, `lib`, `recipe` | Lists the files of that kind |
+| `zconfig init` | Creates the missing settings files and the empty `lib/`, `functions/`, `apps/` and `recipes/` |
 | `zconfig link <folder>` | Makes `$ZCONFDIR` a link to a folder, see [Linking to Your Dotfiles](#linking-to-your-dotfiles) |
 
 For example, `zconfig status` in a shell started before `apps/bat.zsh` was created:
@@ -41,12 +43,13 @@ User configuration ~/.config/zconfig
   lib/         2 libraries   2 loaded  0.21 ms
   functions/   3 functions   1 hidden by zconfig: zupdate
   apps/        1 app config  0 loaded  (created after this shell started)
+  recipes/     2 recipes     1 instead of zconfig's: mc
 ```
 
 A directory without files shows `empty`, and a file or directory that does not exist `not created`: every one of them is optional, so this is the usual state, not an error. Without `$ZCONFDIR`, the header is followed by a hint to run `zconfig init`.
 
 - **A missing file is created when you edit it**, from a short template in `templates/user/` of the repository, which says when the file loads and links here. An existing file opens at once, and is never overwritten.
-- **A name you type is checked first**, so that a typo such as `zconfig function zpdate` creates nothing by mistake. For `function`, `app` and `lib`, `zconfig` validates the name, warns about a conflict with zconfig, and then asks, e.g. `Function 'zpdate' does not exist in ~/.config/zconfig/functions. Create it? [y/N]`. Only `y` creates the file; any other answer ends with status 1 and no change. Without a terminal, e.g. in a script, it does not ask: it reports that the file does not exist and returns 1. The settings files have fixed names, so they are created without a question, as is everything `init` creates.
+- **A name you type is checked first**, so that a typo such as `zconfig function zpdate` creates nothing by mistake. For `function`, `app`, `lib` and `recipe`, `zconfig` validates the name, warns about a conflict with zconfig, and then asks, e.g. `Function 'zpdate' does not exist in ~/.config/zconfig/functions. Create it? [y/N]`. Only `y` creates the file; any other answer ends with status 1 and no change. Without a terminal, e.g. in a script, it does not ask: it reports that the file does not exist and returns 1. The settings files have fixed names, so they are created without a question, as is everything `init` creates.
 - **Names** are letters, digits, `_` and `-`, starting with a letter or digit, so a file can never land outside `$ZCONFDIR`. A command with a name that zconfig uses is still created, with a warning, because it would not be used (see [Extensions](#extensions)).
 - **`$ZCONFDIR` can be a symlink,** e.g. to a dotfiles repository: files are created in its target, and the link stays. `zconfig link` creates it.
 - **After an edit,** `zconfig` says how to apply it: `reload_zconfig` for `lib/` and `functions/`, `reload` for the others, and a new terminal for `zconfig.zsh`. `reload` is not enough there: the variables are exported, so the reloaded shell inherits the old values, and `${NAME:-value}` keeps them. For `zshenv.zsh`, `reload` works in the current terminal, but programs started before keep the values they have inherited.
@@ -56,7 +59,7 @@ A directory without files shows `empty`, and a file or directory that does not e
 
 `zconfig link <folder>` makes `$ZCONFDIR` a symlink to a folder, for example the `zconfig/` directory of your [dotfiles repository](INSTALL.md#dotfiles-repository), so that the same configuration is used on every machine. `zdotfiles` does this for you; use the command for another folder, or after you have declined it there. Nothing is ever removed:
 
-- **The folder** must exist; the link points to its absolute path, and symlinks in it are kept: a link to `~/.dotfiles/zconfig` still works when `~/.dotfiles` points elsewhere later. When it holds none of your files (the five settings files, `lib/`, `functions/` or `apps/`), it is probably a wrong path, and `zconfig` asks before it links it.
+- **The folder** must exist; the link points to its absolute path, and symlinks in it are kept: a link to `~/.dotfiles/zconfig` still works when `~/.dotfiles` points elsewhere later. When it holds none of your files (the five settings files, `lib/`, `functions/`, `apps/` or `recipes/`), it is probably a wrong path, and `zconfig` asks before it links it.
 - **No `$ZCONFDIR` yet:** the link is created, and the missing parent directory too.
 - **`$ZCONFDIR` is a link already:** to the same folder, nothing is done (status 0), unless you give a path in `~/.dotfiles` and the link goes past it; then, and for a link to another folder, `zconfig` asks before it replaces the link. Only the link is replaced: its old target stays.
 - **`$ZCONFDIR` is a folder:** after a question, it is moved to a backup next to it, `~/.config/zconfig.bak-<YYYY-MM-DD>` (or with `-2`, `-3`... if that name is taken), and only then the link takes its place; `zconfig` says where the backup is. When it is the given folder itself, e.g. because all of `~/.config` is a link to your dotfiles, nothing is done (status 0). A folder inside `$ZCONFDIR` cannot be linked, because it would move away with it.
@@ -134,4 +137,4 @@ Each directory is loaded right after the matching directory of zconfig, and foll
 - **`functions/`**: one command per file, written like the [commands of zconfig](GUIDELINES.md#commands-functions) (the body only, no function declaration). Files whose names start with `_` or `.` are not autoloaded, and completion functions are not supported. [`fn.zsh`](FN.md) is available but optional, and the lint in `tests/` does not check these files.
 - **Names:** a zconfig command of the same name wins over yours, because it comes first in `fpath`; so does a function of zconfig's `lib/`. A function in your `lib/` replaces one of zconfig with the same name. `zcheck` reports the first two cases; avoid all three.
 - `reload_zconfig` reloads your `lib/` and `functions/` too. Files in `$ZCONFDIR` are never compiled to `.zwc`.
-- Recipes for `zapp` cannot be added here yet (see [ZAPP.md](ZAPP.md#known-gaps)).
+- **`recipes/`** is not loaded: `zapp` reads it when it runs, and there your recipe wins (see [ZAPP.md](ZAPP.md#your-own-recipes)).

@@ -20,6 +20,21 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
 
+      # Reads the recipes of zapp; KDL needs dasel 3.10 or newer
+      - name: Install dasel
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            macOS-ARM64) build=darwin_arm64 ;;
+            macOS-*)     build=darwin_amd64 ;;
+            *-ARM64)     build=linux_arm64 ;;
+            *)           build=linux_amd64 ;;
+          esac
+          mkdir -p "$HOME/bin"
+          curl -fsSL --retry 3 -o "$HOME/bin/dasel" "https://github.com/TomWright/dasel/releases/download/v3.11.2/dasel_$build"
+          chmod +x "$HOME/bin/dasel"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          "$HOME/bin/dasel" version
+
       - name: Syntax check
         shell: zsh {0}
         run: |

@@ -357,6 +357,13 @@ str_json_decode() {
     (( len >= 2 )) || return 1
     [[ "${input[1]}" == '"' && "${input[-1]}" == '"' ]] || return 1
 
+    # Most strings have no escapes
+    if [[ "$input" != *\\* ]]; then
+        REPLY="${input[2,-2]}"
+        print -r -- "$REPLY"
+        return 0
+    fi
+
     while (( i < len )); do
         char="${input[i]}"
 
@@ -417,6 +424,78 @@ str_json_decode() {
 
     REPLY="$result"
     print -r -- "$REPLY"
+}
+
+# Read one JSON value from tokens at pos into flat (internal)
+# Usage: _str_json_value <path>
+_str_json_value() {
+    local at=$1 token=${tokens[pos]:-} name
+    local -i count=0
+    local -a names=()
+    (( pos++ ))
+    case $token in
+        '{')
+            while [[ ${tokens[pos]:-} != '}' ]]; do
+                if (( ${#names} )); then
+                    [[ ${tokens[pos]:-} == , ]] || return 1
+                    (( pos++ ))
+                fi
+                [[ ${tokens[pos]:-} == \"* && ${tokens[pos+1]:-} == : ]] || return 1
+                str_json_decode "${tokens[pos]}" >/dev/null || return 1
+                name=$REPLY
+                names+=("$name")
+                (( pos += 2 ))
+                _str_json_value "${at:+$at.}$name" || return 1
+            done
+            (( pos++ ))
+            flat+=("$at#" object "$at#keys" "${(pj:\n:)names}")
+            ;;
+        '[')
+            while [[ ${tokens[pos]:-} != ']' ]]; do
+                if (( count )); then
+                    [[ ${tokens[pos]:-} == , ]] || return 1
+                    (( pos++ ))
+                fi
+                _str_json_value "${at}[$count]" || return 1
+                (( count++ ))
+            done
+            (( pos++ ))
+            flat+=("$at#" array "$at#count" $count)
+            ;;
+        \"*)
+            str_json_decode "$token" >/dev/null || return 1
+            flat+=("$at#" string "$at" "$REPLY")
+            ;;
+        true|false)      flat+=("$at#" bool "$at" $token) ;;
+        null)            flat+=("$at#" null) ;;
+        [0-9]*|-[0-9]*)  flat+=("$at#" number "$at" $token) ;;
+        *)               return 1 ;;
+    esac
+}
+
+# Convert JSON to pairs for an associative array, one for every value in it
+# The key is the path of a value: fields after a dot, items of an array as [0].
+# "<path>#" has its type (object, array, string, number, bool, null), "<path>#keys"
+# the fields of an object, one per line, and "<path>#count" the size of an array.
+# Usage: str_json_flatten <json>
+# Example: str_json_flatten '{"a": [true]}'; local -A data=("${(@)reply}"); data[a[0]] is true
+# Output: none; sets reply
+# Returns: 0 success, 1 invalid JSON, 2 invalid usage
+str_json_flatten() {
+    reply=()
+    (( ARGC == 1 )) || return 2
+    local rest=$1
+    local -a tokens=() flat=() match mbegin mend
+    local -i pos=1 MBEGIN MEND
+    local MATCH
+    while [[ $rest =~ '^[[:space:]]*("([^"\\]|\\.)*"|[][{}:,]|[^][{}:,"[:space:]]+)' ]]; do
+        tokens+=("${match[1]}")
+        rest=${rest[MEND+1,-1]}
+    done
+    [[ -z ${rest//[[:space:]]/} ]] || return 1
+    _str_json_value "" || return 1
+    (( pos == ${#tokens} + 1 )) || return 1
+    reply=("${flat[@]}")
 }
 
 # Repeat string N times

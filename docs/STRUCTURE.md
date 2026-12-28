@@ -58,6 +58,7 @@ $ZDOTDIR/
 │   ├── path.zsh            # PATH manipulation
 │   ├── plugins.zsh         # Plugin management
 │   ├── print.zsh           # Formatted output
+│   ├── recipes.zsh         # Finding, reading and validating recipes, for zapp
 │   ├── shell.zsh           # Shell info functions
 │   ├── strings.zsh         # String manipulation
 │   ├── settings.zsh        # The timezone and locale of the settings, put in place in the system

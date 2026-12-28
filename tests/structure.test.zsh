@@ -116,13 +116,13 @@ assert_eq "${late_guards[*]}" "" "apps with a guard after tracking start"
 ## They only have to point to the documentation (their syntax: zconfig.test.zsh).
 local -a no_doc_link=()
 for file in $REPO_DIR/templates/user/*(N.); do
-    [[ "$(<$file)" == *"# See: zdoc user, or https://github.com/barabasz/zconfig/blob/main/docs/USER.md#"* ]] ||
+    [[ "$(<$file)" == *"See: zdoc user, or https://github.com/barabasz/zconfig/blob/main/docs/USER.md#"* ]] ||
         no_doc_link+=(${file:t})
 done
 assert_eq "${no_doc_link[*]}" "" "templates without a link to docs/USER.md"
 local -a templates=($REPO_DIR/templates/user/*(N.:t))
 assert_eq "${(oj: :)templates}" \
-    "app.zsh function lib.zsh zconfig.zsh zlogin.zsh zlogout.zsh zshenv.zsh zshrc.zsh" "templates of user files"
+    "app.zsh function lib.zsh recipe.kdl zconfig.zsh zlogin.zsh zlogout.zsh zshenv.zsh zshrc.zsh" "templates of user files"
 
 ## Only README.md and CLAUDE.md live in the root; all other docs are in docs/
 local -a root_docs=($REPO_DIR/*.md(N.:t))

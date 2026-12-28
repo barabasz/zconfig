@@ -6,7 +6,7 @@ recipe id="mc" schema=1 {
     homepage "https://midnight-commander.org/"
     command "mc"
 
-    install package="midnight-commander"
+    install package="midnight-commander" apt="mc"
 
     config {
         link source="mc/skins" target="$XDG_DATA_HOME/mc/skins"

@@ -124,6 +124,44 @@ app_is_installed() {
     esac
 }
 
+# List the installed packages of a manager, with one call of it
+# Formulae are listed under their aliases too (python3 for python@3.14), as
+# app_is_installed accepts them.
+# Usage: get_installed_apps <brew|apt|pipx> [cask]
+# Output: names, one per line; also sets reply
+# Returns: 0 success (reply can be empty), 1 manager unavailable or failed, 2 invalid usage
+get_installed_apps() {
+    reply=()
+    (( ARGC == 1 || ARGC == 2 )) || return 2
+    local manager=$1 type=${2:-} output alias
+    local -a names=()
+    _app_validate "$manager" "$type" || return
+    case $manager in
+        brew)
+            output=$(brew list --${type:-formula} -1 2>/dev/null) || return 1
+            names=(${(f)output})
+            if [[ -z $type ]]; then
+                # opt/ has a link to the Cellar for every name of a formula
+                for alias in ${commands[brew]:h:h}/opt/*(N@); do
+                    (( ${names[(Ie)${${alias:A}:h:t}]} )) && names+=(${alias:t})
+                done
+            fi
+            ;;
+        apt)
+            output=$(dpkg-query -W -f='${Status}|${Package}\n' 2>/dev/null) || return 1
+            names=(${${(M)${(f)output}:#install ok installed\|*}#*\|})
+            ;;
+        pipx)
+            _app_pipx_path || return 1
+            output=$("$REPLY" list --short 2>/dev/null) || return 1
+            names=(${${(f)output}%% *})
+            ;;
+    esac
+    reply=(${(u)names})
+    (( ${#reply} )) && print -rl -- $reply
+    return 0
+}
+
 # Install a package non-interactively
 # Usage: app_install <brew|apt|pipx> <package> [cask]
 # Returns: 0 success or already installed, 1 execution error, 2 invalid usage

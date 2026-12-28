@@ -64,3 +64,21 @@ assert_fail is_numeric abc
 assert_ok is_integer 42
 assert_fail is_integer 4.2
 assert_ok is_empty ""
+
+## str_json_flatten
+str_json_flatten '{"a": [true, {"b c": "x\ny \"z\""}], "e": {}, "n": -1.5, "u": null, "s": "[1, {"}'
+assert_eq "$status" 0 "str_json_flatten"
+local -A flat=("${(@)reply}")
+local key
+key='a[0]';        assert_eq "${flat[$key]}" true "an item of an array"
+key='a[1].b c';    assert_eq "${flat[$key]}" $'x\ny "z"' "a field in an array, with escapes"
+key='a#';          assert_eq "${flat[$key]}" array "a type"
+key='a#count';     assert_eq "${flat[$key]}" 2 "the size of an array"
+key='#keys';       assert_eq "${(j:,:)${(f)flat[$key]}}" "a,e,n,u,s" "the fields of the root"
+key='e#keys';      assert_eq "${flat[$key]}" "" "an empty object"
+assert_eq "${flat[n]}|${flat[s]}|${flat[u]:-none}" "-1.5|[1, {|none" "scalars"
+key='n#';          assert_eq "${flat[$key]}" number "a number"
+for key in '' '{' '{"a"}' '{"a": 1,}' '[1 2]' '1 2' '{"a": x}' '"a'; do
+    assert_fail str_json_flatten "$key"
+done
+assert_rc 2 str_json_flatten

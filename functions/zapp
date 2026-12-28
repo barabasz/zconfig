@@ -1,31 +1,29 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# Manage applications using zconfig recipes
+# Manage applications using recipes
 # Use 'zapp --help' for more information.
 
 local -A _fn=(
-    [info]="Manage applications using zconfig recipes"
-    [desc]="Installs, removes, links, and unlinks applications using one recipe format.
-            Recipes may manage a package, dependencies, configuration symlinks, setup actions,
-            or any combination of them. Dependencies and bundles are processed recursively.
+    [info]="Manage applications using recipes"
+    [desc]="Installs applications and links their configuration from your dotfiles,
+            using one recipe per application. Bundles group recipes.
+            Your own recipes in ${c}\$ZCONFDIR/recipes${x} come before those of zconfig.
 
-            remove/unlink never remove or modify real files stored in DOTSDIR."
-    [version]="0.2.0"
+            remove and unlink never remove or modify real files: only a verified
+            symlink to your dotfiles is removed."
+    [version]="0.3.0"
     [created]="2026-10-04"
     [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="dasel"
-    [notes]="Dependencies and extras are preserved during remove.
-            verify validates KDL syntax and recipe schema 1.
-
-            remove/unlink never delete real files. Only a verified symlink outside
-            DOTSDIR may be removed."
+    [notes]="remove preserves dependencies and extras, and upgrade does not touch them.
+             To update everything, use ${g}zupdate -a${x}. For the format of recipes, see ${g}zdoc zapp${x}."
 )
 
 local -a _fn_args=(
     "action|Action to perform|r"
-    "app|Recipe or bundle ID|r"
+    "app|Recipe or bundle ID (list: text to look for)|o"
 )
 
 local -a _fn_opts=(
@@ -36,24 +34,27 @@ local -a _fn_opts=(
 )
 
 local -a _fn_commands=(
-    "install|Install application and apply its recipe"
-    "remove|Remove application and safely unlink managed configuration"
-    "link|Link managed configuration only"
-    "unlink|Safely unlink managed configuration only"
+    "install|Install the application and apply its recipe"
+    "upgrade|Upgrade the package of an installed application"
+    "remove|Remove the application and its links"
+    "link|Link the configuration only"
+    "unlink|Remove the links only"
+    "list|List all recipes, or those matching a text"
+    "status|Show what is installed and linked (all, or one)"
     "show|Display the parsed recipe or bundle"
-    "verify|Validate recipe syntax and schema"
+    "verify|Validate all recipes, or one"
 )
 
 local -a _fn_examples=(
+    "zapp list|List all recipes and bundles"
+    "zapp status|Show what is installed and linked"
     "zapp install mc|Install and configure Midnight Commander"
-    "zapp install docx2pdf|Install the Python docx2pdf CLI with pipx"
-    "zapp remove mc|Remove Midnight Commander and managed config symlinks"
-    "zapp link karabiner|Link Karabiner configuration without installing it"
-    "zapp unlink mc|Unlink Midnight Commander configuration only"
-    "zapp -t install terminal|Test bundle installation"
-    "zapp show gh|Display the parsed GitHub CLI recipe"
-    "zapp verify mc|Validate the Midnight Commander recipe"
-    "zapp -q install mc|Install quietly"
+    "zapp -t install terminal|Show what the installation of a bundle would do"
+    "zapp link karabiner|Link the configuration without installing"
+    "zapp upgrade yazi|Upgrade one application"
+    "zapp unlink mc|Remove the links of Midnight Commander only"
+    "zapp show gh|Display the recipe of GitHub CLI"
+    "zapp verify|Validate all recipes"
 )
 
 local -A opts=() args=()
@@ -61,1309 +62,1060 @@ _fn_init "$@" || return $REPLY
 
 setopt localoptions typesetsilent
 
-local action="${args[action]}"
-local app_id="${args[app]}"
-local test_mode=$(( ${+opts[test]} ))
-local quiet_mode=$(( ${+opts[quiet]} ))
-local force_brew=$(( ${+opts[brew]} ))
-local force_apt=$(( ${+opts[apt]} ))
+local action=${args[action]} app_id=${args[app]:-}
+local -i test_mode=${+opts[test]} quiet_mode=${+opts[quiet]}
 local force_method=""
 
-case "$action" in
-    install|remove|link|unlink|show|verify) ;;
+case $action in
+    list|status|verify) ;;
+    install|upgrade|remove|link|unlink|show)
+        if [[ -z $app_id ]]; then
+            printe "Action ${c}$action${x} needs a recipe: ${g}zapp $action <app>${x} (see ${g}zapp list${x})."
+            return 2
+        fi
+        ;;
     *)
-        printe "Unknown action: ${c}${action}${x}. Use install, remove, link, unlink, show, or verify."
+        printe "Unknown action: ${c}$action${x}. Use ${(j:, :)${_fn_commands%%\|*}}."
         return 2
         ;;
 esac
 
-if (( force_brew && force_apt )); then
+if (( ${+opts[brew]} && ${+opts[apt]} )); then
     printe "Cannot use both ${c}--brew${x} and ${c}--apt${x} at the same time."
     return 2
 fi
-(( force_brew )) && force_method="brew"
-(( force_apt )) && force_method="apt"
+(( ${+opts[brew]} )) && force_method=brew
+(( ${+opts[apt]} )) && force_method=apt
 
-if (( test_mode )) && [[ "$action" == show || "$action" == verify ]]; then
-    printe "Option ${c}--test${x} is not applicable to action ${c}${action}${x}."
+if (( test_mode )) && [[ $action == (list|status|show|verify) ]]; then
+    printe "Option ${c}--test${x} is not applicable to action ${c}$action${x}."
     return 2
 fi
 
-if [[ "$force_method" == apt && "$OSTYPE" == darwin* ]] && \
-   [[ "$action" == install || "$action" == remove ]] && (( ! test_mode )); then
+if [[ $force_method == apt && $action == (install|upgrade|remove) ]] && (( ! test_mode )) && is_macos; then
     printe "${c}--apt${x} is not available on macOS."
     return 2
 fi
 
-if [[ "$action" == install || "$action" == remove ]]; then
-    if ! whence -w app_manager_available >/dev/null 2>&1 || \
-       ! whence -w app_is_installed >/dev/null 2>&1 || \
-       ! whence -w app_install >/dev/null 2>&1 || \
-       ! whence -w app_remove >/dev/null 2>&1; then
-        printe "Application helpers are not loaded. Expected ${c}lib/apps.zsh${x}."
-        return 1
-    fi
-fi
+local confdir=${CONFDIR:-${XDG_CONFIG_HOME:-$HOME/.config}}
+local this_os=linux
+is_macos && this_os=macos
 
-local confdir="${CONFDIR:-${XDG_CONFIG_HOME:-$HOME/.config}}"
-local zdotdir="$ZDOTDIR"
-local recipes_dir="${ZSH_RECIPES_DIR:-$zdotdir/recipes}"
-local recipe_file="$recipes_dir/$app_id.kdl"
+# State of this run, shared by nested recipes
+local -A processed=() active=()
+local -a stack=() skipped=()
+local -i nested=0
+local outcome=""
 
 ## Output helpers
 
 _zapp_heading() {
-    (( ARGC == 1 )) || return 2
-    if (( quiet_mode )) && [[ "$action" != show ]]; then
-        return 0
-    fi
+    (( quiet_mode )) && return 0
     print
     printc "$1" "$y"
 }
 
+# Usage: _zapp_kv <key> <value> [<indent>]
 _zapp_kv() {
-    (( ARGC == 2 )) || return 2
-    if (( quiet_mode )) && [[ "$action" != show ]]; then
-        return 0
-    fi
-    local key="$1" value="$2" line
-
-    if [[ "$value" == *$'\n'* ]]; then
-        print -r -- "  ${key}:"
-        for line in "${(@f)value}"; do
-            print -r -- "    $line"
+    (( quiet_mode )) && return 0
+    local indent=${3:-  } line
+    if [[ $2 == *$'\n'* ]]; then
+        print -r -- "$indent$1:"
+        for line in "${(@f)2}"; do
+            print -r -- "$indent  $line"
         done
     else
-        printkv "  $key" "$value"
+        print -r -- "$indent$b$1$x: $2"
     fi
 }
 
 _zapp_subkv() {
-    (( ARGC == 2 )) || return 2
-    if (( quiet_mode )) && [[ "$action" != show ]]; then
-        return 0
-    fi
-    local key="$1" value="$2" line
-
-    if [[ "$value" == *$'\n'* ]]; then
-        print -r -- "    ${key}:"
-        for line in "${(@f)value}"; do
-            print -r -- "      $line"
-        done
-    else
-        printkv "    $key" "$value"
-    fi
+    _zapp_kv "$1" "$2" "    "
 }
 
-_zapp_line() {
-    (( ARGC == 1 )) || return 2
-    if (( quiet_mode )) && [[ "$action" != show ]]; then
-        return 0
-    fi
-    print -- "  $1"
-}
-
-# Quiet mode hides successful child output but replays it on failure.
+# Quiet mode hides successful child output but replays it on failure
 _zapp_run() {
     if (( ! quiet_mode )); then
         "$@"
         return
     fi
-
-    local tmp="/tmp/zapp.$$.${RANDOM}.${RANDOM}.log"
-    "$@" >"$tmp" 2>&1
-    local rc=$status
-    if (( rc != 0 )) && [[ -s "$tmp" ]]; then
-        cat "$tmp" >&2
-    fi
-    rm -f "$tmp"
+    local tmp
+    tmp=$(mktemp) || return 1
+    "$@" >$tmp 2>&1
+    local -i rc=$status
+    (( rc )) && [[ -s $tmp ]] && cat $tmp >&2
+    rm -f $tmp
     return $rc
 }
 
-## KDL helpers
+## Recipe helpers
 
-_zapp_get() {
-    (( ARGC == 2 )) || return 2
-    setopt local_options extended_glob
-
-    local raw
-    raw=$(dasel -i kdl -o json "$2" < "$1" 2>/dev/null) || return 1
-
-    if [[ "$raw" == \"* ]]; then
-        REPLY=$(str_json_decode "$raw") || return 1
-    else
-        REPLY="$raw"
-    fi
+# Load a recipe into the caller's recipe, origin and overrides
+# Returns: 0 success, 1 not found, 3 invalid (reported)
+_zapp_load() {
+    recipe=() origin="" overrides=0
+    get_recipe_file $1 >/dev/null || return 1
+    origin=${reply[2]} overrides=${reply[3]}
+    read_recipe ${reply[1]} && return 0
+    _zapp_errors
+    return 3
 }
 
-_zapp_count() {
-    (( ARGC == 2 )) || return 2
-    local json i=0
-    json=$(dasel -i kdl -o json "$2" < "$1" 2>/dev/null) || {
-        REPLY=0
+# Print the errors of read_recipe in reply
+_zapp_errors() {
+    local -a errors=("${reply[@]}")
+    local error
+    get_tilde_path ${recipe[file]} >/dev/null
+    printe "Invalid recipe ${c}$REPLY${x}:"
+    for error in "${errors[@]}"; do
+        print -ru2 -- "  $error"
+    done
+}
+
+# Report a missing recipe; for install, also how to go on without one
+_zapp_not_found() {
+    printe "No recipe ${c}$1${x}."
+    if get_similar_recipe $1 >/dev/null; then
+        printi "Did you mean ${g}zapp $action $REPLY${x}?"
+    fi
+    if [[ $action != install ]]; then
+        printi "All recipes: ${g}zapp list${x}"
         return 0
-    }
-
-    if [[ "$json" == \{* ]]; then
-        REPLY=1
-    elif [[ "$json" == \[* ]]; then
-        while dasel -i kdl -o json "${2}[$i]" < "$1" >/dev/null 2>&1; do
-            (( i++ ))
-        done
-        REPLY=$i
-    else
-        return 1
     fi
+    [[ $1 =~ '^[[:alnum:]][[:alnum:]@/._+-]*$' ]] || return 0
+    printi "Without a recipe: ${g}brew install $1${x}"
+    # The local lists only, without sudo and the network
+    if [[ $this_os == linux ]] && (( ${+commands[apt-cache]} )) && [[ -n "$(apt-cache show $1 2>/dev/null)" ]]; then
+        printi "Or with apt: ${g}sudo apt install $1${x}"
+    fi
+    [[ $1 == [^[:alnum:]_-]* || $1 == *[^[:alnum:]_-]* ]] ||
+        printi "To write a recipe: ${g}zconfig recipe $1${x}"
 }
 
-_zapp_item_selector() {
-    (( ARGC == 3 )) || return 2
-    local base="$1" count="$2" index="$3"
-    if (( count == 1 )); then
-        REPLY="$base"
-    else
-        REPLY="${base}[$(( index - 1 ))]"
+# Check whether the recipe is for this system
+_zapp_os_ok() {
+    [[ -z ${recipe[os]} || " ${recipe[os]} " == *" $this_os "* ]]
+}
+
+# Sets REPLY to the systems of the recipe, e.g. "macOS only"; empty for any
+_zapp_os_label() {
+    case ${recipe[os]} in
+        macos) REPLY="macOS only" ;;
+        linux) REPLY="Linux only" ;;
+        *)     REPLY="" ;;
+    esac
+}
+
+_zapp_os_error() {
+    _zapp_os_label
+    printe "${recipe[name]:-${recipe[id]}} is available only on ${REPLY% only}."
+}
+
+# Check whether a package is installed; in status, from one list of each manager
+_zapp_has() {
+    if [[ $action != status ]]; then
+        app_is_installed $1 $2 $3
+        return
     fi
+    local key=$1${3:+:$3} item
+    if (( ! ${+listed[$key]} )); then
+        listed[$key]=1
+        get_installed_apps $1 $3 >/dev/null
+        for item in $reply; do
+            listed[$key/$item]=1
+        done
+    fi
+    # The lists have formulae of taps without the name of the tap
+    (( ${+listed[$key/${2:t}]} ))
+}
+
+# Choose the manager and the name of the package
+# Sets: method, package, cask (cask or empty) of the caller, and installed: 1 if
+# that manager has it
+# Returns: 0 success, 2 the forced manager cannot be used (reported)
+_zapp_select_manager() {
+    method=${recipe[method]} package=${recipe[package]} cask="" installed=0
+    (( ${recipe[cask]} )) && cask=cask
+    # pipx has other packages, so --brew and --apt are only passed on to dependencies
+    if [[ $method != pipx && -n $force_method ]]; then
+        method=$force_method
+        if [[ $method == apt && -n $cask ]]; then
+            printe "Cannot override Homebrew cask recipe '${c}${recipe[id]}${x}' with ${c}--apt${x}."
+            return 2
+        fi
+        [[ $method == apt && -n ${recipe[apt]} ]] && package=${recipe[apt]}
+    elif [[ $this_os == linux && -n ${recipe[apt]} ]]; then
+        method=apt package=${recipe[apt]}
+        if app_manager_available apt && _zapp_has apt $package ""; then
+            installed=1
+        # Installed by the other manager: no second copy
+        elif app_manager_available brew && _zapp_has brew ${recipe[package]} ""; then
+            method=brew package=${recipe[package]} installed=1
+        fi
+        return 0
+    fi
+    app_manager_available $method && _zapp_has $method $package $cask && installed=1
+    return 0
+}
+
+# Usage: _zapp_no_manager <manager> <what cannot be done>
+_zapp_no_manager() {
+    case $1 in
+        brew) printe "Homebrew is not available, so ${c}$package${x} cannot be $2 (see https://brew.sh)." ;;
+        pipx) printe "pipx is not available, so ${c}$package${x} cannot be $2 (install it with ${g}zapp install python${x})." ;;
+        *)    printe "$1 is not available on this system, so ${c}$package${x} cannot be $2." ;;
+    esac
 }
 
 _zapp_expand_path() {
-    (( ARGC == 1 )) || return 2
-    local value="$1"
-    local xdg_config="${XDG_CONFIG_HOME:-$confdir}"
-    local xdg_data="${XDG_DATA_HOME:-$HOME/.local/share}"
-    local xdg_cache="${XDG_CACHE_HOME:-$HOME/.cache}"
-    local xdg_state="${XDG_STATE_HOME:-$HOME/.local/state}"
-    local venvdir="${VENVDIR:-$HOME/.local/venv}"
-    local dotsdir="${DOTSDIR:-}"
-
+    local value=$1 name
+    local -A values=(
+        XDG_CONFIG_HOME "${XDG_CONFIG_HOME:-$confdir}"
+        XDG_DATA_HOME   "${XDG_DATA_HOME:-$HOME/.local/share}"
+        XDG_CACHE_HOME  "${XDG_CACHE_HOME:-$HOME/.cache}"
+        XDG_STATE_HOME  "${XDG_STATE_HOME:-$HOME/.local/state}"
+        VENVDIR         "${VENVDIR:-$HOME/.local/venv}"
+        CONFDIR         "$confdir"
+        DOTSDIR         "${DOTSDIR:-}"
+        HOME            "$HOME"
+    )
     # An empty prefix would turn $DOTSDIR/x into /x
-    if [[ -z $dotsdir && $value == *\$(DOTSDIR|\{DOTSDIR\})* ]]; then
+    if [[ -z ${DOTSDIR:-} && $value == *\$(DOTSDIR|\{DOTSDIR\})* ]]; then
         printe "Cannot use ${c}${1}${x}: DOTSDIR is not set. Open a new terminal."
         return 1
     fi
-
-    value="${value//\$\{XDG_CONFIG_HOME\}/$xdg_config}"
-    value="${value//\$XDG_CONFIG_HOME/$xdg_config}"
-    value="${value//\$\{XDG_DATA_HOME\}/$xdg_data}"
-    value="${value//\$XDG_DATA_HOME/$xdg_data}"
-    value="${value//\$\{XDG_CACHE_HOME\}/$xdg_cache}"
-    value="${value//\$XDG_CACHE_HOME/$xdg_cache}"
-    value="${value//\$\{XDG_STATE_HOME\}/$xdg_state}"
-    value="${value//\$XDG_STATE_HOME/$xdg_state}"
-    value="${value//\$\{VENVDIR\}/$venvdir}"
-    value="${value//\$VENVDIR/$venvdir}"
-    value="${value//\$\{CONFDIR\}/$confdir}"
-    value="${value//\$CONFDIR/$confdir}"
-    value="${value//\$\{DOTSDIR\}/$dotsdir}"
-    value="${value//\$DOTSDIR/$dotsdir}"
-    value="${value//\$\{HOME\}/$HOME}"
-    value="${value//\$HOME/$HOME}"
-
-    REPLY="$value"
+    for name in ${(k)values}; do
+        value=${value//\$\{$name\}/${values[$name]}}
+        value=${value//\$$name/${values[$name]}}
+    done
+    REPLY=$value
 }
 
 ## Link helpers
 
-# For linking: reply = state, action, current destination.
-_zapp_link_status() {
-    (( ARGC == 2 )) || return 2
-    local real_path="$1" link_path="$2" current=""
-    reply=()
-
-    if [[ ! -e "$real_path" && ! -L "$real_path" ]]; then
-        reply=("files missing" "none" "")
-    elif is_link "$link_path"; then
-        current=$(resolve_link "$link_path" 2>/dev/null)
-        # The text of the link, not where it ends: a link to the same files past
-        # DOTSDIR would break when the repository moves, and unlink would not know it
-        if [[ "$current" == "${real_path:a}" ]]; then
-            reply=("correctly linked" "none" "$current")
-        else
-            reply=("symlink points elsewhere" "replace symlink" "$current")
-        fi
-    elif is_file "$link_path"; then
-        reply=("regular file exists at link path" "backup to .bak and create symlink" "")
-    elif is_dir "$link_path"; then
-        reply=("directory exists at link path" "backup to .bak and create symlink" "")
-    elif [[ -e "$link_path" ]]; then
-        reply=("object exists at link path" "backup to .bak and create symlink" "")
-    else
-        reply=("link missing" "create symlink" "")
-    fi
-}
-
-# Normalize PATH's location without following its final component. If a parent
-# directory resolves into DOTSDIR, deleting PATH would be unsafe.
-_zapp_path_location() {
-    (( ARGC == 1 )) || return 2
-    local p="$1"
-    REPLY="${p:h:A}/${p:t}"
-}
-
+# Check whether a path is in DOTSDIR, without following its last component: if a
+# parent directory leads there, replacing or removing the path would change the
+# repository
 _zapp_is_inside_dots() {
-    (( ARGC == 1 )) || return 2
     [[ -n ${DOTSDIR:-} ]] || return 1
-
-    local dots_root="${DOTSDIR:A}" candidate
-    _zapp_path_location "$1"
-    candidate="$REPLY"
-    [[ "$candidate" == "$dots_root" || "$candidate" == "$dots_root/"* ]]
+    local dots_root=${DOTSDIR:A} candidate=${1:h:A}/${1:t}
+    [[ $candidate == $dots_root || $candidate == $dots_root/* ]]
 }
 
-# Expected sources must be named inside DOTSDIR. Use :a rather than :A here:
-# the source itself may be a symlink, but zapp never removes or modifies it.
-_zapp_validate_source() {
-    (( ARGC == 1 )) || return 2
-    [[ -n ${DOTSDIR:-} ]] || return 1
-
-    local dots_root="${DOTSDIR:a}"
-    local source_abs="${1:a}"
-    [[ "$source_abs" == "$dots_root/"* ]]
-}
-
-_zapp_preflight_managed_link() {
-    (( ARGC == 2 )) || return 2
-    local real_path="$1" link_path="$2"
-
-    if ! _zapp_validate_source "$real_path"; then
-        printe "Unsafe recipe source outside DOTSDIR: ${c}${real_path}${x}"
+# :a rather than :A for the source: it may be a symlink itself, but zapp never
+# removes or modifies it
+_zapp_preflight_link() {
+    local source=$1 link=$2
+    if [[ -z ${DOTSDIR:-} || ${source:a} != ${DOTSDIR:a}/* ]]; then
+        printe "Unsafe recipe source outside DOTSDIR: ${c}$source${x}"
         return 1
     fi
-
-    if _zapp_is_inside_dots "$link_path"; then
-        printe "Refusing to manage a link path inside DOTSDIR: ${c}${link_path}${x}"
+    if _zapp_is_inside_dots $link; then
+        printe "Refusing to manage a link path inside DOTSDIR: ${c}$link${x}"
+        [[ -L ${link:h} ]] && printi "The folder ${c}${link:h}${x} is a link to your dotfiles itself."
         return 1
     fi
-
     return 0
-}
-
-# For unlinking: reply = state, action, current destination.
-_zapp_unlink_status() {
-    (( ARGC == 2 )) || return 2
-    local real_path="$1" link_path="$2" current=""
-    reply=()
-
-    if [[ -L "$link_path" ]]; then
-        current=$(resolve_link "$link_path" 2>/dev/null)
-        if [[ -n "$current" && "$current" == "${real_path:a}" ]]; then
-            reply=("correctly linked" "remove symlink" "$current")
-        else
-            reply=("symlink points elsewhere" "preserve" "$current")
-        fi
-    elif [[ -e "$link_path" ]]; then
-        if [[ -d "$link_path" ]]; then
-            reply=("directory exists at link path" "preserve" "")
-        elif [[ -f "$link_path" ]]; then
-            reply=("regular file exists at link path" "preserve" "")
-        else
-            reply=("object exists at link path" "preserve" "")
-        fi
-    else
-        reply=("link missing" "none" "")
-    fi
 }
 
 # Absolute safety invariant: rm receives only the verified symlink path, never
 # the DOTSDIR source. No recursive remove is used anywhere in zapp.
 _zapp_unlink_expected() {
-    (( ARGC == 2 )) || return 2
-    local real_path="$1" link_path="$2" current=""
-
-    _zapp_preflight_managed_link "$real_path" "$link_path" || return
-    [[ -L "$link_path" ]] || return 1
-
-    current=$(resolve_link "$link_path" 2>/dev/null) || return 1
-    [[ -n "$current" && "$current" == "${real_path:a}" ]] || return 1
-
-    command rm "$link_path"
+    _zapp_preflight_link $1 $2 || return
+    [[ -L $2 ]] || return 1
+    resolve_link $2 >/dev/null || return 1
+    [[ -n $REPLY && $REPLY == ${1:a} ]] || return 1
+    command rm $2
 }
 
-## Parse and validate
+# Set dots_state, and the links of the recipe: link_sources and link_paths
+# The automatic link, if any, is the first one
+_zapp_get_links() {
+    local -i i
+    local source target
+    link_sources=() link_paths=()
+    if [[ -z ${DOTSDIR:-} ]]; then
+        dots_state="DOTSDIR is not set, open a new terminal"
+        return 0
+    elif [[ ! -d $DOTSDIR ]]; then
+        dots_state="$DOTSDIR does not exist, clone your repository with zdotfiles"
+        return 0
+    fi
+    dots_state=available
+    if (( recipe[config.auto] )); then
+        link_sources+=($DOTSDIR/${recipe[config.dir]})
+        link_paths+=($confdir/${recipe[config.dir]})
+    fi
+    for (( i = 1; i <= recipe[link.count]; i++ )); do
+        source=${recipe[link.$i.source]}
+        target=${recipe[link.$i.target]:-$confdir/$source}
+        _zapp_expand_path $target || return
+        link_sources+=($DOTSDIR/$source)
+        link_paths+=($REPLY)
+    done
+}
 
-if [[ ! -f "$recipe_file" ]]; then
-    printe "Recipe not found: ${c}${recipe_file}${x}"
-    return 1
-fi
+## Steps of a recipe
 
-if ! dasel -i kdl -o json < "$recipe_file" >/dev/null 2>&1; then
-    printe "Invalid KDL syntax: ${c}${recipe_file}${x}"
-    return 1
-fi
+# Process a recipe that belongs to another one
+# Usage: _zapp_nested <include|dependency|extra> <number> <id>
+_zapp_nested() {
+    local role=$1 id=$3 outcome="" origin
+    local -i overrides rc
+    local -A recipe
+    _zapp_kv "${(C)role} $2" "$id"
 
-local root_type root_id schema
-if _zapp_get "$recipe_file" 'recipe.id'; then
-    root_type="recipe"
-    root_id="$REPLY"
-elif _zapp_get "$recipe_file" 'bundle.id'; then
-    root_type="bundle"
-    root_id="$REPLY"
-else
-    printe "Unsupported recipe root in: ${c}${recipe_file}${x}"
-    return 1
-fi
-
-if [[ "$root_id" != "$app_id" ]]; then
-    printe "Entry ID '${c}${root_id}${x}' does not match filename '${c}${app_id}.kdl${x}'."
-    return 1
-fi
-
-if ! _zapp_get "$recipe_file" "${root_type}.schema"; then
-    printe "Missing required property: ${c}${root_type}.schema${x}"
-    return 1
-fi
-schema="$REPLY"
-
-if [[ "$schema" != "1" ]]; then
-    printe "Unsupported ${root_type} schema: ${c}${schema}${x}"
-    return 1
-fi
-
-## Bundle metadata
-
-local bundle_name="" bundle_description="" include_count=0
-if [[ "$root_type" == bundle ]]; then
-    _zapp_get "$recipe_file" 'bundle.name' && bundle_name="$REPLY"
-    _zapp_get "$recipe_file" 'bundle.description' && bundle_description="$REPLY"
-
-    _zapp_count "$recipe_file" 'bundle.include' || return 1
-    include_count=$REPLY
-    if (( include_count == 0 )); then
-        printe "Bundle '${c}${app_id}${x}' does not contain any ${c}include${x} entries."
+    if (( ${+processed[$id]} )); then
+        _zapp_subkv "Action" "none"
+        _zapp_subkv "State" "already processed in this run"
+        (( done_count++ ))
+        return 0
+    fi
+    if (( ${+active[$id]} )); then
+        printe "Circular recipe/bundle dependency detected: ${c}${(j: -> :)stack} -> $id${x}"
         return 1
     fi
 
-    local bundle_i bundle_selector
-    for (( bundle_i=1; bundle_i<=include_count; bundle_i++ )); do
-        _zapp_item_selector 'bundle.include' "$include_count" "$bundle_i"
-        bundle_selector="$REPLY"
-        _zapp_get "$recipe_file" "${bundle_selector}.id" || {
-            printe "Missing required property: ${c}${bundle_selector}.id${x}"
-            return 1
-        }
-    done
-
-    if [[ "$action" == verify ]]; then
-        prints "Bundle ${c}${app_id}${x} is valid (KDL syntax and schema ${schema})."
-        return 0
-    fi
-
-    if [[ "$action" == show ]]; then
-        _zapp_heading "Bundle"
-        _zapp_kv "File" "$recipe_file"
-        _zapp_kv "ID" "$app_id"
-        _zapp_kv "Schema" "$schema"
-        [[ -n "$bundle_name" ]] && _zapp_kv "Name" "$bundle_name"
-        [[ -n "$bundle_description" ]] && _zapp_kv "Description" "$bundle_description"
-
-        _zapp_heading "Includes"
-        for (( bundle_i=1; bundle_i<=include_count; bundle_i++ )); do
-            _zapp_item_selector 'bundle.include' "$include_count" "$bundle_i"
-            bundle_selector="$REPLY"
-            _zapp_get "$recipe_file" "${bundle_selector}.id"
-            _zapp_kv "Include $bundle_i" "$REPLY"
-        done
-        return 0
-    fi
-fi
-
-## Recipe metadata
-
-local name="" command="" description="" homepage=""
-local has_install=0 package="" recipe_method="brew" method="brew" install_type=""
-local config_dir="$app_id" config_auto=1 config_auto_raw=""
-local link_count=0 dependency_count=0 extra_count=0 run_count=0 mkdir_count=0
-
-if [[ "$root_type" == recipe ]]; then
-    _zapp_get "$recipe_file" 'recipe.name' || {
-        printe "Missing required property: ${c}recipe.name${x}"
+    _zapp_load $id
+    rc=$status
+    if (( rc == 1 )) && [[ $role == extra ]]; then
+        _zapp_extra_package $id
+        return
+    elif (( rc == 1 )); then
+        printe "${(C)role} not found: there is no recipe ${c}$id${x}."
         return 1
-    }
-    name="$REPLY"
-
-    _zapp_get "$recipe_file" 'recipe.command' && command="$REPLY"
-    _zapp_get "$recipe_file" 'recipe.description' && description="$REPLY"
-    _zapp_get "$recipe_file" 'recipe.homepage' && homepage="$REPLY"
-
-    if _zapp_get "$recipe_file" 'recipe.install.package'; then
-        has_install=1
-        package="$REPLY"
+    elif (( rc )); then
+        return 1
     fi
+    _zapp_subkv "Type" "${recipe[type]}"
+    [[ $origin == user ]] && _zapp_subkv "Origin" "$origin"
 
-    if _zapp_get "$recipe_file" 'recipe.install.method'; then
-        (( has_install )) || {
-            printe "Property ${c}recipe.install.method${x} requires ${c}recipe.install.package${x}."
-            return 1
-        }
-        recipe_method="$REPLY"
-    fi
-
-    if _zapp_get "$recipe_file" 'recipe.install.type'; then
-        (( has_install )) || {
-            printe "Property ${c}recipe.install.type${x} requires ${c}recipe.install.package${x}."
-            return 1
-        }
-        install_type="$REPLY"
-    fi
-
-    if [[ "$recipe_method" == pipx ]]; then
-        # pipx identifies a different package ecosystem; --brew/--apt only
-        # override system-package recipes and are still propagated to dependencies.
-        method="pipx"
-    else
-        method="${force_method:-$recipe_method}"
-    fi
-
-    if (( has_install )); then
-        case "$recipe_method" in
-            brew|apt|pipx) ;;
-            *)
-                printe "Unsupported installation method in schema 1: ${c}${recipe_method}${x}"
-                return 1
-                ;;
-        esac
-
-        if [[ -n "$install_type" && "$recipe_method" != brew ]]; then
-            printe "Install type '${c}${install_type}${x}' is only supported with Homebrew recipes."
+    if ! _zapp_os_ok; then
+        if [[ $role == dependency ]]; then
+            _zapp_os_error
             return 1
         fi
-        if [[ -n "$install_type" && "$install_type" != cask ]]; then
-            printe "Unsupported Homebrew install type: ${c}${install_type}${x}"
-            return 1
-        fi
-        if [[ -n "$install_type" && "$method" != brew ]]; then
-            printe "Cannot override Homebrew cask recipe '${c}${app_id}${x}' with ${c}--apt${x}."
-            return 2
-        fi
-    fi
-
-    _zapp_get "$recipe_file" 'recipe.config.dir' && config_dir="$REPLY"
-    if _zapp_get "$recipe_file" 'recipe.config.auto'; then
-        config_auto_raw="$REPLY"
-        case "$config_auto_raw" in
-            true)  config_auto=1 ;;
-            false) config_auto=0 ;;
-            *)
-                printe "Invalid ${c}recipe.config.auto${x}: expected ${c}true${x} or ${c}false${x}."
-                return 1
-                ;;
-        esac
-    fi
-
-    _zapp_count "$recipe_file" 'recipe.config.link' || return 1
-    link_count=$REPLY
-    _zapp_count "$recipe_file" 'recipe.dependencies.install' || return 1
-    dependency_count=$REPLY
-    _zapp_count "$recipe_file" 'recipe.extras.install' || return 1
-    extra_count=$REPLY
-    _zapp_count "$recipe_file" 'recipe.setup.run' || return 1
-    run_count=$REPLY
-    _zapp_count "$recipe_file" 'recipe.setup.mkdir' || return 1
-    mkdir_count=$REPLY
-
-    local i selector when
-    for (( i=1; i<=link_count; i++ )); do
-        _zapp_item_selector 'recipe.config.link' "$link_count" "$i"
-        selector="$REPLY"
-        _zapp_get "$recipe_file" "${selector}.source" || {
-            printe "Missing required property: ${c}${selector}.source${x}"
-            return 1
-        }
-    done
-
-    for (( i=1; i<=dependency_count; i++ )); do
-        _zapp_item_selector 'recipe.dependencies.install' "$dependency_count" "$i"
-        selector="$REPLY"
-        _zapp_get "$recipe_file" "${selector}.id" || {
-            printe "Missing required property: ${c}${selector}.id${x}"
-            return 1
-        }
-    done
-
-    for (( i=1; i<=extra_count; i++ )); do
-        _zapp_item_selector 'recipe.extras.install' "$extra_count" "$i"
-        selector="$REPLY"
-        _zapp_get "$recipe_file" "${selector}.id" || {
-            printe "Missing required property: ${c}${selector}.id${x}"
-            return 1
-        }
-    done
-
-    for (( i=1; i<=run_count; i++ )); do
-        _zapp_item_selector 'recipe.setup.run' "$run_count" "$i"
-        selector="$REPLY"
-        _zapp_get "$recipe_file" "${selector}.command" || {
-            printe "Missing required property: ${c}${selector}.command${x}"
-            return 1
-        }
-        if _zapp_get "$recipe_file" "${selector}.when"; then
-            when="$REPLY"
-            [[ "$when" == always || "$when" == new ]] || {
-                printe "Unsupported setup condition: ${c}${when}${x}"
-                return 1
-            }
-        fi
-    done
-
-    for (( i=1; i<=mkdir_count; i++ )); do
-        _zapp_item_selector 'recipe.setup.mkdir' "$mkdir_count" "$i"
-        selector="$REPLY"
-        _zapp_get "$recipe_file" "${selector}.path" || {
-            printe "Missing required property: ${c}${selector}.path${x}"
-            return 1
-        }
-    done
-
-    if [[ "$action" == verify ]]; then
-        prints "Recipe ${c}${app_id}${x} is valid (KDL syntax and schema ${schema})."
+        _zapp_os_label
+        _zapp_subkv "Action" "skip: $REPLY"
+        skipped+=("$id ($REPLY)")
         return 0
     fi
 
-    if [[ "$action" == show ]]; then
-        local j sel source_spec target_spec real_path link_path extra label cmd mkdir_path item_when
-
-        _zapp_heading "Recipe"
-        _zapp_kv "File" "$recipe_file"
-        _zapp_kv "ID" "$app_id"
-        _zapp_kv "Schema" "$schema"
-        _zapp_kv "Name" "$name"
-        [[ -n "$description" ]] && _zapp_kv "Description" "$description"
-        [[ -n "$homepage" ]] && _zapp_kv "Homepage" "$homepage"
-        [[ -n "$command" ]] && _zapp_kv "Command" "$command"
-
-        if (( dependency_count )); then
-            _zapp_heading "Dependencies"
-            for (( j=1; j<=dependency_count; j++ )); do
-                _zapp_item_selector 'recipe.dependencies.install' "$dependency_count" "$j"
-                sel="$REPLY"
-                _zapp_get "$recipe_file" "${sel}.id"
-                _zapp_kv "Install $j" "$REPLY"
-            done
-        fi
-
-        if (( has_install )); then
-            _zapp_heading "Install"
-            _zapp_kv "Method" "$method"
-            [[ -n "$force_method" && "$force_method" != "$recipe_method" ]] && _zapp_kv "Recipe method" "$recipe_method"
-            _zapp_kv "Package" "$package"
-            [[ -n "$install_type" ]] && _zapp_kv "Type" "$install_type"
-        fi
-
-        _zapp_heading "Config"
-        if (( config_auto )); then
-            _zapp_kv "Directory" "$config_dir"
-            real_path="\$DOTSDIR/$config_dir"
-            link_path="\$CONFDIR/$config_dir"
-            _zapp_kv "Files" "$real_path"
-            _zapp_kv "Link" "$link_path -> $real_path"
-        else
-            _zapp_kv "Auto" "disabled"
-        fi
-
-        if (( link_count )); then
-            _zapp_heading "Additional config links"
-            for (( j=1; j<=link_count; j++ )); do
-                _zapp_item_selector 'recipe.config.link' "$link_count" "$j"
-                sel="$REPLY"
-                _zapp_get "$recipe_file" "${sel}.source"
-                source_spec="$REPLY"
-                if _zapp_get "$recipe_file" "${sel}.target"; then
-                    target_spec="$REPLY"
-                else
-                    target_spec="\$CONFDIR/$source_spec"
-                fi
-                real_path="\$DOTSDIR/$source_spec"
-                _zapp_kv "Files" "$real_path"
-                _zapp_kv "Link $j" "$target_spec -> $real_path"
-            done
-        fi
-
-        if (( extra_count )); then
-            _zapp_heading "Extras"
-            for (( j=1; j<=extra_count; j++ )); do
-                _zapp_item_selector 'recipe.extras.install' "$extra_count" "$j"
-                sel="$REPLY"
-                _zapp_get "$recipe_file" "${sel}.id"
-                _zapp_kv "Install $j" "$REPLY"
-            done
-        fi
-
-        if (( mkdir_count || run_count )); then
-            _zapp_heading "Setup"
-            for (( j=1; j<=mkdir_count; j++ )); do
-                _zapp_item_selector 'recipe.setup.mkdir' "$mkdir_count" "$j"
-                sel="$REPLY"
-                _zapp_get "$recipe_file" "${sel}.path"
-                _zapp_kv "mkdir $j" "$REPLY"
-            done
-            for (( j=1; j<=run_count; j++ )); do
-                _zapp_item_selector 'recipe.setup.run' "$run_count" "$j"
-                sel="$REPLY"
-                label=""
-                item_when="always"
-                _zapp_get "$recipe_file" "${sel}.label" && label="$REPLY"
-                _zapp_get "$recipe_file" "${sel}.when" && item_when="$REPLY"
-                _zapp_get "$recipe_file" "${sel}.command"
-                cmd="$REPLY"
-                _zapp_kv "Run $j" "${label:-$cmd}"
-                [[ -n "$label" ]] && _zapp_kv "Command" "$cmd"
-                [[ "$item_when" != always ]] && _zapp_kv "When" "$item_when"
-            done
-        fi
-        return 0
-    fi
-fi
-
-## Recursive run state
-
-if (( ! ${+parameters[_zapp_processed]} )); then
-    local -A _zapp_processed=()
-    local -A _zapp_active=()
-    local -a _zapp_stack=()
-fi
-
-if (( ${+_zapp_processed[$app_id]} )); then
-    _zapp_heading "Recipe"
-    _zapp_kv "ID" "$app_id"
-    _zapp_kv "State" "already processed in this run"
-    return 0
-fi
-
-if (( ${+_zapp_active[$app_id]} )); then
-    local cycle_path="${(j: -> :)_zapp_stack} -> $app_id"
-    printe "Circular recipe/bundle dependency detected: ${c}${cycle_path}${x}"
-    return 1
-fi
-
-_zapp_active[$app_id]=1
-_zapp_stack+=("$app_id")
-
-## Bundle execution
-
-if [[ "$root_type" == bundle ]]; then
-    _zapp_heading "Bundle"
-    _zapp_kv "ID" "$app_id"
-    [[ -n "$bundle_name" ]] && _zapp_kv "Name" "$bundle_name"
-    _zapp_kv "Schema" "$schema"
-
-    _zapp_heading "Includes"
-    local bundle_i bundle_selector included_id included_file included_type
-    for (( bundle_i=1; bundle_i<=include_count; bundle_i++ )); do
-        _zapp_item_selector 'bundle.include' "$include_count" "$bundle_i"
-        bundle_selector="$REPLY"
-        _zapp_get "$recipe_file" "${bundle_selector}.id"
-        included_id="$REPLY"
-        included_file="$recipes_dir/$included_id.kdl"
-
-        _zapp_kv "Include $bundle_i" "$included_id"
-
-        if [[ ! -f "$included_file" ]]; then
-            printe "Included recipe or bundle not found: ${c}${included_file}${x}"
-            return 1
-        fi
-
-        if _zapp_get "$included_file" 'bundle.id'; then
-            included_type="bundle"
-        elif _zapp_get "$included_file" 'recipe.id'; then
-            included_type="recipe"
-        else
-            printe "Unsupported root in included file: ${c}${included_file}${x}"
-            return 1
-        fi
-        _zapp_subkv "Type" "$included_type"
-
-        if (( ${+_zapp_processed[$included_id]} )); then
-            _zapp_subkv "Action" "none"
-            _zapp_subkv "State" "already processed in this run"
-            continue
-        fi
-
-        if (( ${+_zapp_active[$included_id]} )); then
-            local cycle_path="${(j: -> :)_zapp_stack} -> $included_id"
-            printe "Circular recipe/bundle dependency detected: ${c}${cycle_path}${x}"
-            return 1
-        fi
-
-        if (( test_mode )); then
-            _zapp_subkv "Action" "would $action $included_type"
-        else
-            _zapp_subkv "Action" "$action $included_type"
-        fi
-
-        local -a nested_opts=(--quiet)
-        [[ "$force_method" == brew ]] && nested_opts+=(--brew)
-        [[ "$force_method" == apt ]] && nested_opts+=(--apt)
-        (( test_mode )) && nested_opts+=(--test)
-        zapp "${nested_opts[@]}" "$action" "$included_id" || return
-        _zapp_subkv "State" "processed"
-    done
-
-    unset "_zapp_active[$app_id]"
-    _zapp_processed[$app_id]=1
-    _zapp_stack[-1]=()
-
-    _zapp_heading "Result"
     if (( test_mode )); then
-        (( quiet_mode )) || printi "Bundle test complete: no changes were made."
+        _zapp_subkv "Action" "would $action ${recipe[type]}"
     else
-        (( quiet_mode )) || prints "Bundle ${g}${bundle_name:-$app_id}${x}: ${action} completed successfully."
+        _zapp_subkv "Action" "$action ${recipe[type]}"
+    fi
+    () {
+        local -i quiet_mode=1 nested=1 done_count=0
+        _zapp_process $id
+    } || return
+    if [[ -n $outcome ]]; then
+        _zapp_subkv "State" "skipped: $outcome"
+        skipped+=("$id ($outcome)")
+    else
+        _zapp_subkv "State" "processed"
+        (( done_count++ ))
     fi
     return 0
-fi
+}
 
-## Recipe execution
-
-_zapp_heading "Recipe"
-_zapp_kv "ID" "$app_id"
-_zapp_kv "Name" "$name"
-_zapp_kv "Schema" "$schema"
-
-local dots_state config_real_path="" config_link_path="$confdir/$config_dir"
-if [[ -z ${DOTSDIR:-} ]]; then
-    dots_state="DOTSDIR is not set, open a new terminal"
-elif [[ ! -d "$DOTSDIR" ]]; then
-    dots_state="$DOTSDIR does not exist, clone your repository with zdotfiles"
-else
-    dots_state="available"
-    config_real_path="$DOTSDIR/$config_dir"
-fi
-
-# Preflight every managed config path before any action that may modify state.
-# This protects DOTSDIR not only from unlink/remove, but also from an unsafe
-# link target that could make lns back up or replace a path inside the repo.
-if [[ "$action" == install || "$action" == remove || "$action" == link || "$action" == unlink ]] && \
-   [[ "$dots_state" == available ]]; then
-    if (( config_auto )); then
-        _zapp_preflight_managed_link "$config_real_path" "$config_link_path" || return
+# Install an extra that has no recipe as a package of that name
+_zapp_extra_package() {
+    local package=$1 method=${force_method:-brew}
+    _zapp_subkv "Type" "package without a recipe"
+    _zapp_subkv "Manager" "$method"
+    if app_is_installed $method $package; then
+        _zapp_subkv "State" "installed"
+        _zapp_subkv "Action" "none"
+    elif (( test_mode )); then
+        _zapp_subkv "Action" "would install $package"
+    else
+        if ! app_manager_available $method; then
+            _zapp_no_manager $method installed
+            return 1
+        fi
+        _zapp_subkv "Action" "install $package"
+        if ! _zapp_run app_install $method $package; then
+            printe "Installation of ${c}$package${x} with $method failed."
+            return 1
+        fi
+        _zapp_subkv "State" "installed"
     fi
+    processed[$package]=1
+}
 
-    local pre_i pre_selector pre_source pre_target pre_real pre_link
-    for (( pre_i=1; pre_i<=link_count; pre_i++ )); do
-        _zapp_item_selector 'recipe.config.link' "$link_count" "$pre_i"
-        pre_selector="$REPLY"
-        _zapp_get "$recipe_file" "${pre_selector}.source"
-        pre_source="$REPLY"
-        if _zapp_get "$recipe_file" "${pre_selector}.target"; then
-            pre_target="$REPLY"
-        else
-            pre_target="$confdir/$pre_source"
-        fi
-        pre_real="$DOTSDIR/$pre_source"
-        _zapp_expand_path "$pre_target" || return
-        pre_link="$REPLY"
-        _zapp_preflight_managed_link "$pre_real" "$pre_link" || return
+# A dependency must exist and be for this system, before anything is installed
+_zapp_check_dependencies() {
+    local id origin
+    local -i i overrides
+    local -a ids=()
+    for (( i = 1; i <= recipe[dependencies.count]; i++ )); do
+        ids+=(${recipe[dependencies.$i.id]})
     done
-fi
-
-## Dependencies: install before the application
-
-if [[ "$action" == install ]] && (( dependency_count )); then
-    local dep_i dep_selector dependency dep_file dep_type cycle_path
-    _zapp_heading "Dependencies"
-
-    for (( dep_i=1; dep_i<=dependency_count; dep_i++ )); do
-        _zapp_item_selector 'recipe.dependencies.install' "$dependency_count" "$dep_i"
-        dep_selector="$REPLY"
-        _zapp_get "$recipe_file" "${dep_selector}.id"
-        dependency="$REPLY"
-        dep_file="$recipes_dir/$dependency.kdl"
-        _zapp_kv "Dependency $dep_i" "$dependency"
-
-        if (( ${+_zapp_processed[$dependency]} )); then
-            _zapp_subkv "Action" "none"
-            _zapp_subkv "State" "already processed in this run"
-            continue
-        fi
-
-        if (( ${+_zapp_active[$dependency]} )); then
-            cycle_path="${(j: -> :)_zapp_stack} -> $dependency"
-            printe "Circular recipe/bundle dependency detected: ${c}${cycle_path}${x}"
+    local -A recipe
+    for id in $ids; do
+        _zapp_load $id
+        case $status in
+            0) ;;
+            1) printe "Dependency not found: there is no recipe ${c}$id${x}."; return 1 ;;
+            *) return 1 ;;
+        esac
+        if ! _zapp_os_ok; then
+            _zapp_os_error
             return 1
         fi
-
-        if [[ ! -f "$dep_file" ]]; then
-            printe "Dependency recipe or bundle not found: ${c}${dep_file}${x}"
-            return 1
-        fi
-
-        if _zapp_get "$dep_file" 'bundle.id'; then
-            dep_type="bundle"
-        elif _zapp_get "$dep_file" 'recipe.id'; then
-            dep_type="recipe"
-        else
-            printe "Unsupported root in dependency file: ${c}${dep_file}${x}"
-            return 1
-        fi
-        _zapp_subkv "Type" "$dep_type"
-
-        if (( test_mode )); then
-            _zapp_subkv "Action" "would install $dep_type"
-        else
-            _zapp_subkv "Action" "install $dep_type"
-        fi
-
-        local -a dep_opts=(--quiet)
-        [[ "$force_method" == brew ]] && dep_opts+=(--brew)
-        [[ "$force_method" == apt ]] && dep_opts+=(--apt)
-        (( test_mode )) && dep_opts+=(--test)
-        zapp "${dep_opts[@]}" install "$dependency" || return
-        _zapp_subkv "State" "processed"
     done
-fi
+}
 
-if [[ "$action" == remove ]] && (( dependency_count )); then
-    _zapp_heading "Dependencies"
-    local dep_i dep_selector dependency
-    for (( dep_i=1; dep_i<=dependency_count; dep_i++ )); do
-        _zapp_item_selector 'recipe.dependencies.install' "$dependency_count" "$dep_i"
-        dep_selector="$REPLY"
-        _zapp_get "$recipe_file" "${dep_selector}.id"
-        dependency="$REPLY"
-        _zapp_kv "Dependency $dep_i" "$dependency"
-        _zapp_subkv "Action" "preserve"
-    done
-fi
-
-## Application package
-
-local installed_now=0
-if [[ "$action" == install || "$action" == remove ]]; then
+# Install, upgrade or remove the package; sets installed_now
+_zapp_package() {
+    local method package cask
+    local -i installed available=0
     _zapp_heading "Application"
-
-    if (( ! has_install )); then
+    if [[ -z ${recipe[package]} ]]; then
         _zapp_kv "State" "unmanaged"
         _zapp_kv "Action" "none (recipe has no install section)"
-    else
-        [[ -n "$command" ]] && _zapp_kv "Command" "$command"
-        _zapp_kv "Manager" "$method"
-        _zapp_kv "Package" "$package"
-        [[ -n "$install_type" ]] && _zapp_kv "Type" "$install_type"
-
-        local manager_available=0 package_installed=0
-        app_manager_available "$method" && manager_available=1
-        if (( manager_available )); then
-            app_is_installed "$method" "$package" "$install_type" && package_installed=1
-        fi
-
-        if (( ! manager_available )); then
-            _zapp_kv "State" "unknown (package manager unavailable)"
-        elif (( package_installed )); then
-            _zapp_kv "State" "installed"
-            if [[ -n "$command" ]]; then
-                local app_info
-                app_info=$(zwhat -s "$command" 2>/dev/null)
-                [[ -n "$app_info" ]] && _zapp_line "$app_info"
-            fi
-        else
-            _zapp_kv "State" "not installed"
-        fi
-
-        if [[ "$action" == install ]]; then
-            if (( package_installed )); then
-                _zapp_kv "Action" "none"
-            elif (( test_mode )); then
-                if [[ "$method" == brew && "$install_type" == cask ]]; then
-                    _zapp_kv "Action" "would install with brew cask: $package"
-                else
-                    _zapp_kv "Action" "would install with $method: $package"
-                fi
-            else
-                _zapp_kv "Action" "install with $method: $package"
-                _zapp_run app_install "$method" "$package" "$install_type" || return
-                installed_now=1
-
-                if [[ -n "$command" ]] && ! is_installed "$command"; then
-                    printe "Installation completed, but command '${c}${command}${x}' is not available."
-                    return 1
-                fi
-            fi
-        else
-            if (( manager_available && ! package_installed )); then
-                _zapp_kv "Action" "none"
-            elif (( test_mode )); then
-                if [[ "$method" == brew && "$install_type" == cask ]]; then
-                    _zapp_kv "Action" "would remove with brew cask: $package"
-                else
-                    _zapp_kv "Action" "would remove with $method: $package"
-                fi
-            else
-                _zapp_kv "Action" "remove with $method: $package"
-                _zapp_run app_remove "$method" "$package" "$install_type" || return
-                if app_is_installed "$method" "$package" "$install_type"; then
-                    printe "Package '${c}${package}${x}' is still installed after removal."
-                    return 1
-                fi
-            fi
-        fi
+        return 0
     fi
-fi
+    _zapp_select_manager || return
+    app_manager_available $method && available=1
 
-## Extras: install only
+    [[ -n ${recipe[command]} ]] && _zapp_kv "Command" "${recipe[command]}"
+    _zapp_kv "Manager" "$method"
+    _zapp_kv "Package" "$package"
+    [[ -n $cask ]] && _zapp_kv "Type" "$cask"
+    if (( ! available )); then
+        _zapp_kv "State" "unknown (package manager unavailable)"
+    elif (( installed )); then
+        _zapp_kv "State" "installed"
+        _zapp_app_info
+    else
+        _zapp_kv "State" "not installed"
+    fi
 
-if [[ "$action" == install ]] && (( extra_count )); then
-    local i selector extra extra_type cycle_path
-    _zapp_heading "Extras"
-
-    for (( i=1; i<=extra_count; i++ )); do
-        _zapp_item_selector 'recipe.extras.install' "$extra_count" "$i"
-        selector="$REPLY"
-        _zapp_get "$recipe_file" "${selector}.id"
-        extra="$REPLY"
-        _zapp_kv "Extra $i" "$extra"
-
-        if (( ${+_zapp_processed[$extra]} )); then
-            _zapp_subkv "Action" "none"
-            _zapp_subkv "State" "already processed in this run"
-            continue
-        fi
-
-        if (( ${+_zapp_active[$extra]} )); then
-            cycle_path="${(j: -> :)_zapp_stack} -> $extra"
-            printe "Circular recipe/bundle dependency detected: ${c}${cycle_path}${x}"
+    # What to do, and the words for it
+    local -A verbs=(install installed upgrade upgraded remove removed)
+    if { [[ $action == install ]] && (( installed )) } ||
+       { [[ $action == remove ]] && (( available && ! installed )) }; then
+        _zapp_kv "Action" "none"
+        return 0
+    fi
+    if (( test_mode )); then
+        _zapp_kv "Action" "would $action with $method${cask:+ $cask}: $package"
+        [[ $action == install ]] && installed_now=1
+        return 0
+    fi
+    if (( ! available )); then
+        _zapp_no_manager $method ${verbs[$action]}
+        return 1
+    fi
+    _zapp_kv "Action" "$action with $method${cask:+ $cask}: $package"
+    if ! _zapp_run app_$action $method $package $cask; then
+        printe "Package ${c}$package${x} could not be ${verbs[$action]} with $method."
+        return 1
+    fi
+    if [[ $action == install ]]; then
+        installed_now=1
+        if [[ -n ${recipe[command]} ]] && ! is_installed ${recipe[command]}; then
+            printe "Installation completed, but command '${c}${recipe[command]}${x}' is not available."
             return 1
         fi
+    elif [[ $action == remove ]] && app_is_installed $method $package $cask; then
+        printe "Package '${c}$package${x}' is still installed after removal."
+        return 1
+    fi
+    return 0
+}
 
-        if [[ -f "$recipes_dir/$extra.kdl" ]]; then
-            extra_type="recipe"
-            _zapp_get "$recipes_dir/$extra.kdl" 'bundle.id' && extra_type="bundle"
-            _zapp_subkv "Resolver" "$extra_type"
-            _zapp_subkv "File" "$recipes_dir/$extra.kdl"
+_zapp_app_info() {
+    (( quiet_mode )) && return 0
+    [[ -n ${recipe[command]} ]] || return 0
+    local info
+    info=$(zwhat -s ${recipe[command]} 2>/dev/null)
+    [[ -n $info ]] && print -r -- "  $info"
+    return 0
+}
 
-            local -a nested_opts=(--quiet)
-            [[ "$force_method" == brew ]] && nested_opts+=(--brew)
-            [[ "$force_method" == apt ]] && nested_opts+=(--apt)
-            (( test_mode )) && nested_opts+=(--test)
-            zapp "${nested_opts[@]}" install "$extra" || return
-            _zapp_subkv "State" "processed"
-        else
-            local extra_method="${force_method:-brew}"
-            _zapp_subkv "Resolver" "package fallback"
-            _zapp_subkv "Manager" "$extra_method"
+# Print the source, path and state of a link; sets reply as get_recipe_link_state
+_zapp_show_link() {
+    local -A labels=(
+        "no source"  "files missing"
+        linked       "correctly linked"
+        missing      "link missing"
+        "other link" "symlink points elsewhere"
+        file         "regular file exists at link path"
+        directory    "directory exists at link path"
+        object       "object exists at link path"
+    )
+    _zapp_kv "Files" "$1"
+    _zapp_kv "Link" "$2 -> $1"
+    get_recipe_link_state $1 $2 >/dev/null
+    _zapp_kv "Link state" "${labels[${reply[1]}]}"
+    [[ ${reply[1]} != linked && -n ${reply[2]:-} ]] && _zapp_kv "Current link" "$2 -> ${reply[2]}"
+    return 0
+}
 
-            if app_is_installed "$extra_method" "$extra" ""; then
-                _zapp_subkv "Action" "none"
-                _zapp_subkv "State" "installed"
-            elif (( test_mode )); then
-                _zapp_subkv "Action" "would install $extra"
-                _zapp_subkv "State" "would process"
-            else
-                _zapp_subkv "Action" "install $extra"
-                _zapp_run app_install "$extra_method" "$extra" "" || return
-                _zapp_subkv "State" "installed"
-            fi
-            _zapp_processed[$extra]=1
-        fi
-    done
-fi
-
-if [[ "$action" == remove ]] && (( extra_count )); then
-    _zapp_heading "Extras"
-    _zapp_kv "Action" "preserve; extras are not removed automatically"
-fi
-
-## Config link/unlink
-
-if [[ "$action" == install || "$action" == link ]]; then
-    local strict_link=0
-    [[ "$action" == link ]] && strict_link=1
-
+# Create the links; sets linked_count to those that lead to the dotfiles
+_zapp_link() {
+    local -i i
+    local change
+    local -a missing=()
     _zapp_heading "Config"
-    if (( config_auto )); then
-        _zapp_kv "Directory" "$config_dir"
-        _zapp_kv "DOTSDIR" "$dots_state"
-
-        if [[ "$dots_state" == available ]]; then
-            _zapp_kv "Files" "$config_real_path"
-            _zapp_kv "Link" "$config_link_path -> $config_real_path"
-
-            if [[ -e "$config_real_path" || -L "$config_real_path" ]]; then
-                _zapp_kv "User config" "found"
-                _zapp_link_status "$config_real_path" "$config_link_path"
-                _zapp_kv "Link state" "${reply[1]}"
-                [[ -n "${reply[3]}" ]] && _zapp_kv "Current link" "$config_link_path -> ${reply[3]}"
-
-                if [[ "${reply[2]}" == none ]]; then
-                    _zapp_kv "Action" "none"
-                elif (( test_mode )); then
-                    _zapp_kv "Action" "would ${reply[2]}"
-                else
-                    _zapp_kv "Action" "${reply[2]}"
-                    _zapp_preflight_managed_link "$config_real_path" "$config_link_path" || return
-                    _zapp_run lns "$config_real_path" "$config_link_path" || return
-                fi
-            else
-                _zapp_kv "User config" "not found"
-                if (( strict_link )); then
-                    _zapp_kv "Action" "none"
-                else
-                    _zapp_kv "Action" "use application default configuration"
-                fi
-            fi
-        else
-            if (( strict_link )); then
-                printe "Cannot link configuration safely: ${c}${dots_state}${x}."
-                return 1
-            fi
-            _zapp_kv "Action" "skip user configuration and use application defaults"
+    if (( ! recipe[config.auto] && ! recipe[link.count] )); then
+        _zapp_kv "Action" "none (recipe manages no configuration)"
+        return 0
+    fi
+    _zapp_kv "DOTSDIR" "$dots_state"
+    if [[ $dots_state != available ]]; then
+        if [[ $action == link ]]; then
+            printe "Cannot link configuration safely: ${c}$dots_state${x}."
+            return 1
         fi
-    else
-        _zapp_kv "Auto" "disabled"
-        _zapp_kv "Action" "leave standard configuration path unmanaged"
+        _zapp_kv "Action" "skip user configuration and use application defaults"
+        return 0
     fi
 
-    if (( link_count )); then
-        local i selector source_spec target_spec real_path link_path
-        _zapp_heading "Additional config links"
-
-        for (( i=1; i<=link_count; i++ )); do
-            _zapp_item_selector 'recipe.config.link' "$link_count" "$i"
-            selector="$REPLY"
-            _zapp_get "$recipe_file" "${selector}.source"
-            source_spec="$REPLY"
-            if _zapp_get "$recipe_file" "${selector}.target"; then
-                target_spec="$REPLY"
-            else
-                target_spec="$confdir/$source_spec"
-            fi
-
-            if [[ "$dots_state" != available ]]; then
-                if (( strict_link )); then
-                    printe "Cannot link configuration safely: ${c}${dots_state}${x}."
-                    return 1
-                fi
-                printw "Skipping '${c}${source_spec}${x}': DOTSDIR is not available."
-                continue
-            fi
-
-            real_path="$DOTSDIR/$source_spec"
-            _zapp_expand_path "$target_spec" || return
-            link_path="$REPLY"
-            _zapp_kv "Files" "$real_path"
-            _zapp_kv "Link" "$link_path -> $real_path"
-
-            if [[ ! -e "$real_path" && ! -L "$real_path" ]]; then
-                if (( strict_link )); then
-                    printe "Additional configuration source not found: ${c}${real_path}${x}"
-                    return 1
-                fi
-                printw "Additional config files not found: ${c}${real_path}${x}"
-                continue
-            fi
-
-            _zapp_link_status "$real_path" "$link_path"
-            _zapp_kv "Link state" "${reply[1]}"
-            [[ -n "${reply[3]}" ]] && _zapp_kv "Current link" "$link_path -> ${reply[3]}"
-
-            if [[ "${reply[2]}" == none ]]; then
+    for (( i = 1; i <= ${#link_sources}; i++ )); do
+        _zapp_show_link ${link_sources[i]} ${link_paths[i]}
+        case ${reply[1]} in
+            linked)
                 _zapp_kv "Action" "none"
-            elif (( test_mode )); then
-                _zapp_kv "Action" "would ${reply[2]}"
-            else
-                _zapp_kv "Action" "${reply[2]}"
-                _zapp_preflight_managed_link "$real_path" "$link_path" || return
-                _zapp_run lns "$real_path" "$link_path" || return
-            fi
-        done
-    fi
-fi
-
-if [[ "$action" == remove || "$action" == unlink ]]; then
-    local strict_unlink=0
-    [[ "$action" == unlink ]] && strict_unlink=1
-
-    _zapp_heading "Config"
-    if (( config_auto )); then
-        _zapp_kv "Directory" "$config_dir"
-        _zapp_kv "DOTSDIR" "$dots_state"
-
-        if [[ "$dots_state" == available ]]; then
-            _zapp_kv "Files" "$config_real_path"
-            _zapp_kv "Link" "$config_link_path -> $config_real_path"
-            _zapp_unlink_status "$config_real_path" "$config_link_path"
-            _zapp_kv "Link state" "${reply[1]}"
-            [[ -n "${reply[3]}" ]] && _zapp_kv "Current link" "$config_link_path -> ${reply[3]}"
-
-            case "${reply[2]}" in
-                "remove symlink")
-                    if (( test_mode )); then
-                        _zapp_kv "Action" "would remove symlink"
-                    else
-                        _zapp_kv "Action" "remove symlink"
-                        _zapp_unlink_expected "$config_real_path" "$config_link_path" || {
-                            printe "Refusing to remove changed or unsafe symlink: ${c}${config_link_path}${x}"
-                            return 1
-                        }
-                    fi
-                    ;;
-                preserve)
-                    _zapp_kv "Action" "preserve unmanaged path"
-                    ;;
-                *)
-                    _zapp_kv "Action" "none"
-                    ;;
-            esac
-        else
-            if (( strict_unlink )); then
-                printe "Cannot unlink configuration safely: ${c}${dots_state}${x}."
-                return 1
-            fi
-            _zapp_kv "Action" "skip symlink removal; target cannot be verified safely"
-        fi
-    else
-        _zapp_kv "Auto" "disabled"
-        _zapp_kv "Action" "leave standard configuration path unmanaged"
-    fi
-
-    if (( link_count )); then
-        local i selector source_spec target_spec real_path link_path
-        _zapp_heading "Additional config links"
-
-        for (( i=1; i<=link_count; i++ )); do
-            _zapp_item_selector 'recipe.config.link' "$link_count" "$i"
-            selector="$REPLY"
-            _zapp_get "$recipe_file" "${selector}.source"
-            source_spec="$REPLY"
-            if _zapp_get "$recipe_file" "${selector}.target"; then
-                target_spec="$REPLY"
-            else
-                target_spec="$confdir/$source_spec"
-            fi
-
-            if [[ "$dots_state" != available ]]; then
-                if (( strict_unlink )); then
-                    printe "Cannot unlink configuration safely: ${c}${dots_state}${x}."
-                    return 1
-                fi
-                _zapp_kv "Link $i" "$target_spec"
-                _zapp_kv "Action" "skip; DOTSDIR is not available"
+                (( linked_count++ ))
                 continue
-            fi
-
-            real_path="$DOTSDIR/$source_spec"
-            _zapp_expand_path "$target_spec" || return
-            link_path="$REPLY"
-            _zapp_kv "Files" "$real_path"
-            _zapp_kv "Link" "$link_path -> $real_path"
-
-            _zapp_unlink_status "$real_path" "$link_path"
-            _zapp_kv "Link state" "${reply[1]}"
-            [[ -n "${reply[3]}" ]] && _zapp_kv "Current link" "$link_path -> ${reply[3]}"
-
-            case "${reply[2]}" in
-                "remove symlink")
-                    if (( test_mode )); then
-                        _zapp_kv "Action" "would remove symlink"
-                    else
-                        _zapp_kv "Action" "remove symlink"
-                        _zapp_unlink_expected "$real_path" "$link_path" || {
-                            printe "Refusing to remove changed or unsafe symlink: ${c}${link_path}${x}"
-                            return 1
-                        }
-                    fi
-                    ;;
-                preserve)
-                    _zapp_kv "Action" "preserve unmanaged path"
-                    ;;
-                *)
-                    _zapp_kv "Action" "none"
-                    ;;
-            esac
-        done
-    fi
-fi
-
-## Setup: install only
-
-if [[ "$action" == install ]] && (( mkdir_count || run_count )); then
-    local i selector mkdir_path label cmd item_when
-    _zapp_heading "Setup"
-
-    for (( i=1; i<=mkdir_count; i++ )); do
-        _zapp_item_selector 'recipe.setup.mkdir' "$mkdir_count" "$i"
-        selector="$REPLY"
-        _zapp_get "$recipe_file" "${selector}.path"
-        mkdir_path="$REPLY"
-        _zapp_expand_path "$mkdir_path" || return
-        mkdir_path="$REPLY"
-        item_when="always"
-        _zapp_get "$recipe_file" "${selector}.when" && item_when="$REPLY"
-
-        if [[ "$item_when" == new ]] && (( ! installed_now )); then
-            _zapp_kv "Skip" "mkdir $mkdir_path (when=new)"
-        elif (( test_mode )); then
-            _zapp_kv "mkdir $i" "would create $mkdir_path"
-        else
-            _zapp_kv "mkdir $i" "$mkdir_path"
-            mkdir -p "$mkdir_path" || {
-                printe "Cannot create directory: ${c}${mkdir_path}${x}"
-                return 1
-            }
-        fi
-    done
-
-    for (( i=1; i<=run_count; i++ )); do
-        _zapp_item_selector 'recipe.setup.run' "$run_count" "$i"
-        selector="$REPLY"
-        label=""
-        item_when="always"
-        _zapp_get "$recipe_file" "${selector}.label" && label="$REPLY"
-        _zapp_get "$recipe_file" "${selector}.when" && item_when="$REPLY"
-        _zapp_get "$recipe_file" "${selector}.command"
-        cmd="$REPLY"
-
-        if [[ "$item_when" == new ]] && (( ! installed_now )); then
-            _zapp_kv "Skip" "${label:-$cmd} (when=new)"
+                ;;
+            "no source")
+                # The automatic link is optional, an additional one was asked for
+                (( i == 1 && recipe[config.auto] )) || missing+=(${link_sources[i]})
+                _zapp_kv "Action" "use application default configuration"
+                continue
+                ;;
+            missing)      change="create symlink" ;;
+            "other link") change="replace symlink" ;;
+            *)            change="backup to .bak and create symlink" ;;
+        esac
+        (( linked_count++ ))
+        if (( test_mode )); then
+            _zapp_kv "Action" "would $change"
             continue
         fi
+        _zapp_kv "Action" "$change"
+        _zapp_preflight_link ${link_sources[i]} ${link_paths[i]} || return
+        _zapp_run lns ${link_sources[i]} ${link_paths[i]} || return
+    done
 
-        if (( test_mode )); then
-            _zapp_kv "Run $i" "would run: ${label:-$cmd}"
-            [[ -n "$label" ]] && _zapp_kv "Command" "$cmd"
-            [[ "$item_when" != always ]] && _zapp_kv "When" "$item_when"
-        else
-            _zapp_kv "Run $i" "${label:-$cmd}"
-            _zapp_run eval "$cmd" || {
-                printe "Setup action failed: ${c}${label:-$cmd}${x}"
+    if (( ${#missing} )) && [[ $action == install ]]; then
+        printw "Additional config files not found: ${c}${(j:, :)missing}${x}"
+    elif (( ${#missing} && linked_count )); then
+        printe "Additional config files not found: ${c}${(j:, :)missing}${x}"
+        return 1
+    fi
+    return 0
+}
+
+# Remove the links that lead to the dotfiles, and nothing else
+_zapp_unlink() {
+    local -i i
+    _zapp_heading "Config"
+    if (( ! recipe[config.auto] && ! recipe[link.count] )); then
+        _zapp_kv "Action" "none (recipe manages no configuration)"
+        return 0
+    fi
+    _zapp_kv "DOTSDIR" "$dots_state"
+    if [[ $dots_state != available ]]; then
+        if [[ $action == unlink ]]; then
+            printe "Cannot unlink configuration safely: ${c}$dots_state${x}."
+            return 1
+        fi
+        _zapp_kv "Action" "skip symlink removal; target cannot be verified safely"
+        return 0
+    fi
+    for (( i = 1; i <= ${#link_sources}; i++ )); do
+        _zapp_show_link ${link_sources[i]} ${link_paths[i]}
+        if [[ -L ${link_paths[i]} && ${reply[2]:-${link_sources[i]:a}} == ${link_sources[i]:a} ]]; then
+            if (( test_mode )); then
+                _zapp_kv "Action" "would remove symlink"
+                continue
+            fi
+            _zapp_kv "Action" "remove symlink"
+            if ! _zapp_unlink_expected ${link_sources[i]} ${link_paths[i]}; then
+                printe "Refusing to remove changed or unsafe symlink: ${c}${link_paths[i]}${x}"
                 return 1
-            }
+            fi
+        elif [[ -e ${link_paths[i]} || -L ${link_paths[i]} ]]; then
+            _zapp_kv "Action" "preserve unmanaged path"
+        else
+            _zapp_kv "Action" "none"
         fi
     done
-fi
+}
 
-## Result
-
-_zapp_heading "Result"
-if (( test_mode )); then
-    (( quiet_mode )) || printi "Test complete: no changes were made."
-else
-    case "$action" in
-        install)
-            if [[ -n "$command" ]] && (( has_install )); then
-                if is_installed "$command"; then
-                    local final_info
-                    final_info=$(zwhat -s "$command" 2>/dev/null)
-                    [[ -n "$final_info" ]] && _zapp_line "$final_info"
-                else
-                    printe "Recipe processing completed, but command '${c}${command}${x}' is not available."
-                    return 1
-                fi
+# Run the setup items whose condition is met
+_zapp_setup() {
+    local kind when label cmd
+    local -i i count=0 met
+    for kind in mkdir run; do
+        for (( i = 1; i <= recipe[$kind.count]; i++ )); do
+            when=${recipe[$kind.$i.when]}
+            # link runs only what depends on the links
+            [[ $action == install || $when == linked ]] || continue
+            (( count++ )) || _zapp_heading "Setup"
+            cmd=${recipe[$kind.$i.${${kind/mkdir/path}/run/command}]}
+            label=${recipe[$kind.$i.label]:-$cmd}
+            if [[ $kind == mkdir ]]; then
+                _zapp_expand_path $cmd || return
+                cmd=$REPLY label="mkdir $REPLY"
             fi
-            (( quiet_mode )) || prints "${g}${name}${x}: install completed successfully."
-            ;;
-        remove)
-            (( quiet_mode )) || prints "${g}${name}${x}: remove completed successfully."
-            ;;
-        link)
-            (( quiet_mode )) || prints "${g}${name}${x}: configuration linked successfully."
-            ;;
-        unlink)
-            (( quiet_mode )) || prints "${g}${name}${x}: managed configuration links processed safely."
-            ;;
+
+            met=1
+            [[ $when == new ]] && met=$installed_now
+            [[ $when == linked ]] && met=$(( linked_count > 0 ))
+            if (( ! met )); then
+                _zapp_kv "Skip" "$label (when=$when)"
+                continue
+            fi
+            if (( test_mode )); then
+                _zapp_kv "Would run" "$label"
+                [[ $label != $cmd && $kind == run ]] && _zapp_kv "Command" "$cmd"
+                continue
+            fi
+            _zapp_kv "Run" "$label"
+            if [[ $kind == mkdir ]]; then
+                mkdir -p -- $cmd && continue
+                printe "Cannot create directory: ${c}$cmd${x}"
+                return 1
+            elif [[ ${recipe[run.$i.interactive]:-false} == true ]]; then
+                # Its questions must be seen also in quiet mode, as in a bundle
+                if [[ ! -t 0 ]]; then
+                    printw "Skipped, because it needs a terminal: $label"
+                    continue
+                fi
+                eval "$cmd" </dev/tty >/dev/tty 2>&1 && continue
+            else
+                _zapp_run eval "$cmd" && continue
+            fi
+            printe "Setup action failed: ${c}$label${x}"
+            return 1
+        done
+    done
+}
+
+## Running an action
+
+# Finish without an error in a nested recipe, and with one otherwise
+# Usage: _zapp_nothing <reason for the summary> <message> [<hint>]
+_zapp_nothing() {
+    if (( nested )); then
+        outcome=$1
+        return 0
+    fi
+    printe "$2"
+    [[ -n ${3:-} ]] && printi "$3"
+    return 1
+}
+
+# Apply the action to the elements of the caller's bundle
+_zapp_bundle() {
+    local -i i done_count=0
+    _zapp_heading "Bundle"
+    _zapp_kv "ID" "${recipe[id]}"
+    [[ -n ${recipe[name]} ]] && _zapp_kv "Name" "${recipe[name]}"
+    _zapp_heading "Includes"
+    for (( i = 1; i <= recipe[include.count]; i++ )); do
+        _zapp_nested include $i ${recipe[include.$i.id]} || return
+    done
+    if (( ! done_count )); then
+        case $action in
+            link)
+                _zapp_nothing "nothing to link" "Nothing to link: your dotfiles have no configuration for ${c}${recipe[id]}${x}."
+                return
+                ;;
+            upgrade)
+                _zapp_nothing "not installed" "Nothing of ${c}${recipe[id]}${x} is installed." \
+                    "Install it with ${g}zapp install ${recipe[id]}${x}"
+                return
+                ;;
+        esac
+    fi
+    return 0
+}
+
+# Apply the action to the caller's recipe
+_zapp_recipe() {
+    local dots_state
+    local -a link_sources link_paths
+    local -i i installed_now=0 linked_count=0 done_count=0
+    _zapp_heading "Recipe"
+    _zapp_kv "ID" "${recipe[id]}"
+    _zapp_kv "Name" "${recipe[name]}"
+
+    if [[ $action == upgrade ]]; then
+        local method package cask
+        local -i installed
+        if [[ -z ${recipe[package]} ]]; then
+            _zapp_nothing "no package" "The recipe ${c}${recipe[id]}${x} has no package to upgrade."
+            return
+        fi
+        _zapp_select_manager || return
+        if (( ! installed )) && app_manager_available $method; then
+            _zapp_nothing "not installed" "${recipe[name]} is not installed with $method." \
+                "Install it with ${g}zapp install ${recipe[id]}${x}"
+            return
+        fi
+        _zapp_package
+        return
+    fi
+
+    # Every managed path is checked before anything changes
+    _zapp_get_links || return
+    for (( i = 1; i <= ${#link_sources}; i++ )); do
+        _zapp_preflight_link ${link_sources[i]} ${link_paths[i]} || return
+    done
+
+    if [[ $action == install ]] && (( recipe[dependencies.count] )); then
+        _zapp_check_dependencies || return
+        _zapp_heading "Dependencies"
+        for (( i = 1; i <= recipe[dependencies.count]; i++ )); do
+            _zapp_nested dependency $i ${recipe[dependencies.$i.id]} || return
+        done
+    fi
+    if [[ $action == (install|remove) ]]; then
+        _zapp_package || return
+    fi
+    if [[ $action == install ]] && (( recipe[extras.count] )); then
+        _zapp_heading "Extras"
+        for (( i = 1; i <= recipe[extras.count]; i++ )); do
+            _zapp_nested extra $i ${recipe[extras.$i.id]} || return
+        done
+    fi
+    if [[ $action == remove ]] && (( recipe[dependencies.count] + recipe[extras.count] )); then
+        _zapp_heading "Dependencies and extras"
+        _zapp_kv "Action" "preserve"
+    fi
+
+    if [[ $action == (remove|unlink) ]]; then
+        _zapp_unlink
+        return
+    fi
+    _zapp_link || return
+    if [[ $action == link ]] && (( ! linked_count )); then
+        if (( ${#link_sources} )); then
+            _zapp_nothing "nothing to link" "Nothing to link: there is no ${c}${(j:, :)link_sources}${x}."
+        else
+            _zapp_nothing "nothing to link" "Nothing to link: the recipe ${c}${recipe[id]}${x} manages no configuration."
+        fi
+        return
+    fi
+    _zapp_setup || return
+
+    if [[ $action == install && -n ${recipe[command]} && -n ${recipe[package]} ]] && (( ! test_mode )); then
+        if ! is_installed ${recipe[command]}; then
+            printe "Recipe processing completed, but command '${c}${recipe[command]}${x}' is not available."
+            return 1
+        fi
+    fi
+    return 0
+}
+
+# Usage: _zapp_process <id>
+_zapp_process() {
+    local id=$1 origin
+    local -i overrides
+    local -A recipe
+    _zapp_load $id
+    case $status in
+        0) ;;
+        1) _zapp_not_found $id; return 1 ;;
+        *) return 1 ;;
     esac
-fi
+    # On every system
+    if [[ $action == show ]]; then
+        _zapp_show
+        return
+    fi
+    if ! _zapp_os_ok; then
+        _zapp_os_error
+        return 1
+    fi
 
-unset "_zapp_active[$app_id]"
-_zapp_processed[$app_id]=1
-_zapp_stack[-1]=()
+    active[$id]=1
+    stack+=($id)
+    _zapp_${recipe[type]} || return
+    unset "active[$id]"
+    stack[-1]=()
+    # A nested recipe with nothing to do is not processed
+    [[ -n ${outcome:-} ]] || processed[$id]=1
+    (( nested )) && return 0
 
-return 0
+    _zapp_heading "Result"
+    (( quiet_mode )) && return 0
+    (( ${#skipped} )) && printi "Skipped: ${(j:, :)${(@u)skipped}}"
+    if (( test_mode )); then
+        printi "Test complete: no changes were made."
+        return 0
+    fi
+    local -A results=(
+        install "installed and configured"
+        upgrade "up to date"
+        remove  "removed"
+        link    "configuration linked"
+        unlink  "managed links removed"
+    )
+    prints "${g}${recipe[name]:-$id}${x}: ${results[$action]}."
+}
+
+## Information about recipes
+
+_zapp_show() {
+    local -i i quiet_mode=0
+    local kind label
+    _zapp_heading "${(C)recipe[type]}"
+    _zapp_kv "File" "${recipe[file]}"
+    _zapp_kv "Origin" "$origin"
+    (( overrides )) && _zapp_kv "Overrides" "the recipe of zconfig"
+    _zapp_kv "ID" "${recipe[id]}"
+    for kind in name description homepage command; do
+        [[ -n ${recipe[$kind]} ]] && _zapp_kv "${(C)kind}" "${recipe[$kind]}"
+    done
+    _zapp_os_label
+    [[ -n $REPLY ]] && _zapp_kv "System" "$REPLY"
+    if [[ ${recipe[type]} == bundle ]]; then
+        _zapp_heading "Includes"
+        for (( i = 1; i <= recipe[include.count]; i++ )); do
+            _zapp_kv "Include $i" "${recipe[include.$i.id]}"
+        done
+        return 0
+    fi
+
+    if (( recipe[dependencies.count] )); then
+        _zapp_heading "Dependencies"
+        for (( i = 1; i <= recipe[dependencies.count]; i++ )); do
+            _zapp_kv "Install $i" "${recipe[dependencies.$i.id]}"
+        done
+    fi
+    if [[ -n ${recipe[package]} ]]; then
+        _zapp_heading "Install"
+        _zapp_kv "Method" "${recipe[method]}"
+        _zapp_kv "Package" "${recipe[package]}"
+        [[ -n ${recipe[apt]} ]] && _zapp_kv "Linux" "apt: ${recipe[apt]}"
+        (( recipe[cask] )) && _zapp_kv "Type" "cask"
+    fi
+    _zapp_heading "Config"
+    if (( recipe[config.auto] )); then
+        _zapp_kv "Link" "\$CONFDIR/${recipe[config.dir]} -> \$DOTSDIR/${recipe[config.dir]}"
+    else
+        _zapp_kv "Auto" "disabled"
+    fi
+    for (( i = 1; i <= recipe[link.count]; i++ )); do
+        label=${recipe[link.$i.source]}
+        _zapp_kv "Additional link" "${recipe[link.$i.target]:-\$CONFDIR/$label} -> \$DOTSDIR/$label"
+    done
+    if (( recipe[extras.count] )); then
+        _zapp_heading "Extras"
+        for (( i = 1; i <= recipe[extras.count]; i++ )); do
+            _zapp_kv "Install $i" "${recipe[extras.$i.id]}"
+        done
+    fi
+    if (( recipe[mkdir.count] + recipe[run.count] )); then
+        _zapp_heading "Setup"
+        for (( i = 1; i <= recipe[mkdir.count]; i++ )); do
+            _zapp_kv "mkdir $i" "${recipe[mkdir.$i.path]}"
+            [[ ${recipe[mkdir.$i.when]} != always ]] && _zapp_subkv "When" "${recipe[mkdir.$i.when]}"
+        done
+        for (( i = 1; i <= recipe[run.count]; i++ )); do
+            label=${recipe[run.$i.label]:-}
+            _zapp_kv "Run $i" "${label:-${recipe[run.$i.command]}}"
+            [[ -n $label ]] && _zapp_subkv "Command" "${recipe[run.$i.command]}"
+            [[ ${recipe[run.$i.when]} != always ]] && _zapp_subkv "When" "${recipe[run.$i.when]}"
+            [[ ${recipe[run.$i.interactive]:-} == true ]] && _zapp_subkv "Interactive" "yes"
+        done
+    fi
+    return 0
+}
+
+# Print rows of "a|b|c" as a table; the last column is not padded
+_zapp_table() {
+    local row
+    local -a fields
+    local -i first=0 second=0
+    for row in "$@"; do
+        fields=("${(@s:|:)row}")
+        (( ${#fields[1]} > first )) && first=${#fields[1]}
+        (( ${#fields[2]} > second )) && second=${#fields[2]}
+    done
+    for row in "$@"; do
+        fields=("${(@s:|:)row}")
+        print -r -- "$c${(r:first:)fields[1]}$x  ${(r:second:)fields[2]}  ${(j:|:)fields[3,-1]}"
+    done
+}
+
+_zapp_list() {
+    local id origin
+    local -i overrides
+    local -a ids notes rows=()
+    local -A recipe
+    setopt localoptions extendedglob
+    get_recipe_ids >/dev/null
+    ids=($reply)
+    for id in $ids; do
+        if ! get_recipe_file $id >/dev/null; then
+            notes=("invalid file name")
+            recipe=() origin=""
+        else
+            origin=${reply[2]} overrides=${reply[3]} notes=()
+            read_recipe ${reply[1]} || notes+=("invalid, see zapp verify $id")
+            [[ ${recipe[type]:-} == bundle ]] && notes+=(bundle)
+            (( overrides )) && notes+=("overrides zconfig")
+            _zapp_os_label
+            [[ -n $REPLY ]] && notes+=($REPLY)
+        fi
+        [[ -n $app_id && "$id ${recipe[name]:-} ${recipe[description]:-}" != (#i)*${(b)app_id}* ]] && continue
+        rows+=("$id|$origin|${recipe[description]:-${recipe[name]:-}}${notes:+${recipe[name]:+ }(${(j:, :)notes})}")
+    done
+    if (( ! ${#rows} )); then
+        printi "No recipes${app_id:+ matching ${c}$app_id${x}}."
+        return 1
+    fi
+    _zapp_table $rows
+}
+
+# Add the rows of a recipe, or of the elements of a bundle, to rows
+# Returns: 0 success, 1 an invalid or missing recipe (reported)
+_zapp_status_add() {
+    local id=$1 origin state dots_state method package cask
+    local -i overrides i installed rc=0
+    local -A recipe
+    local -a link_sources link_paths links=()
+    (( ${+processed[$id]} )) && return 0
+    processed[$id]=1
+    _zapp_load $id
+    case $status in
+        0) ;;
+        1) _zapp_not_found $id; return 1 ;;
+        *) return 1 ;;
+    esac
+    if ! _zapp_os_ok; then
+        _zapp_os_label
+        skipped+=("$id ($REPLY)")
+        return 0
+    fi
+    if [[ ${recipe[type]} == bundle ]]; then
+        # All recipes are listed anyway without a name
+        [[ -n $app_id ]] || return 0
+        for (( i = 1; i <= recipe[include.count]; i++ )); do
+            _zapp_status_add ${recipe[include.$i.id]} || rc=1
+        done
+        return $rc
+    fi
+
+    if [[ -z ${recipe[package]} ]]; then
+        state="no package"
+    else
+        _zapp_select_manager || return 1
+        if (( installed )); then
+            state="installed ($method)"
+        elif [[ -n ${recipe[command]} ]] && is_installed ${recipe[command]}; then
+            state="installed (not by $method)"
+        elif ! app_manager_available $method; then
+            state="unknown (no $method)"
+        else
+            state="not installed"
+        fi
+    fi
+
+    _zapp_get_links || rc=1
+    for (( i = 1; i <= ${#link_sources}; i++ )); do
+        get_recipe_link_state ${link_sources[i]} ${link_paths[i]} >/dev/null
+        local link_state=${reply[1]} current=${reply[2]:-}
+        get_tilde_path ${link_paths[i]} >/dev/null
+        local label=$REPLY
+        if [[ $link_state == "no source" ]]; then
+            get_tilde_path ${link_sources[i]} >/dev/null
+            links+=("not in dotfiles: $REPLY")
+        elif _zapp_is_inside_dots ${link_paths[i]}; then
+            links+=("in dotfiles through a parent folder: $label")
+        elif [[ $link_state == "other link" ]]; then
+            get_tilde_path $current >/dev/null
+            links+=("other link: $label → $REPLY")
+        elif [[ $link_state == linked ]]; then
+            links+=("linked: $label")
+        elif [[ $link_state == missing ]]; then
+            links+=("not linked: $label")
+        else
+            links+=("not linked, $link_state in place: $label")
+        fi
+    done
+    if [[ $dots_state != available ]] && (( recipe[config.auto] + recipe[link.count] )); then
+        links=("no dotfiles")
+    fi
+    (( ${#links} )) || links=("no configuration")
+    rows+=("$id|$state|${links[1]}")
+    for (( i = 2; i <= ${#links}; i++ )); do
+        rows+=("||${links[i]}")
+    done
+    return $rc
+}
+
+_zapp_status() {
+    local id
+    local -a ids=($app_id) rows=()
+    local -A listed=()
+    local -i rc=0
+    if [[ -z $app_id ]]; then
+        get_recipe_ids >/dev/null
+        ids=($reply)
+    fi
+    for id in $ids; do
+        _zapp_status_add $id || rc=1
+    done
+    (( ${#rows} )) && _zapp_table "${rows[@]}"
+    (( ${#skipped} )) && printi "Skipped: ${(j:, :)${(@u)skipped}}"
+    return $rc
+}
+
+_zapp_verify() {
+    local file origin
+    local -a files
+    local -i i invalid=0 overrides
+    local -A recipe
+    if [[ -n $app_id ]]; then
+        if ! get_recipe_file $app_id >/dev/null; then
+            _zapp_not_found $app_id
+            return 1
+        fi
+        files=($REPLY)
+    else
+        # Also a recipe of zconfig that one of the user overrides
+        files=(${ZSH_RECIPES_DIR:-$ZDOTDIR/recipes}/*.kdl(N))
+        [[ -n ${ZCONFDIR:-} ]] && files+=($ZCONFDIR/recipes/*.kdl(N))
+    fi
+    for file in $files; do
+        local -a errors=()
+        read_recipe $file || errors=("${reply[@]}")
+        for (( i = 1; i <= ${recipe[dependencies.count]:-0}; i++ )); do
+            get_recipe_file ${recipe[dependencies.$i.id]:-} >/dev/null && continue
+            errors+=("Unknown recipe in recipe.dependencies: '${recipe[dependencies.$i.id]:-}'")
+        done
+        for (( i = 1; i <= ${recipe[include.count]:-0}; i++ )); do
+            get_recipe_file ${recipe[include.$i.id]:-} >/dev/null && continue
+            errors+=("Unknown recipe in bundle.include: '${recipe[include.$i.id]:-}'")
+        done
+        if (( ${#errors} )); then
+            reply=("${errors[@]}")
+            _zapp_errors
+            (( invalid++ ))
+        elif [[ -n $app_id ]] && (( ! quiet_mode )); then
+            _zapp_os_label
+            prints "${(C)recipe[type]} ${c}$app_id${x} is valid${REPLY:+ ($REPLY)}."
+        fi
+    done
+    if [[ -z $app_id ]] && (( ! quiet_mode && ! invalid )); then
+        prints "All ${#files} recipes are valid."
+    fi
+    (( ! invalid ))
+}
+
+case $action in
+    list|status|verify) _zapp_$action ;;
+    *)                  _zapp_process $app_id ;;
+esac
