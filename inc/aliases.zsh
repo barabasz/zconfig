@@ -83,9 +83,19 @@ alias_if pip3 pipf='pip3 freeze' # List installed Python packages
 alias_if brew brewu='zupdate --brew; brew doctor' # Update Homebrew packages, then check Homebrew
 alias_if cal cal='cal_months' # Three months; with arguments, plain cal
 alias_if gdate date='gdate' # GNU date
-[[ $OSTYPE == darwin* ]] && alias_if gsed sed='gsed' # GNU sed, on macOS
 alias_if mc mc='mc --nosubshell' # Midnight Commander without a subshell
 alias_if oh-my-posh omp='oh-my-posh' # Oh My Posh
+
+## System-specific
+
+if is_macos; then
+    alias o='open' # Open a file, directory or URL in its application (macOS)
+    alias flushdns='sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder' # Clear the DNS cache (macOS)
+    alias_if gsed sed='gsed' # GNU sed (macOS)
+elif is_linux; then
+    # Only with systemd-resolved: the default on Ubuntu, optional on Debian
+    alias_if resolvectl flushdns='sudo resolvectl flush-caches' # Clear the DNS cache (Linux)
+fi
 
 ## Completion
 

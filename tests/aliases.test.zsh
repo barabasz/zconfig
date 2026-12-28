@@ -85,6 +85,22 @@ out=$(zsh -fc "source ${(q)REPO_DIR}/tests/run.zsh --lib-only; source ${(q)REPO_
 cd ${(q)sandbox}/bin; eval '...'; print -r -- \$PWD" 2>&1)
 assert_eq "$out" "${sandbox:h}" "... goes two levels up"
 
+## System-specific aliases
+
+# Usage: _al_os <macos|linux>   Prints the aliases o and flushdns of that system
+_al_os() {
+    zsh -fc "source ${(q)REPO_DIR}/tests/run.zsh --lib-only
+is_macos() { [[ $1 == macos ]] }
+is_linux() { [[ $1 == linux ]] }
+path=(${(q)stubs} \$path); rehash
+source ${(q)REPO_DIR}/inc/aliases.zsh
+print -r -- \"\${aliases[o]-none}|\${aliases[flushdns]-none}\"" 2>&1
+}
+print -r -- '#!/bin/sh' > $stubs/resolvectl
+chmod +x $stubs/resolvectl
+assert_eq "$(_al_os macos)" "open|sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder" "macOS aliases"
+assert_eq "$(_al_os linux)" "none|sudo resolvectl flush-caches" "Linux aliases"
+
 ## cal: three months only without arguments
 
 print -r -- '#!/bin/sh
