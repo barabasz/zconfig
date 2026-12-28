@@ -8,7 +8,7 @@
 #  1. Checking system requirements (macOS or Debian-based Linux) and asking
 #     everything it has to ask: about local changes, your settings, and for sudo
 #  2. Installing sudo and updating system packages (Linux only)
-#  3. Generating English and regional locales, then installing core utilities (Linux only)
+#  3. Generating the English locale, then installing core utilities (Linux only)
 #  4. Installing git (xcode-select on macOS, apt on Linux)
 #  5. Installing Homebrew (if not present)
 #  6. Installing extra utilities like 7-Zip, eza, fzf, etc.
@@ -27,17 +27,10 @@
 
 ## Configuration
 
-SCRIPT_VERSION="0.11.0"
+SCRIPT_VERSION="0.12.0"
 SCRIPT_DATE="2026-12-28"
 ZCONFIG_REPO="https://github.com/barabasz/zconfig.git"
 ZSHENV_LINK="$HOME/.zshenv"
-
-# Linux timezone; set it empty to keep the timezone of the system
-ZCONFIG_TIMEZONE=${ZCONFIG_TIMEZONE-Europe/Warsaw}
-
-# Regional formats; the default must match ZSH_LOCALE in inc/zconfig.zsh
-DEFAULT_LOCALE="pl_PL.UTF-8"
-ZCONFIG_LOCALE=${ZCONFIG_LOCALE:-$DEFAULT_LOCALE}
 
 XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
 XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.cache}
@@ -51,8 +44,8 @@ TEMP=${TEMP:-$XDG_TMP_HOME}
 # Code directory; any location works, because .zshenv finds it from its own path
 ZCONFIG_DIR=${ZCONFIG_DIR:-$XDG_DATA_HOME/zconfig}
 
-# User configuration: moved to a backup or removed only when the user says so;
-# otherwise the installer creates at most a missing zconfig.zsh
+# User configuration: moved to a backup or removed only when the user says so,
+# and never written to
 ZCONFDIR="$XDG_CONFIG_HOME/zconfig"
 
 # Ensure directories exist
@@ -93,8 +86,8 @@ CONF_ACTION=keep     # keep, backup, delete or unlink
 # Interactive mode (0 = automatic, 1 = ask questions)
 INTERACTIVE=${INTERACTIVE:-0}
 
-# Bootstrap Linux with the always-available C locale. Requested UTF-8 locales
-# may not exist yet on a minimal installation; configure_locales generates them.
+# Bootstrap Linux with the always-available C locale. The UTF-8 locale
+# may not exist yet on a minimal installation; configure_locales generates it.
 if [[ "$(uname -s)" == "Linux" ]]; then
     export LANG=C LC_ALL=C LANGUAGE=C
 else
@@ -948,14 +941,6 @@ check_os() {
     esac
 }
 
-# The value ends up in /etc/locale.gen, in sed patterns and in a sourced file.
-check_locale() {
-    local pattern='^[a-z]{2,3}_[A-Z]{2}\.UTF-8$'
-    [[ "$ZCONFIG_LOCALE" =~ $pattern ]] && return 0
-    print_error "Invalid ZCONFIG_LOCALE: $ZCONFIG_LOCALE (expected a form like de_DE.UTF-8)"
-    return 1
-}
-
 install_sudo() {
     is_debian || return 0
 
@@ -1050,16 +1035,6 @@ ROOT_SCRIPT
     fi
 }
 
-configure_timezone() {
-    if [[ -z "$ZCONFIG_TIMEZONE" ]]; then
-        print_info "Keeping the system timezone"
-    elif do_sudo timedatectl set-timezone "$ZCONFIG_TIMEZONE"; then
-        print_info "Set timezone to ${c}$ZCONFIG_TIMEZONE${x}"
-    else
-        print_warning "Could not set timezone to $ZCONFIG_TIMEZONE (see $DEBUGLOG)"
-    fi
-}
-
 # A clock restored with a VM snapshot, or one that drifted, can still be
 # reported as synchronized. Restarting the NTP service makes it measure again
 # and step the clock, which apt needs to accept current package lists.
@@ -1138,7 +1113,6 @@ update_system() {
 
     print_header "Updating system packages"
 
-    configure_timezone
     sync_clock
     print_info "Current time: ${c}$(date '+%Y-%m-%d %H:%M:%S %Z')${x}"
 
@@ -1157,9 +1131,8 @@ update_system() {
     return 0
 }
 
-# zconfig uses English messages and regional formats in inc/locales.zsh.
-# Generate both before starting zsh: its sudo-based repair cannot run after
-# cleanup_sudo has invalidated the installer credentials.
+# The language of zconfig and its default regional formats (inc/locales.zsh).
+# Another locale is generated when the user's settings are connected (lib/settings.zsh).
 configure_locales() {
     is_debian || return 0
     print_header "Configuring locales"
@@ -1173,7 +1146,6 @@ configure_locales() {
     fi
 
     local required=(en_US.UTF-8)
-    [[ "$ZCONFIG_LOCALE" != en_US.UTF-8 ]] && required+=("$ZCONFIG_LOCALE")
     local loc available needs_generation=0
     available=$(LC_ALL=C locale -a 2>>"$DEBUGLOG") || return 1
     for loc in "${required[@]}"; do
@@ -1686,30 +1658,6 @@ activate_repository() {
     return 1
 }
 
-# Shells started later must know the choice too, so it goes to the user's
-# zconfig.zsh. It is created only where the user never had a configuration: what
-# was kept, moved or removed at the user's wish stays so, and then the installer
-# prints the line to add.
-save_locale() {
-    [[ "$ZCONFIG_LOCALE" == "$DEFAULT_LOCALE" ]] && return 0
-    local file="$ZCONFDIR/zconfig.zsh"
-    local line="export ZSH_LOCALE=\${ZSH_LOCALE:-$ZCONFIG_LOCALE}"
-    if grep -v '^[[:space:]]*#' "$file" 2>/dev/null | grep -qF -- "$ZCONFIG_LOCALE"; then
-        print_info "Locale ${c}$ZCONFIG_LOCALE${x} is already set in ${c}$file${x}"
-        return 0
-    fi
-    if [[ "$CONF_STATE" == none && "$(user_config_state)" == none ]] && ! in_git_repo "$ZCONFDIR"; then
-        if mkdir -p "$ZCONFDIR" && printf '%s\n' "$line" > "$file"; then
-            print_info "Saved locale ${c}$ZCONFIG_LOCALE${x} in ${c}$file${x}"
-        else
-            print_warning "Could not save locale $ZCONFIG_LOCALE; set ZSH_LOCALE by hand"
-        fi
-        return 0
-    fi
-    print_warning "Locale $ZCONFIG_LOCALE is not saved"
-    print_info "Add this line to ${c}$file${x}: ${g}$line${x}"
-}
-
 create_symlink() {
     print_header "Creating .zshenv symlink"
 
@@ -1895,7 +1843,6 @@ main() {
 
     # Requirement checks
     check_os || return 1
-    check_locale || return 1
     check_target_dir || return 1
 
     # Every question, before the first change in the system
@@ -1942,7 +1889,6 @@ main() {
     # user answered about the settings
     finish_installation
     apply_user_config
-    save_locale
 
     # Stop keep-alive and clear cached credentials before exec zsh.
     cleanup_sudo

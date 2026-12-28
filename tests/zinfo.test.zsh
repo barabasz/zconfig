@@ -106,6 +106,33 @@ assert_ok _has "$out" $'\nLC_ALL: de_DE.UTF-8\n'
 lines=(${(M)${(f)${${out#*\[locale\]$'\n'}%%$'\n\n'*}}:#ZSH_LOCALE*})
 assert_eq "${#lines}" "0" "ZSH_LOCALE is not in the locale section"
 assert_ok _has "${${out#*\[settings\]}%%$'\n\n'*}" $'\nZSH_LOCALE: '
+out=$(ZSH_LOCALE=en_US.UTF-8 ZSH_TIMEZONE= zinfo -r 2>&1)
+assert_ok _has "$out" $'\nZSH_LOCALE: en_US.UTF-8\n' $'\nZSH_TIMEZONE: empty\n'
+out=$(ZSH_TIMEZONE=Asia/Tokyo zinfo -r 2>&1)
+assert_ok _has "$out" $'\nZSH_TIMEZONE: Asia/Tokyo (default: empty)\n'
+
+## The timezone is that of the system, not of TZ; unknown when it cannot be told
+_SYSTEM_ROOT=$sandbox/root
+mkdir -p $_SYSTEM_ROOT/etc
+out=$(TZ=Asia/Tokyo zinfo -rs 2>&1)
+assert_ok _has "$out" $'\ntimezone: unknown\n'
+ln -s /usr/share/zoneinfo/Europe/Warsaw $_SYSTEM_ROOT/etc/localtime
+out=$(TZ=Asia/Tokyo zinfo -rs 2>&1)
+assert_ok _has "$out" $'\ntimezone: Europe/Warsaw\n'
+ln -sf /var/db/timezone/zoneinfo/America/Argentina/Ushuaia $_SYSTEM_ROOT/etc/localtime
+out=$(zinfo -rs 2>&1)
+assert_ok _has "$out" $'\ntimezone: America/Argentina/Ushuaia\n'
+# A copy instead of a link: Debian has the name in another file
+ln -sf ../etc/other $_SYSTEM_ROOT/etc/localtime
+out=$(zinfo -rs 2>&1)
+assert_ok _has "$out" $'\ntimezone: unknown\n'
+mkdir -p $sandbox/root2/etc
+_SYSTEM_ROOT=$sandbox/root2
+print x > $_SYSTEM_ROOT/etc/localtime
+print Etc/UTC > $_SYSTEM_ROOT/etc/timezone
+out=$(zinfo -rs 2>&1)
+assert_ok _has "$out" $'\ntimezone: Etc/UTC\n'
+_SYSTEM_ROOT=""
 # On a terminal, LC_* with one value take a line, with the others as exceptions;
 # --raw keeps one line each
 local -a lc_env=(LANG=en_US.UTF-8 LC_ALL= LC_CTYPE=pl_PL.UTF-8 LC_NUMERIC=pl_PL.UTF-8 LC_TIME=pl_PL.UTF-8

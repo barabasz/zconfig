@@ -10,7 +10,11 @@ zfile_track_start ${0:A}
 ##
 
 ## Regional formats (see inc/locales.zsh)
-export ZSH_LOCALE=${ZSH_LOCALE:-pl_PL.UTF-8}
+export ZSH_LOCALE=${ZSH_LOCALE:-en_US.UTF-8}
+
+## Timezone of the system on Debian/Ubuntu, e.g. Europe/Warsaw (see lib/settings.zsh)
+# Empty: the system keeps its own
+export ZSH_TIMEZONE=${ZSH_TIMEZONE:-}
 
 ## Component loading flags
 # Debian/Ubuntu /etc/zsh/zshrc runs compinit unless this is set;

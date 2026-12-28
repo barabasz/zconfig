@@ -73,7 +73,8 @@ All configuration variables are defined in `inc/zconfig.zsh` with sensible defau
 | `ZSH_LOGIN_INFO` | 0 | Show login info on startup |
 | `ZSH_SYS_INFO` | 0 | Show system info on startup |
 | `ZSH_AUTOCOMPILE` | 1 | Auto-compile `.zsh` to `.zwc` bytecode |
-| `ZSH_LOCALE` | `pl_PL.UTF-8` | Regional formats, see [INSTALL.md](docs/INSTALL.md#locale) |
+| `ZSH_LOCALE` | `en_US.UTF-8` | Regional formats, see [USER.md](docs/USER.md#locale-and-timezone) |
+| `ZSH_TIMEZONE` |  | Timezone of the system on Debian and Ubuntu; empty keeps the present one, see [USER.md](docs/USER.md#locale-and-timezone) |
 | `ZSH_LOAD_LIB` | 1 | Load library files from `lib/` (also yours in `~/.config/zconfig`); `0` also turns off everything built on them: `functions/`, aliases, `apps/`, `plugins/` and auto-compilation |
 | `ZSH_LOAD_USER_FUNCS` | 1 | Load commands from `functions/` (also yours in `~/.config/zconfig`) |
 | `ZSH_LOAD_SHELL_FUNCS` | 1 | Autoload shell functions (zargs, zmv, etc.) |

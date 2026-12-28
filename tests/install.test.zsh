@@ -254,26 +254,11 @@ _in_home 'mkdir one two; ln -s '$home'/one .config/zconfig'
 out=$(_in 'n\n' TTY=1 HOOK='install_omp() { ln -sfn "$HOME/two" "$ZCONFDIR"; }')
 assert_eq "$(readlink $conf)" "$home/two" "a link that changed stays"
 
-## A locale is saved only where there never was a configuration
-local ufile=$conf/zconfig.zsh line='export ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}'
+## The installer writes nothing to the settings, also with the variables of older versions
 _in_home
-out=$(_in "" ZCONFIG_LOCALE=de_DE.UTF-8)
-assert_eq "$(cat $ufile)" $line "locale is saved"
-rm -rf $sandbox/locale; mkdir -p $sandbox/locale; cp -R $home/.config $sandbox/locale/
-out=$(_in "" ZCONFIG_LOCALE=de_DE.UTF-8)
-assert_eq "$(cat $ufile)" $line "saving again changes nothing"
-assert_ok _has "$out" "already set"
-for answer in '\n' 'b\n' 'd\n'; do
-    _in_conf $answer ZCONFIG_LOCALE=de_DE.UTF-8
-    assert_fail test -e $ufile
-    assert_ok _has "$out" "Add this line" $line
-done
-for setup in 'mkdir .config/zconfig' 'git init -q .config' 'mkdir dots; ln -s '$home'/dots .config/zconfig'; do
-    _in_home $setup
-    out=$(_in 'n\n' TTY=1 ZCONFIG_LOCALE=de_DE.UTF-8)
-    assert_fail test -e $ufile
-    assert_ok _has "$out" "Add this line"
-done
+out=$(_in "" ZCONFIG_LOCALE=de_DE.UTF-8 ZCONFIG_TIMEZONE=Asia/Tokyo)
+assert_eq "${out##*$'\n'}" "rc=0" "variables of older versions"
+assert_fail test -e $conf
 
 ## macOS asks for sudo at the beginning, and only when a later step needs it
 _in_home
@@ -292,54 +277,18 @@ chmod +x $stubs/dasel
 local version_funcs=$(sed -n -e '/^cmd_exists() {/,/^}/p' -e '/^get_version() {/,/^}/p' $REPO_DIR/install.sh)
 assert_eq "$(PATH=$stubs:$PATH FUNCS=$version_funcs bash -c 'eval "$FUNCS"; get_version dasel')" "3.11.2" "dasel version"
 
-## The timezone is optional: a default, an override, or none at all
-local timezone_code=$(sed -n -e '/^ZCONFIG_TIMEZONE=/p' -e '/^configure_timezone() {/,/^}/p' $REPO_DIR/install.sh)
-
-# Usage: _timezone_run [VAR=value]
-# Prints the arguments of the privileged call, if there is one
-_timezone_run() {
-    env -u ZCONFIG_TIMEZONE "$@" FUNCS=$timezone_code bash -c '
-        eval "$FUNCS"
-        print_info() { :; }; print_warning() { :; }
-        do_sudo() { echo "$*"; }
-        configure_timezone
-    '
-}
-assert_eq "$(_timezone_run)" "timedatectl set-timezone Europe/Warsaw" "default timezone"
-assert_eq "$(_timezone_run ZCONFIG_TIMEZONE=Asia/Tokyo)" "timedatectl set-timezone Asia/Tokyo" "chosen timezone"
-assert_eq "$(_timezone_run ZCONFIG_TIMEZONE=)" "" "empty value keeps the system timezone"
-
-## The locale is checked before anything is installed
-local locale_code=$(sed -n -e '/^DEFAULT_LOCALE=/p' -e '/^ZCONFIG_LOCALE=/p' -e '/^check_locale() {/,/^}/p' \
-                       $REPO_DIR/install.sh)
-
-# Usage: _locale_run <function> [VAR=value]
-_locale_run() {
-    env -u ZCONFIG_LOCALE "${@:2}" HOME=$sandbox/locale FUNCS=$locale_code FN=$1 bash -c '
-        eval "$FUNCS"
-        print_info() { :; }; print_warning() { :; }; print_error() { :; }
-        $FN
-    ' >/dev/null 2>&1
-}
-assert_ok _locale_run check_locale
-assert_ok _locale_run check_locale ZCONFIG_LOCALE=de_DE.UTF-8
-assert_fail _locale_run check_locale ZCONFIG_LOCALE=de_DE
-assert_fail _locale_run check_locale 'ZCONFIG_LOCALE=de_DE.UTF-8/; rm -rf x'
-
-## Later shells read the saved locale
-mkdir -p $sandbox/shell-default $sandbox/stubs-sudo
-# No passwordless sudo here, so that inc/locales.zsh leaves the system alone
-print -l '#!/bin/sh' 'exit 1' > $sandbox/stubs-sudo/sudo
-chmod +x $sandbox/stubs-sudo/sudo
-ln -s $REPO_DIR/.zshenv $sandbox/locale/.zshenv
-ln -s $REPO_DIR/.zshenv $sandbox/shell-default/.zshenv
-
-# Usage: _locale_shell <home>
-_locale_shell() {
-    env -i HOME=$1 PATH=$sandbox/stubs-sudo:$PATH zsh -c 'print -r -- "$LC_TIME $LC_MESSAGES"'
-}
-assert_eq "$(_locale_shell $sandbox/locale)" "de_DE.UTF-8 en_US.UTF-8" "saved locale reaches the shell"
-assert_eq "$(_locale_shell $sandbox/shell-default)" "pl_PL.UTF-8 en_US.UTF-8" "default locale"
+## Only the English locale is generated, and the timezone is left alone
+local locale_code=$(sed -n '/^configure_locales() {/,/^}/p' $REPO_DIR/install.sh)
+out=$(FUNCS=$locale_code DEBUGLOG=$sandbox/locale.log bash -c '
+    eval "$FUNCS"
+    is_debian() { :; }; print_header() { :; }; print_error() { :; }; print_success() { printf "%s\n" "$1"; }
+    dpkg-query() { printf "install ok installed"; }
+    locale() { printf "%s\n" C.utf8 en_US.utf8; }
+    do_sudo() { printf "sudo %s\n" "$*"; }
+    configure_locales
+' 2>&1)
+assert_eq "$out" "Locales available: en_US.UTF-8" "the installer needs en_US.UTF-8 only"
+assert_fail grep -q -e set-timezone -e ZCONFIG_LOCALE -e ZCONFIG_TIMEZONE $REPO_DIR/install.sh
 
 ## A failed su explains that the root account may have no password
 local bootstrap_code=$(sed -n '/^bootstrap_sudo() {/,/^}/p' $REPO_DIR/install.sh)

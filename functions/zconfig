@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The state of the whole installation is shown by ${g}zinfo${x}.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="2.1.0"
+    [version]="2.2.0"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -262,6 +262,14 @@ _zconfig_link() {
     printi "Open a new terminal to use it (${g}reload${x} keeps the old values of zconfig.zsh)."
 }
 
+# Put the timezone and locale of the new settings in place in the system
+# A shell started before an update may not have the function yet
+# Usage: _zconfig_system
+_zconfig_system() {
+    (( ${+functions[_apply_system_settings]} )) && _apply_system_settings
+    return 0
+}
+
 _zconfig_init() {
     local kind
     integer created=0
@@ -303,14 +311,17 @@ case $cmd in
             printe "'$cmd' takes no name."
             return 1
         fi
-        _zconfig_edit $cmd
+        _zconfig_edit $cmd || return
+        [[ $cmd == config ]] && _zconfig_system
+        return 0
         ;;
     link)
         if [[ -z $name ]]; then
             printe "'link' needs a folder: zconfig link <folder>"
             return 2
         fi
-        _zconfig_link $name
+        _zconfig_link $name || return
+        _zconfig_system
         ;;
     function|app|lib)
         if [[ -z $name ]]; then

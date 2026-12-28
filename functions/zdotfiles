@@ -12,7 +12,7 @@ local -A _fn=(
             only the missing steps are done.
             A private GitHub repository needs ${c}gh${x}: when the plain clone fails,
             ${c}gh auth login${x} is started if needed and the clone is repeated."
-    [version]="1.0.0"
+    [version]="1.1.0"
     [created]="2026-11-07"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -152,6 +152,8 @@ _zdots_settings() {
         if get_git_root $ZCONFDIR >/dev/null || { [[ ! -L $ZCONFDIR ]] && is_git_repo $ZCONFDIR }; then
             if [[ ${ZCONFDIR:A} == ${source:A} ]]; then
                 prints "Your settings are used from the repository already: $conf_label"
+                # Otherwise zconfig link does it
+                (( ${+functions[_apply_system_settings]} )) && _apply_system_settings
                 return 0
             fi
             printw "The repository is ready, but your settings are not linked: $conf_label is in a git repository."

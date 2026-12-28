@@ -60,6 +60,7 @@ $ZDOTDIR/
 │   ├── print.zsh           # Formatted output
 │   ├── shell.zsh           # Shell info functions
 │   ├── strings.zsh         # String manipulation
+│   ├── settings.zsh        # The timezone and locale of the settings, put in place in the system
 │   ├── system.zsh          # OS detection & info
 │   ├── user.zsh            # The user's configuration ($ZCONFDIR), for zconfig, zinfo and zcheck
 │   └── varia.zsh           # Miscellaneous helpers
@@ -89,7 +90,7 @@ Code, user configuration, data, state and cache are kept apart, following the [X
 | Location | Variable | Contents | Written by |
 |----------|----------|----------|------------|
 | `~/.local/share/zconfig` | `ZDOTDIR` | The repository: code only | git; zconfig adds only `.zwc` files |
-| `~/.config/zconfig` | `ZCONFDIR` | Settings and extensions of the user ([USER.md](USER.md)) | The user, also with the `zconfig` and `zdotfiles` commands; the installer only a missing `zconfig.zsh`, or its removal at the user's wish |
+| `~/.config/zconfig` | `ZCONFDIR` | Settings and extensions of the user ([USER.md](USER.md)) | The user, also with the `zconfig` and `zdotfiles` commands; the installer only moves or removes it at the user's wish |
 | `~/.dotfiles` | `DOTSDIR` | Optional: the [dotfiles repository](INSTALL.md#dotfiles-repository), or a link to it; `~dots` for short | `zdotfiles`, `zupdate` |
 | `~/.local/share/zsh/plugins` | `ZSH_PLUGINS_DATA_DIR` | Plugin clones (`<name>/`) | Plugin functions |
 | `~/.local/state/zsh` | `ZSH_STATE_DIR` | Command history (`history`) | zsh |

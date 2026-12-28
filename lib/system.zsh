@@ -6,9 +6,12 @@ zfile_track_start ${0:A}
 
 ##
 # Operating system detection and information functions
-# Depends on: date.zsh (format_duration, optional)
+# Depends on: date.zsh (format_duration, optional), files.zsh (resolve_link)
 # /etc/os-release is parsed once at load time into ZSH_OS_RELEASE (assoc array)
 ##
+
+# Prefix of the system files read here and in settings.zsh: empty, except in tests
+typeset -g _SYSTEM_ROOT=""
 
 ## os-release cache
 
@@ -191,6 +194,26 @@ os_version() {
         REPLY=$(sw_vers -productVersion 2>/dev/null)
     else
         REPLY=${ZSH_OS_RELEASE[VERSION_ID]}
+    fi
+    [[ -n $REPLY ]] || return 1
+    print -r -- "$REPLY"
+}
+
+# Get the timezone of the system, whatever TZ says in this shell
+# Usage: get_system_timezone
+# Output: e.g. "Europe/Warsaw" (stdout); also sets REPLY
+# Returns: 0 success, 1 unknown, 2 invalid usage
+get_system_timezone() {
+    (( ARGC == 0 )) || return 2
+    REPLY=""
+    local file=$_SYSTEM_ROOT/etc/localtime
+    if [[ -L $file ]]; then
+        # A link into the database, e.g. /usr/share/zoneinfo/Europe/Warsaw
+        resolve_link $file >/dev/null
+        [[ $REPLY == */zoneinfo/?* ]] && REPLY=${REPLY##*/zoneinfo/} || REPLY=""
+    elif [[ -f $file && -r $_SYSTEM_ROOT/etc/timezone ]]; then
+        # A copy of the file has no name; Debian keeps it here
+        REPLY=${"$(<$_SYSTEM_ROOT/etc/timezone)"%%$'\n'*}
     fi
     [[ -n $REPLY ]] || return 1
     print -r -- "$REPLY"

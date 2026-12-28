@@ -23,8 +23,8 @@ The short address redirects to `install.sh` in the repository. If it does not wo
 The installer will:
 1. Check system requirements (macOS or Debian-based Linux) and ask everything it has to ask (see [Questions](#questions))
 2. Install `sudo` (Linux, if missing)
-3. Set the [timezone](#timezone), sync the clock and update system packages (Linux: `apt update && apt upgrade`)
-4. Generate English and [regional locales](#locale) and install core utilities (Linux: `unzip`, `coreutils`)
+3. Sync the clock and update system packages (Linux: `apt update && apt upgrade`)
+4. Generate the English [locale](#locale-and-timezone) and install core utilities (Linux: `unzip`, `coreutils`)
 5. Install `git`
 6. Install Homebrew (if not present)
 7. Install utilities: `bat`, `curl`, `dasel`, `dig`, `eza`, `fzf`, `gh`, `glow`, `grep`, `htop`, `kitty-terminfo`, `lsof`, `man`, `sed`, `tldr`, `tmux`, `tput`, `yazi`, `yq`, `zoxide`, `zsh`
@@ -60,23 +60,9 @@ The code goes to `~/.local/share/zconfig` (`$XDG_DATA_HOME/zconfig`). Choose ano
 ZCONFIG_DIR=~/src/zconfig /bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
 ```
 
-### Timezone
+### Locale and Timezone
 
-On Linux, the installer sets the timezone to `Europe/Warsaw`. Choose another one with `ZCONFIG_TIMEZONE`, or set it empty to keep the timezone of the system:
-
-```bash
-ZCONFIG_TIMEZONE=Asia/Tokyo /bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
-```
-
-### Locale
-
-Messages are in English, and regional formats (dates, numbers, sorting) use `pl_PL.UTF-8`. Choose another locale with `ZCONFIG_LOCALE`:
-
-```bash
-ZCONFIG_LOCALE=de_DE.UTF-8 /bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
-```
-
-The installer saves a non-default choice as `ZSH_LOCALE` in `~/.config/zconfig/zconfig.zsh` (see [USER.md](USER.md)), but only on a machine where `~/.config/zconfig` did not exist before. Otherwise it prints the line to add. After the installation, edit that file; on Linux an interactive shell generates a missing locale when `sudo` needs no password.
+The installer generates `en_US.UTF-8` and synchronizes the clock, and leaves the timezone alone. Choose your own locale and timezone in your settings, see [USER.md](USER.md#locale-and-timezone).
 
 ## Manual Installation
 
@@ -182,6 +168,12 @@ and are counted. If they get in the way, `zupdate` changes nothing and suggests 
 After a conflict, a failed download or a failed push your commit stays on this machine, nothing is
 forced, and the output says what to do. Commits you have made yourself are pushed without a question.
 
+### Timezone and Locale
+
+On Debian and Ubuntu, every update ends with a comparison of the system with your
+[locale and timezone](USER.md#locale-and-timezone), and corrects what differs. With `-c`, the
+difference is only reported.
+
 ### Checking for Updates
 
 To only check for updates, without changing anything, add `-c` (`--check`) to the same choice:
@@ -214,7 +206,7 @@ The sections always come in the order of the table below, whatever the order of 
 | Section | Contents |
 |---------|----------|
 | zconfig | Version, commit, date, branch, the update state from the last fetch with its time (before any fetch, the time of the clone; `never fetched` if neither is known), and the startup time of this shell: the total of `zfiles`, the sum of the startup files (`.zshenv`, `.zshrc`, ...), which include the files they source |
-| System | System and its version, kernel, architecture (named as in `sysinfo`, e.g. `x64`), zsh, `SHELL`, `TERM`, the terminal program, login and interactive shell, `EDITOR`, `VISUAL`, Homebrew with its prefix, oh-my-posh |
+| System | System and its version, kernel, architecture (named as in `sysinfo`, e.g. `x64`), the timezone of the system (whatever `TZ` says; `ZSH_TIMEZONE` is under Settings), zsh, `SHELL`, `TERM`, the terminal program, login and interactive shell, `EDITOR`, `VISUAL`, Homebrew with its prefix, oh-my-posh |
 | Locale | `LANG`, `LC_ALL`, and each `LC_*` that differs from `LANG`; with `-f`, several `LC_*` with one value take a single `LC_*` line that names the exceptions, while `-l` and `-r` keep one line each (`ZSH_LOCALE` is under Settings) |
 | Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link, or `(not created)`), `DOTSDIR` (with the target of a link, or `(missing)`), other directories with `(missing)`: `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |
 | Environment | `path` and `fpath`, one directory per line in their order, with `(missing)`, `(not a directory)` and `(duplicate)` marks; with `-f`, three or more unmarked directories of `fpath` in a row under the parent of the first, with subdirectories, take one line such as `/usr/share/zsh/functions/** (28 dirs)` (Debian splits the functions of zsh so; `/*` when there are no subdirectories), while `path`, whose order matters most, `-e` and `-r` list every directory; `SHLVL`; `tmux` and `ssh` (only `yes` or `no`, never the addresses of an ssh connection); `TMPDIR`; `umask`; `HOMEBREW_PREFIX` when System is not shown or has no such row (then `unset`) |

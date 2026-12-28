@@ -19,7 +19,7 @@ source "$ZDOTDIR/inc/xdg.zsh"
 # zconfig directories (fixed before the user settings below)
 source "$ZDOTDIR/inc/dirs.zsh"
 
-# User settings: ZSH_* flags and ZSH_LOCALE (see docs/USER.md)
+# User settings: ZSH_* variables (see docs/USER.md)
 if [[ -r $ZCONFDIR/zconfig.zsh ]]; then
     zfile_track_start "$ZCONFDIR/zconfig.zsh"
     source "$ZCONFDIR/zconfig.zsh"

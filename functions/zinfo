@@ -12,7 +12,7 @@ local -A _fn=(
             same order. ${p}-r${x} gives plain ${c}key: value${x} lines for diff, of every
             section unless some are chosen. Only the data of zconfig is shown,
             never the whole environment, and paths under the home directory as ~."
-    [version]="1.1.0"
+    [version]="1.2.0"
     [created]="2026"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -168,6 +168,9 @@ _zinfo_system() {
     # The same name as sysinfo, e.g. x64 for x86_64
     get_cpu_arch >/dev/null
     _zinfo_add arch ${REPLY:-unknown}
+    REPLY=""
+    get_system_timezone &>/dev/null
+    _zinfo_add timezone ${REPLY:-unknown}
     _zinfo_add zsh $ZSH_VERSION
     _zinfo_add SHELL ${SHELL:-unset}
     _zinfo_add TERM ${TERM:-unset}
@@ -289,11 +292,11 @@ _zinfo_settings() {
     for entry in $reply; do
         name=${entry%%|*}
         if [[ -v $name ]]; then
-            value=${(P)name}
+            value=${(P)name:-empty}
         else
             value=unset
         fi
-        [[ $value != ${entry#*|} ]] && value+=" (default: ${entry#*|})"
+        [[ $value != ${${entry#*|}:-empty} ]] && value+=" (default: ${${entry#*|}:-empty})"
         _zinfo_add $name $value
     done
 }

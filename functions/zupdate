@@ -13,7 +13,7 @@ local -A _fn=(
             After pulling zconfig changes, functions and lib are reloaded in the current shell.
             Startup files changed by an installer (e.g. conda init) stop the zconfig update.
             With ${p}-c${x}/${p}--check${x} it only checks the same choice for updates and changes nothing."
-    [version]="0.10.0"
+    [version]="0.11.0"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -738,6 +738,13 @@ if (( ${+opts[check]} )); then
     if (( update_apt )) || { (( update_all )) && [[ $OSTYPE == linux* ]] }; then
         _zupdate_check_apt || (( unconfirmed++ ))
     fi
+    if (( ${+functions[_check_system_settings]} )) && ! _check_system_settings; then
+        local message
+        for message in "${reply[@]}"; do
+            printw "$message"
+        done
+        (( unconfirmed++ ))
+    fi
     print
     if (( unconfirmed )); then
         printw "Not everything is confirmed up to date: see above."
@@ -749,14 +756,16 @@ fi
 
 ## Execute updates
 
+local -i dots_failed=0
+
 if (( update_all || update_config )); then
     _zupdate_config || (( errors++ ))
 fi
 
 if (( sync_dots )); then
-    _zupdate_dots_sync || (( errors++ ))
+    _zupdate_dots_sync || (( errors++, dots_failed++ ))
 elif (( update_all || update_dots )); then
-    _zupdate_dots || (( errors++ ))
+    _zupdate_dots || (( errors++, dots_failed++ ))
 fi
 
 # After both, so that a reload is needed once; also when a push failed
@@ -776,6 +785,11 @@ if (( update_all || update_apt )); then
     if [[ $OSTYPE == linux* ]] || (( update_apt )); then
         _zupdate_apt || (( errors++ ))
     fi
+fi
+
+# The timezone and locale of the settings, unless those may be half-way
+if (( ! dots_failed && ${+functions[_apply_system_settings]} )); then
+    _apply_system_settings
 fi
 
 ## Summary

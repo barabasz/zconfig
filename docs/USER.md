@@ -1,11 +1,11 @@
 # zconfig: User Configuration
 
 Part of [zconfig](../README.md) documentation.
-Your own settings and extensions live in `$ZCONFDIR` (`~/.config/zconfig`), apart from the code of zconfig. zconfig never links or compiles anything there, and writes there only on request: the `zconfig` command creates the files you ask for, or makes `$ZCONFDIR` a link to your folder, [`zdotfiles`](INSTALL.md#dotfiles-repository) does the latter for your repository, and the installer creates a missing `zconfig.zsh` with your locale, or moves or deletes the directory when you [choose so](INSTALL.md#questions). Every file in it is optional. The files can be symlinks, for example to your [dotfiles repository](INSTALL.md#dotfiles-repository). Where the directories are, and when each file loads, is in [STRUCTURE.md](STRUCTURE.md).
+Your own settings and extensions live in `$ZCONFDIR` (`~/.config/zconfig`), apart from the code of zconfig. zconfig never links or compiles anything there, and writes there only on request: the `zconfig` command creates the files you ask for, or makes `$ZCONFDIR` a link to your folder, [`zdotfiles`](INSTALL.md#dotfiles-repository) does the latter for your repository, and the installer moves or deletes the directory when you [choose so](INSTALL.md#questions). Every file in it is optional. The files can be symlinks, for example to your [dotfiles repository](INSTALL.md#dotfiles-repository). Where the directories are, and when each file loads, is in [STRUCTURE.md](STRUCTURE.md).
 
 ```
 ~/.config/zconfig/
-├── zconfig.zsh     # Settings: ZSH_* flags, ZSH_LOCALE
+├── zconfig.zsh     # Settings: the ZSH_* variables
 ├── zshenv.zsh      # Environment of every shell
 ├── zshrc.zsh       # Interactive shells
 ├── zlogin.zsh      # Login shells
@@ -68,7 +68,7 @@ After the change, open a new terminal: `reload` would keep the old values of `zc
 
 | File | Loaded | Use it for |
 |------|--------|------------|
-| `zconfig.zsh` | Every shell, in `.zshenv`, before the defaults of `inc/zconfig.zsh` | [Configuration variables](../README.md#configuration-variables): `ZSH_*` flags, `ZSH_LOCALE` |
+| `zconfig.zsh` | Every shell, in `.zshenv`, before the defaults of `inc/zconfig.zsh` | [Configuration variables](../README.md#configuration-variables): `ZSH_*` |
 | `zshenv.zsh` | Every shell, at the end of `.zshenv` | `export` and `path`, which scripts need too, e.g. `EDITOR` |
 | `zshrc.zsh` | Interactive shells, at the end of `.zshrc` | Aliases, `setopt`, `bindkey`, `hash -d`; they take precedence over zconfig's |
 | `zlogin.zsh` | Login shells, at the end of `.zlogin` | Actions after login |
@@ -83,9 +83,22 @@ ZSH_DEBUG=${ZSH_DEBUG:-0}
 ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}
 ```
 
-The installer creates this file with `ZSH_LOCALE` when you choose a locale, and only if the file does not exist yet (see [INSTALL.md](INSTALL.md#locale)).
+The locale and the timezone are described [below](#locale-and-timezone).
 
 **`zshenv.zsh`** can change `path`. On macOS, login shells put the directories of zconfig first again after `path_helper`, so a directory added here stays in `PATH`, after them.
+
+### Locale and Timezone
+
+Messages are always in English. `ZSH_LOCALE` in `zconfig.zsh` chooses the regional formats (dates, numbers, sorting), and `ZSH_TIMEZONE` the timezone:
+
+```zsh
+ZSH_LOCALE=${ZSH_LOCALE:-pl_PL.UTF-8}
+ZSH_TIMEZONE=${ZSH_TIMEZONE:-Europe/Warsaw}
+```
+
+On Debian and Ubuntu, these also need a change in the system: the locale must be generated, and the timezone is that of the whole system. `zdotfiles`, `zconfig link`, `zconfig config` and `zupdate` make it, when the system differs from the file, after a line that says what changes; `sudo` may then ask for your password. The default locale of the system stays as it is. A wrong value, or a system that cannot be changed (e.g. a container without systemd), gives a warning, and the command goes on. `zcheck` and `zupdate -c` only report a difference, and the start of a shell never checks it.
+
+On macOS, nothing is changed or reported: `ZSH_TIMEZONE` does nothing there. `zinfo` shows the timezone of the system on both.
 
 ### Changes by Installers
 

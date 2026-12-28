@@ -13,7 +13,7 @@ local -A _fn=(
 
             By default shows section summaries with errors and warnings.
             Use -v/--verbose for detailed per-item output."
-    [version]="0.3.1"
+    [version]="0.4.0"
     [created]="2026-02-08"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -211,6 +211,18 @@ else
     printi "No user configuration ($REPLY does not exist)"
     printi "Create it with ${g}zconfig init${x} (see ${g}zdoc user${x})"
 fi
+fi
+
+# The timezone and locale of the settings; zupdate and zconfig put them in place
+if (( show_all && ${+functions[_check_system_settings]} )); then
+    if _check_system_settings; then
+        is_debian_based && _ok "The system has the timezone and locale of your settings"
+    else
+        local _message
+        for _message in "${reply[@]}"; do
+            _warn "$_message"
+        done
+    fi
 fi
 
 ## 4. Syntax Check
