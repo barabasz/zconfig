@@ -136,6 +136,24 @@ _in_home "git clone -q $origin main; git -C main worktree add -q -b wt $zdir; cd
 out=$(_in 'no\n')
 assert_eq "${out##*$'\n'}" "rc=1" "worktree with local work"
 assert_ok test -e $zdir/new
+# Another worktree of the installation loses its repository, so it counts as work
+_in_home "$old; git -C $zdir worktree add -q -b wt '$home/my wt'; git -C $zdir worktree add -q -b gone $home/gone; rm -rf $home/gone"
+out=$(_in 'no\n')
+assert_eq "${out##*$'\n'}" "rc=1" "another worktree, no"
+assert_ok _has "$out" "worktree ${home:A}/my wt" "worktree remove"
+assert_fail _has "$out" "${home:A}/gone"
+assert_fail _has "$out" "worktree ${zdir:A}"$'\n'
+assert_eq "$(git -C "$home/my wt" rev-parse --abbrev-ref HEAD)" wt "another worktree, no: it still works"
+out=$(_in 'yes\n')
+assert_eq "${out##*$'\n'}" "rc=0" "another worktree, yes"
+_in_home "$old"
+out=$(_in 'yes\n' HOOK='install_omp() { git -C "$ZCONFIG_DIR" worktree add -q -b wt "$HOME/late wt"; }')
+assert_eq "${out##*$'\n'}" "rc=1" "a worktree after the question"
+assert_ok _has "$out" "/late wt"
+# One without files is no reason to ask
+_in_home "$old; git -C $zdir worktree add -q -b gone $home/gone; rm -rf $home/gone"
+out=$(_in '')
+assert_eq "${out##*$'\n'}" "rc=0" "a prunable worktree"
 # Work that appears after the answer stops the replacement; changed contents do not
 _in_home "$old; print x > .local/share/zconfig/one"
 out=$(_in 'yes\n' HOOK='install_omp() { echo y > "$ZCONFIG_DIR/two"; }')

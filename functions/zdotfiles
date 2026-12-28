@@ -15,7 +15,7 @@ local -A _fn=(
             already is used too, instead of a new one.
             A private GitHub repository needs ${c}gh${x}: when the plain clone fails,
             ${c}gh auth login${x} is started if needed and the clone is repeated."
-    [version]="1.3.0"
+    [version]="1.3.1"
     [created]="2026-11-07"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -144,6 +144,13 @@ _zdots_find_clone() {
     REPLY=$clone
 }
 
+# Whether a path lies in another git repository, e.g. when ~/.config is one of its
+# own: a link made there would change that repository
+# Usage: _zdots_is_foreign <path>
+_zdots_is_foreign() {
+    get_git_root $1 >/dev/null && [[ $REPLY != ${DOTSDIR:A} ]]
+}
+
 # Link the user's settings from the repository, with the questions of zconfig link
 # Usage: _zdots_settings
 # Returns: 0 linked, or there are none in the repository, 1 not linked
@@ -176,6 +183,10 @@ _zdots_settings() {
             printi "Move it away in that repository yourself, then run $link_cmd"
             return 1
         fi
+    elif _zdots_is_foreign $ZCONFDIR; then
+        printw "The repository is ready, but your settings are not linked: $conf_label would be in another git repository."
+        printi "To link them there anyway, run $link_cmd"
+        return 1
     fi
     (( ${+functions[zconfig]} )) || autoload -Uz zconfig
     zconfig link $source && return 0
@@ -200,9 +211,9 @@ _zdots_settings() {
 # Returns: 0 success, also when something is skipped, 1 an error (reported)
 _zdots_tools() {
     local tool link source
-    local -a ready=() busy=() places=() connected=() done_tools=() errors=() commands_later=()
+    local -a ready=() busy=() places=() connected=() foreign=() done_tools=() errors=() commands_later=()
     local -A recipe
-    local -i has_files inside
+    local -i has_files inside outside
     if (( ! ${+commands[dasel]} )); then
         printw "The configuration of your programs is not linked, because dasel is not installed."
         printi "Install it with ${g}brew install dasel${x}, then use ${g}zapp link <app>${x}"
@@ -221,17 +232,19 @@ _zdots_tools() {
             continue
         fi
         is_recipe_supported && get_recipe_links >/dev/null || continue
-        has_files=0 inside=0
+        has_files=0 inside=0 outside=0
         local -a tool_places=()
         for link source in "${reply[@]}"; do
             is_in_dotfiles $link && inside=1
             get_recipe_link_state $source $link >/dev/null
             [[ $REPLY == "no source" ]] && continue
             has_files=1
-            [[ $REPLY == (linked|missing) ]] && continue
-            # Made by gh auth login of this run, with its default settings
-            (( gh_config_new )) && [[ $REPLY == file && $link == $gh_config ]] && continue
+            [[ $REPLY == linked ]] && continue
             source=$REPLY
+            _zdots_is_foreign $link && outside=1
+            [[ $source == missing ]] && continue
+            # Made by gh auth login of this run, with its default settings
+            (( gh_config_new )) && [[ $source == file && $link == $gh_config ]] && continue
             if [[ $source == "other link" ]]; then
                 get_tilde_path ${reply[2]} >/dev/null
                 source="link to $REPLY"
@@ -243,6 +256,8 @@ _zdots_tools() {
         if (( inside )); then
             # A parent folder is linked, so the files are in use already
             connected+=($tool)
+        elif (( outside )); then
+            foreign+=($tool)
         elif (( ${#tool_places} )); then
             busy+=($tool) places+=("${tool_places[@]}")
         else
@@ -271,6 +286,11 @@ _zdots_tools() {
 
     (( ${#done_tools} )) && prints "Linked: ${(j:, :)done_tools}"
     (( ${#connected} )) && printi "In use from your dotfiles already: ${(j:, :)connected}"
+    if (( ${#foreign} )); then
+        commands_later=("zapp link "${^foreign})
+        printw "Not linked, because the links would be in another git repository: ${(j:, :)foreign}"
+        printi "To link them there anyway: ${(j:, :)commands_later}"
+    fi
     if (( ${#busy} )); then
         commands_later=("zapp link "${^busy})
         printi "Skipped: ${(j:, :)busy}. To link them later: ${(j:, :)commands_later}"

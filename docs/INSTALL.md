@@ -43,7 +43,7 @@ Then, if you keep your configuration in a repository, connect it with one comman
 
 Every question comes at the beginning, before the first change in the system, and then the installer works on its own. On a clean machine the only one is the password for `sudo`; on macOS only if Homebrew is missing or the default shell is not zsh.
 
-- **Local work in the old code directory:** uncommitted changes, unpushed commits or stashes are listed, and are lost only after you type `yes`. Work that appears after the answer stops the installer.
+- **Local work in the old code directory:** uncommitted changes, unpushed commits, stashes, and other worktrees of its repository are listed, and are lost (a worktree is cut off from the repository) only after you type `yes`. Work that appears after the answer stops the installer.
 - **Your settings in `~/.config/zconfig`:** a directory can be kept (the default), moved to `~/.config/zconfig.bak-<YYYY-MM-DD>` or deleted, and a link can be kept (the default) or removed, never its target. This is done at the very end, after a successful installation. Settings that belong to a git repository, and all settings when there is no terminal, are kept without a question.
 
 Exceptions, which may need you later: `sudo` that has to be set up with the root password, the Xcode Command Line Tools on macOS, and a machine without `git`, where the question about local work comes before the replacement. With `INTERACTIVE=1`, the installer also asks before single steps.
@@ -122,7 +122,7 @@ zdotfiles owner/repo ~/GitHub/config
 
 Without the folder, `zdotfiles` still finds a clone of the same repository that `~/.config/zconfig` is linked from, when there is no `~/.dotfiles` yet: it makes `~/.dotfiles` a link to that clone, and leads the link of your settings through it.
 
-`zdotfiles` can be run again at any time: it skips what is done, for example after a failure, and never changes another repository or folder that is in the way. A private GitHub repository is handled too: when the plain clone fails, `zdotfiles` runs `gh auth login` if needed, which also works on a server without a browser, and lets `git` use that login later.
+`zdotfiles` can be run again at any time: it skips what is done, for example after a failure, and never changes another repository or folder that is in the way. When `~/.config` (or the place of a single link) belongs to another repository, nothing is linked there, and the `zconfig link` and `zapp link` commands that would do it are shown. A private GitHub repository is handled too: when the plain clone fails, `zdotfiles` runs `gh auth login` if needed, which also works on a server without a browser, and lets `git` use that login later.
 
 A program whose whole folder is linked writes its files straight to the repository. Put its state and cache in `.gitignore`, so that `zupdate -S` ([Updating](#updating)) does not commit them.
 

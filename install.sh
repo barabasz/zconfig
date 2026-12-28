@@ -27,7 +27,7 @@
 
 ## Configuration
 
-SCRIPT_VERSION="0.12.2"
+SCRIPT_VERSION="0.12.3"
 SCRIPT_DATE="2026-12-28"
 ZCONFIG_REPO="https://github.com/barabasz/zconfig.git"
 ZSHENV_LINK="$HOME/.zshenv"
@@ -1357,7 +1357,8 @@ check_target_dir() {
 }
 
 # List what exists only in the old code directory, one item per line: "file" and
-# the path, "commit" or "stash" and the hash with the title
+# the path, "commit" or "stash" and the hash with the title, "worktree" and the
+# path of another worktree, whose index and history are in this .git
 list_local_work() {
     is_git_dir "$ZCONFIG_DIR" || return 0
     local files
@@ -1370,6 +1371,14 @@ list_local_work() {
     # Commits that are on no remote
     git -C "$ZCONFIG_DIR" log --format='commit %h %s' HEAD --branches --not --remotes 2>/dev/null
     git -C "$ZCONFIG_DIR" stash list --format='stash %h %s' 2>/dev/null
+    # The first entry is the code directory itself; a prunable one has no files
+    if [[ -d "$ZCONFIG_DIR/.git" ]]; then
+        git -C "$ZCONFIG_DIR" worktree list --porcelain 2>/dev/null | awk '
+            function flush() { if (entry != "" && count > 1) print entry; entry = "" }
+            /^worktree / { flush(); count++; entry = $0 }
+            /^prunable/ { entry = "" }
+            END { flush() }'
+    fi
     return 0
 }
 
@@ -1380,7 +1389,7 @@ ask_local_work() {
     WORK_CHECKED=1
     [[ -z "$WORK_LIST" ]] && return 0
 
-    print_error "Uncommitted changes, unpushed commits or stashes detected!"
+    print_error "Uncommitted changes, unpushed commits, stashes or other worktrees detected!"
     print_warning "The existing installation in $c$ZCONFIG_DIR$x has work that is nowhere else:"
     printf "\n"
     printf '%s\n' "$WORK_LIST" | head -20 | sed 's/^/  /'
@@ -1390,13 +1399,19 @@ ask_local_work() {
     printf "\n"
     print_warning "Continuing will permanently delete it!"
 
-    local response=""
+    local response="" worktrees=0
+    if printf '%s\n' "$WORK_LIST" | grep -q '^worktree '; then
+        worktrees=1
+        print_warning "The other worktrees will stay, but without their repository: git will not work in them!"
+    fi
     printf "${r}!${x} Are you sure you want to continue and lose this work? [yes/NO] "
     read -r response
     if [[ "$response" != "yes" ]]; then
         printf "\n"
         print_info "Installation cancelled. Your work is safe."
         print_info "Commit and push it first: ${g}cd $ZCONFIG_DIR && git add -A && git commit && git push${x}"
+        [[ "$worktrees" == 1 ]] &&
+            print_info "When the work of a worktree is saved too, remove it: ${g}git -C $ZCONFIG_DIR worktree remove <path>${x}"
         return 1
     fi
     print_warning "Proceeding despite local work..."

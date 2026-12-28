@@ -269,6 +269,12 @@ assert_eq "$(print -rl -- $dots/zconfig*(N:t))" "zconfig" "no backup in the repo
 ## Settings in another repository are never moved or replaced
 _zd_home
 git init -q $HOME/.config
+# Not even when there are no settings yet
+out=$(_zd $full)
+assert_eq "${out##*rc=}" 1 "missing settings in another repository"
+assert_ok _has "$out" "would be in another git repository" "zconfig link ~/.dotfiles/zconfig"
+assert_fail test -L $conf
+assert_eq "$(git -C $HOME/.config status --porcelain)" "" "missing settings: the other repository stays clean"
 mkdir $conf
 print mine > $conf/zshrc.zsh
 out=$(_zd_tty y $full)
@@ -514,6 +520,22 @@ out=$(_zd_real $repo $HOME/config)
 assert_eq "${out##*$'\n'}" "rc=0" "a linked parent folder"
 assert_ok _has "$out" "In use from your dotfiles already: gh"
 assert_eq "$($real_git -C $HOME/config status --porcelain)" "" "a linked parent folder: the repository"
+
+## ~/.config in another repository: no link is made there, only the commands are shown
+_zd_home
+$real_git init -q $HOME/.config
+out=$(_zd_real $repo)
+assert_eq "${out##*$'\n'}:$(_zd_links)" "rc=0:" "~/.config in another repository"
+assert_ok _has "$out" "in another git repository: bat, gh, htop, yazi" "zapp link bat, zapp link gh"
+assert_eq "$($real_git -C $HOME/.config status --porcelain)" "" "the other repository stays clean"
+# Only the program whose place is there is left out, and zapp link still works
+_zd_home
+mkdir $HOME/.config/gh
+$real_git init -q $HOME/.config/gh
+out=$(_zd_real $repo)
+assert_eq "${out##*$'\n'}:$(_zd_links)" "rc=0:bat htop yazi" "one program in another repository"
+( path=($sandbox/first $path); autoload -Uz zapp lns; zapp --quiet link gh ) &>/dev/null
+assert_eq "$(_zd_links)" "bat htop yazi gh/config.yml" "zapp link there, when asked"
 
 ## An error with one program does not stop the others
 _zd_recipe htop '"setup": {"run": {"command": "false", "when": "linked"}}'
