@@ -72,7 +72,10 @@ alias ytdl='yt-dlp'
 (( ${+commands[7zz]} )) && alias 7z='7zz'
 
 # bat -> cat
-(( ${+commands[bat]} )) && alias bat='bat -n' cat='bat'
+# cat is plain (-pp: no line numbers, no pager), so that a heredoc or a redirection
+# to a file gets exactly what cat would write; still colored on a terminal.
+# "command" keeps cat from expanding through the bat alias to bat -n -pp.
+(( ${+commands[bat]} )) && alias bat='bat -n' cat='command bat -pp'
 
 # cal: three months (-m takes a month in BSD cal, so it must not be used here)
 (( ${+commands[cal]} )) && alias cal='cal -3'
