@@ -69,7 +69,7 @@ unset -f _zconfig_setup_path 2>/dev/null
 if [[ -r $ZCONFDIR/zshrc.zsh ]]; then
     zfile_track_start "$ZCONFDIR/zshrc.zsh"
     source "$ZCONFDIR/zshrc.zsh"
-    zfile_track_end "$ZCONFDIR/zshrc.zsh"
+    zfile_track_end "$ZCONFDIR/zshrc.zsh" $status
 fi
 
 # Shell files tracking - keep at the end

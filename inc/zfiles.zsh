@@ -29,10 +29,13 @@ zfile_track_start() {
 zfile_track_start ${0:A}
 
 # End tracking a sourced file
+# The optional second argument is the status of source: 126 means a syntax error,
+# so the file stays marked as not loaded to the end. Any other status is only that
+# of the last command in the file.
 zfile_track_end() {
     [[ -o interactive ]] || return 0
     local filepath=$1
-    ZFILES[$filepath]=1
+    (( ${2:-0} == 126 )) || ZFILES[$filepath]=1
     ZFILES_TIME[$filepath]=$(( (EPOCHREALTIME - ZFILES_START[$filepath]) * 1000 ))
     (( ZSH_ZFILE_DEBUG == 1 )) || return 0
     zfile_dir $filepath

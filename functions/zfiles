@@ -8,8 +8,9 @@ local -A _fn=(
     [desc]="Displays all sourced shell files in load order, showing their status
             (success/failure), load time in milliseconds, and source directory.
             Files of the user, from \$ZCONFDIR, have the directory 'user' or 'user/<subdir>'.
-            Color-coded by load time: green (<1ms), white (1-5ms), yellow (5-10ms), red (>10ms)."
-    [version]="0.10.1"
+            Color-coded by load time: green (<1ms), white (1-5ms), yellow (5-10ms), red (>10ms).
+            Returns 1 when a file did not load to the end, e.g. one with a syntax error."
+    [version]="0.10.2"
     [created]="2024-06-15"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -94,4 +95,5 @@ printf "${y}%$(( width + 5 + name_width ))s%6.2f ms  %s$x\n" "" "$REPLY" "total"
 if (( errors > 0 )); then
     print ""
     printe "$errors file(s) failed to load"
+    return 1
 fi

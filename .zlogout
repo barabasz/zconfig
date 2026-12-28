@@ -7,5 +7,5 @@
 if [[ -r $ZCONFDIR/zlogout.zsh ]]; then
     zfile_track_start "$ZCONFDIR/zlogout.zsh"
     source "$ZCONFDIR/zlogout.zsh"
-    zfile_track_end "$ZCONFDIR/zlogout.zsh"
+    zfile_track_end "$ZCONFDIR/zlogout.zsh" $status
 fi

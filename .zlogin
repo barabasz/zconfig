@@ -15,7 +15,7 @@ unset d # set by zsh
 if [[ -r $ZCONFDIR/zlogin.zsh ]]; then
     zfile_track_start "$ZCONFDIR/zlogin.zsh"
     source "$ZCONFDIR/zlogin.zsh"
-    zfile_track_end "$ZCONFDIR/zlogin.zsh"
+    zfile_track_end "$ZCONFDIR/zlogin.zsh" $status
 fi
 
 # Shell files tracking - keep at the end

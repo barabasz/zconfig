@@ -22,7 +22,9 @@ is_debug() {
 
 # Source all .zsh files in a directory (alphabetical order)
 # A missing directory is not an error. With -t, each file is tracked by
-# zfile_track_start/end, for files without their own tracking calls ($ZCONFDIR).
+# zfile_track_start/end, for files without their own tracking calls ($ZCONFDIR),
+# and fails only with a syntax error (126): these files may end with any status,
+# e.g. that of "[[ -f x ]] && source x".
 # Usage: source_zsh_dir [-t] <dir>
 # Returns: 0 success, 1 any file failed to source, 2 invalid usage
 source_zsh_dir() {
@@ -30,12 +32,17 @@ source_zsh_dir() {
     zparseopts -D t=track_opt
     (( ARGC == 1 )) || return 2
     local f
-    local -i failed=0 track=${#track_opt}
+    local -i failed=0 track=${#track_opt} rc
     # -. : regular files, following symlinks (symlinked configs are sourced too)
     for f in $1/*.zsh(N-.); do
         (( track )) && zfile_track_start $f
-        source "$f" || (( failed++ ))
-        (( track )) && zfile_track_end $f
+        source "$f"
+        rc=$status
+        if (( track )); then
+            zfile_track_end $f $rc
+            (( rc == 126 )) || rc=0
+        fi
+        (( rc == 0 )) || (( failed++ ))
     done
     (( failed == 0 ))
 }

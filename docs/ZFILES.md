@@ -5,7 +5,7 @@ Part of [zconfig](../README.md) documentation. A system to monitor sourced files
 ## Global Variables
 
 ```zsh
-typeset -A ZFILES          # filepath → status (0=loading, 1=loaded)
+typeset -A ZFILES          # filepath → status (0=loading, or not loaded to the end, 1=loaded)
 typeset -A ZFILES_TIME     # filepath → load time in ms
 typeset -A ZFILES_START    # filepath → start time (EPOCHREALTIME)
 typeset -a ZFILES_ORDER    # array of filepaths in load order
@@ -16,7 +16,10 @@ typeset -a ZFILES_ORDER    # array of filepaths in load order
 ```zsh
 zfile_track_start ${0:A}   # Start tracking (top of file)
 zfile_track_end ${0:A}     # End tracking (bottom of file)
+zfile_track_end <file> $status  # The same, right after `source <file>`
 ```
+
+With the status of `source`, a file with a syntax error (126) keeps the status 0, so `zfiles` and `zconfig status` show it as not loaded; its time is recorded all the same. Any other status is not an error: a file that ends with `[[ -f x ]] && source x` returns 1 although it has loaded.
 
 Tracking works in interactive shells only. Which files use it, and the file templates, are described in [GUIDELINES.md](GUIDELINES.md#file-types-and-their-rules). The files of the user in `$ZCONFDIR` need no tracking calls: zconfig tracks them when it loads them ([USER.md](USER.md)).
 
@@ -52,6 +55,7 @@ Example output:
                                                 80.39 ms  total
 ```
 
+- **The status** of a file that did not load to the end is `✗`, and `zfiles` then returns 1.
 - **The name column** is as wide as the longest name with its indent, so the times and directories stay in line.
 - **The total** is the sum of the startup files (`.zshenv`, `.zshrc`, ...) only, as each of them includes the files it sources. `zinfo` shows the same value as `startup` ([INSTALL.md](INSTALL.md#describing-the-installation)); both use `get_startup_time`.
 - **Times** follow `LC_NUMERIC`, e.g. `0,24 ms` in a Polish locale.

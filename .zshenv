@@ -23,7 +23,7 @@ source "$ZDOTDIR/inc/dirs.zsh"
 if [[ -r $ZCONFDIR/zconfig.zsh ]]; then
     zfile_track_start "$ZCONFDIR/zconfig.zsh"
     source "$ZCONFDIR/zconfig.zsh"
-    zfile_track_end "$ZCONFDIR/zconfig.zsh"
+    zfile_track_end "$ZCONFDIR/zconfig.zsh" $status
 fi
 
 # zconfig framework configuration (defaults for what the user did not set)
@@ -45,7 +45,7 @@ source "$ZSH_INC_DIR/locales.zsh"
 if [[ -r $ZCONFDIR/zshenv.zsh ]]; then
     zfile_track_start "$ZCONFDIR/zshenv.zsh"
     source "$ZCONFDIR/zshenv.zsh"
-    zfile_track_end "$ZCONFDIR/zshenv.zsh"
+    zfile_track_end "$ZCONFDIR/zshenv.zsh" $status
 fi
 
 # Shell files tracking - keep at the end

@@ -91,6 +91,36 @@ assert_eq "$(env -i HOME=$zhome PATH=$PATH TERM=dumb ZSH_LOAD_PLUGINS=0 ZSH_AUTO
     "unset 0" "user directories follow the ZSH_LOAD_* flags"
 rm -rf $ucfg
 
+## A file of the user with a syntax error is not shown as loaded, one that ends with 1 is
+
+mkdir -p $ucfg/lib $ucfg/apps
+local bad_file bad_out
+# zlogout.zsh is read when the shell exits, so a trap of that moment shows its state
+local bad_check='zfiles >/dev/null; print -r -- "rc=$status"; reload_zconfig -q >/dev/null; print -r -- "reload=$status"
+    zshexit() { local f; for f in ${(k)ZFILES}; do [[ $f == $ZCONFDIR/* ]] && print -r -- "${f:t}=$ZFILES[$f],${+ZFILES_TIME[$f]}"; done }'
+# Usage: _user_run   The state of every user file, in a login shell
+_user_run() {
+    env -i HOME=$zhome PATH=$PATH TERM=dumb ZSH_LOAD_PLUGINS=0 ZSH_AUTOCOMPILE=0 ZSH_LOAD_COMPLETION=0 \
+        zsh -lic $bad_check 2>/dev/null
+}
+for bad_file in zconfig zshenv zshrc zlogin zlogout lib/u apps/u; do
+    print -r -- '[[ -f /nonexistent ]] && true' > $ucfg/$bad_file.zsh
+done
+bad_out=$(_user_run)
+assert_eq "${(j: :)${(@o)${(f)bad_out}}}" \
+    "rc=0 reload=0 u.zsh=1,1 u.zsh=1,1 zconfig.zsh=1,1 zlogin.zsh=1,1 zlogout.zsh=1,1 zshenv.zsh=1,1 zshrc.zsh=1,1" "user files that end with 1"
+for bad_file in zconfig zshenv zshrc zlogin zlogout lib/u apps/u; do
+    print -r -- 'if [[' > $ucfg/$bad_file.zsh
+done
+bad_out=$(_user_run)
+assert_eq "${(j: :)${(@o)${(f)bad_out}}}" \
+    "rc=1 reload=1 u.zsh=0,1 u.zsh=0,1 zconfig.zsh=0,1 zlogin.zsh=0,1 zlogout.zsh=0,1 zshenv.zsh=0,1 zshrc.zsh=0,1" "user files with a syntax error"
+bad_out=$(env -i HOME=$zhome PATH=$PATH TERM=dumb ZSH_LOAD_PLUGINS=0 ZSH_AUTOCOMPILE=0 ZSH_LOAD_COMPLETION=0 \
+    zsh -ic 'zconfig status' 2>/dev/null)
+assert_eq "${#${(@M)${(@f)bad_out}:#*(zconfig|zshenv|zshrc).zsh*not loaded*did not finish loading*}}" 3 "zconfig status names them"
+unfunction _user_run
+rm -rf $ucfg
+
 ## TMPDIR without ~/.local/tmp: an interactive shell creates it, others do without
 
 local tmp_home=$sandbox/tmp-home
