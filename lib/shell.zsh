@@ -256,16 +256,18 @@ reload_zconfig() {
     fi
 
     if (( ZSH_LOAD_USER_FUNCS )) && [[ -d $ZSH_FUNCS_DIR ]]; then
-        # Same selection as autoload_dir in .zshrc: not hidden, not private (_*);
-        # fpath decides which file a name shared by both directories comes from
+        # Same selection as autoload_dir: not hidden, not private (_*)
         names=($ZSH_FUNCS_DIR/[^_.]*(N.:t))
         [[ -n ${ZCONFDIR:-} ]] && names+=($ZCONFDIR/functions/[^_.]*(N-.:t))
         names=(${(u)names:#*.zwc})
         for name in $names; do
             # Safe even for the running function: it finishes with its old body
             (( ${+functions[$name]} )) && unfunction $name
-            autoload -Uz $name
         done
+        # The same calls as in .zshrc: they also add a directory of the user made
+        # since then to fpath, whose order decides where a shared name comes from
+        autoload_dir "$ZSH_FUNCS_DIR"
+        [[ -n ${ZCONFDIR:-} ]] && autoload_dir -a "$ZSH_FUNCS_DIR" "$ZCONFDIR/functions"
     fi
 
     if (( failed )); then

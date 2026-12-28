@@ -79,6 +79,18 @@ reload_zconfig -q
 assert_eq "$(rl_ulib) $(rlufunc) $(rlfunc)" "ulib2 ufunc2 v3" "user lib and functions reloaded"
 fpath=(${fpath:#$ZCONFDIR/functions})
 rm -rf $ZCONFDIR
+
+## The first user function of a running shell: its directory is not in fpath yet
+mkdir -p $ZCONFDIR/functions
+print -r -- 'print first' > $ZCONFDIR/functions/rlfirst
+print -r -- 'print hijacked' > $ZCONFDIR/functions/rlfunc
+reload_zconfig -q
+reload_zconfig -q
+assert_eq "$(rlfirst 2>&1) $(rlfunc)" "first v3" "first user function, and zconfig's name wins"
+assert_eq "${#${(@M)fpath:#$ZCONFDIR/functions}} ${#${(@M)fpath:#$ZSH_FUNCS_DIR}}" "1 1" "no duplicates in fpath"
+unfunction rlfirst
+fpath=(${fpath:#$ZCONFDIR/functions})
+rm -rf $ZCONFDIR
 typeset -g ZCONFDIR=$saved_zconfdir
 
 ## The running function may reload itself and finishes with its old body
