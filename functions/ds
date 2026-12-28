@@ -1,0 +1,54 @@
+# Part of zconfig · https://github.com/barabasz/zconfig · MIT License
+#
+# Show subdirectories with their sizes
+# Use 'ds --help' for more information.
+
+local -A _fn=(
+    [info]="Show subdirectories with their sizes"
+    [desc]="Lists the direct subdirectories of a directory, also hidden ones,
+            from the largest, with the disk space each one takes."
+    [version]="0.1.0"
+    [created]="2026-12-28"
+    [modified]="2026-12-28"
+    [license]="MIT"
+    [author]="Andrzej Barabasz"
+    [required]="du"
+    [notes]="Symbolic links to directories are not followed."
+)
+
+local -a _fn_args=(
+    "dir|Directory to look in (default: current)|o"
+)
+
+local -a _fn_examples=(
+    "ds|Subdirectories of the current directory"
+    "ds ~/Library|Subdirectories of ~/Library"
+)
+
+local -A opts=() args=()
+_fn_init "$@" || return $REPLY
+
+local dir=${args[dir]:-.}
+if [[ ! -d $dir ]]; then
+    printe "Not a directory: $dir"
+    return 1
+fi
+
+local -a subdirs=($dir/*(ND/))
+if (( ! ${#subdirs} )); then
+    printi "No subdirectories."
+    return 0
+fi
+
+local -a lines
+lines=("${(@f)$(du -sk -- $subdirs 2>/dev/null)}")
+local -i du_status=status
+
+local line
+for line in ${(On)lines}; do
+    format_bytes $(( ${line%%$'\t'*} * 1024 )) >/dev/null
+    print -r -- "${(l:11:)REPLY}  ${c}${${line#*$'\t'}:t}${x}"
+done
+
+(( du_status == 0 )) || printw "Some directories could not be read, so their sizes are too small."
+return 0

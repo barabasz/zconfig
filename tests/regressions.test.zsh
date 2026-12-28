@@ -485,15 +485,6 @@ assert_eq "${(j: :)lines[1,at-1]}" "${(j: :)lines[at+1,-1]}" "get_shell_options:
 assert_eq "${lines[(r)globdots]}" "globdots" "get_shell_options: globdots listed"
 assert_eq "$(print -l $tmp/tmpprefix/*(DN))" "" "get_shell_options leaves no temporary file"
 
-## cat with bat: plain (-pp), never the line numbers of the bat alias
-mkdir -p $tmp/batbin
-print -r -- '#!/bin/sh
-printf "args:%s\n" "$*"' > $tmp/batbin/bat
-chmod +x $tmp/batbin/bat
-out=$(PATH=$tmp/batbin:$PATH zsh -fc "source ${(q)REPO_DIR}/tests/run.zsh --lib-only
-    source ${(q)REPO_DIR}/inc/aliases.zsh; eval 'cat f; bat f'" 2>&1)
-assert_eq "$out" $'args:-pp f\nargs:-n f' "cat runs bat -pp, bat keeps -n"
-
 ## lns never overwrites an earlier backup
 autoload -Uz lns rename-fonts zupdate urlinfo
 local keep=$(mktemp -d)

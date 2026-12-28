@@ -93,6 +93,14 @@ Programs such as `conda init` or `rustup` add lines to `${ZDOTDIR:-$HOME}/.zshrc
 
 `zcheck` reports both cases and names the user file for each. Move the added lines there, then restore the files of zconfig with `git -C $ZDOTDIR checkout -- <file>`.
 
+### Aliases
+
+An alias in `zshrc.zsh` replaces one of zconfig ([ALIASES.md](ALIASES.md)) with the same name, and `unalias <name>` removes one. `alias_if` defines an alias only when its program is installed, so the same file works on every machine:
+
+```zsh
+alias_if code vsc='code'
+```
+
 ## Extensions
 
 Each directory is loaded right after the matching directory of zconfig, and follows the same flags (see [README.md](../README.md#configuration-variables)):

@@ -168,6 +168,18 @@ Plugins are cloned to `$ZSH_PLUGINS_DATA_DIR/<name>/`, outside the repository; `
 1. Create `inc/{purpose}.zsh`, using the `lib/` file template above
 2. Source it in `.zshenv` or `.zshrc`
 
+### Aliases (`inc/aliases.zsh`)
+
+1. Write one alias per line, in the matching section, with a description at the end:
+   ```zsh
+   alias_if nvim view='nvim -R' # Neovim, read-only
+   ```
+   - Use `alias_if` when the program may be missing; plain `alias` only for builtins, zconfig commands and tools present on every system
+   - An alias that needs an integration belongs in the file of that application in `apps/` (e.g. `cd` in `apps/zoxide.zsh`), behind `ZSH_LOAD_ALIASES`
+2. An alias that hides a standard command must accept its common options. If it cannot, put a function with a name of its own in `lib/aliases.zsh` and point the alias to it
+3. Keep personal shortcuts out: they belong in `$ZCONFDIR/zshrc.zsh` ([USER.md](USER.md#aliases))
+4. Regenerate the list: `zsh scripts/aliases-md.zsh` (CI fails when `docs/ALIASES.md` is out of date)
+
 ## Performance
 
 - Measure startup: `zspeed`, `zfiles`

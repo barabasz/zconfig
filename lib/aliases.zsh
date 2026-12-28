@@ -1,0 +1,113 @@
+#!/bin/zsh
+# Part of zconfig · https://github.com/barabasz/zconfig · MIT License
+#
+# Shell files tracking - keep at the top
+zfile_track_start ${0:A}
+
+##
+# Functions behind the aliases of inc/aliases.zsh
+# A function that replaces a standard command has a name of its own, and only an
+# alias points to it: a function named ls or cat would also change what lib/,
+# plugins and completion get from these commands.
+##
+
+## Defining aliases
+
+# Define aliases only if the command they need is installed
+# Usage: alias_if <command> <name=value>...
+# Example: alias_if nvim vi='nvim' vim='nvim'
+# Returns: 0 success, 1 command not installed, 2 invalid usage
+alias_if() {
+    (( ARGC >= 2 )) || return 2
+    (( ${+commands[$1]} )) || return 1
+    builtin alias -- "${@:2}"
+}
+
+## Replacements of standard commands
+
+# Show files with bat on a terminal, otherwise run the real cat
+# With an option, or when the output or input is redirected, the result is exactly
+# what cat gives, so scripts and heredocs pasted into the terminal work.
+# Usage: bat_cat [cat options] [file]...
+# Returns: exit code of bat or cat
+bat_cat() {
+    if [[ -t 1 ]] && (( ARGC && ! ${#${(M)argv:#-*}} )); then
+        command bat -pp "$@"
+    else
+        command cat "$@"
+    fi
+}
+
+# List files with eza on a terminal, otherwise run the real ls
+# The common options of ls (aAdFhilrRSt1) are translated, because some mean
+# something else in eza (-t, -S). Other short options go to the real ls, and with
+# a long option the whole command line goes to eza as it is.
+# Usage: eza_ls [ls options | eza options] [file]...
+# Returns: exit code of eza or ls
+eza_ls() {
+    [[ -t 1 ]] || { command ls "$@"; return }
+    setopt localoptions extendedglob
+    local -a flags files
+    local arg sort=""
+    local -i reverse=0 only_files=0
+    for arg; do
+        if (( only_files )) || [[ $arg != -?* ]]; then
+            files+=("$arg")
+        elif [[ $arg == -- ]]; then
+            only_files=1
+        elif [[ $arg == --* ]]; then
+            command eza --icons --group-directories-first "$@"
+            return
+        elif [[ $arg == -[aAdFhilrRSt1]## ]]; then
+            [[ $arg == *[aA]* ]] && flags+=(--all)
+            [[ $arg == *d* ]] && flags+=(-d)
+            [[ $arg == *F* ]] && flags+=(--classify)
+            [[ $arg == *i* ]] && flags+=(--inode)
+            [[ $arg == *l* ]] && flags+=(--long)
+            [[ $arg == *R* ]] && flags+=(--recurse)
+            [[ $arg == *1* ]] && flags+=(--oneline)
+            [[ $arg == *S* ]] && sort=size
+            [[ $arg == *t* ]] && sort=modified
+            [[ $arg == *r* ]] && reverse=1
+        else
+            command ls "$@"
+            return
+        fi
+    done
+    if [[ -n $sort ]]; then
+        # ls puts the newest and the largest first, eza last
+        flags+=(--sort=$sort)
+        (( reverse = ! reverse ))
+    else
+        flags+=(--group-directories-first)
+    fi
+    (( reverse )) && flags+=(--reverse)
+    command eza --icons ${(u)flags} -- "${files[@]}"
+}
+
+# Show three months, or what the arguments of cal ask for
+# (cal -3 with a year alone is an error)
+# Usage: cal_months [cal arguments]
+# Returns: exit code of cal
+cal_months() {
+    if (( ARGC )); then
+        command cal "$@"
+    else
+        command cal -3
+    fi
+}
+
+# Show the whole command history, or its last entries
+# Usage: history_list [count | fc options]
+# Example: history_list 20
+# Returns: exit code of fc
+history_list() {
+    if (( ARGC == 1 )) && [[ $1 == <1-> ]]; then
+        fc -l -$1
+    else
+        fc -l "${@:-0}"
+    fi
+}
+
+# Shell files tracking - keep at the end
+zfile_track_end ${0:A}
