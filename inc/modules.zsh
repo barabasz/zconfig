@@ -53,7 +53,8 @@ zmodload zsh/mathfunc
 # native network operations
 zmodload zsh/net/tcp
 
-# Random numbers: SRANDOM, zrand_int(), zrand_float() (zsh 5.9+, used by random).
+# Random numbers: SRANDOM, zrand_int(), zrand_float(), used by random when present.
+# Not in the zsh 5.9 release (only in later builds), so a failure is silent.
 zmodload zsh/random 2>/dev/null
 
 # Access to internal hash tables via special associative arrays.
