@@ -17,7 +17,8 @@ mkdir -p $sandbox/{brew,other,pythons} $HOME
 ## Stubs
 
 # An interpreter knows its version from its name, and its environment from the path it is
-# called by. The files unavailable, fail-venv and refuse in the sandbox say what fails.
+# called by. The files unavailable, fail-venv, refuse and fail-app in the sandbox say what
+# fails. Like the real ones, pip and pipx fail in a directory that was removed.
 print -r -- '#!/bin/sh
 self=$(readlink "$0" || printf "%s" "$0")
 version=${self##*/python}
@@ -29,11 +30,12 @@ case "$1 $2" in
     "-m venv")
         printf "%s\n" "venv $version" >> "$STUB_DIR/log"
         mkdir -p "$3/bin"
-        test -e "$STUB_DIR/fail-venv" && { printf "Error: ensurepip is not available\n"; exit 1; }
+        test -s "$STUB_DIR/fail-venv" && { cat "$STUB_DIR/fail-venv"; exit 1; }
         mkdir -p "$3/lib/python$version/site-packages"
         printf "home = /x\nversion = %s.1\n" "$version" > "$3/pyvenv.cfg"
         ln -s "$self" "$3/bin/python" ;;
     "-m pip")
+        /bin/pwd -P >/dev/null 2>&1 || { printf "FileNotFoundError: getcwd\n"; exit 1; }
         test -d "$env/lib/python$version" || exit 1
         test -e "$env/no-pip" && exit 1
         test "$3" = --version && exit 0
@@ -52,6 +54,7 @@ case "$1 $2" in
         exit 0 ;;
 esac' > $sandbox/python
 print -r -- '#!/bin/sh
+/bin/pwd -P >/dev/null 2>&1 || { printf "Traceback\nFileNotFoundError: getcwd\n"; exit 1; }
 "${0%/*}/python" -m pip --version || exit 1
 case $1 in
     --version) printf "1.0\n" ;;
@@ -59,6 +62,8 @@ case $1 in
     reinstall)
         printf "%s\n" "reinstall $2 $PIPX_BIN_DIR" >> "$STUB_DIR/log"
         grep -qx "$2" "$STUB_DIR/refuse" && { printf "no preinstall history. Run pipx reinstall --assume-no-preinstalls %s\n" "$2"; exit 1; }
+        grep -qx "$2" "$STUB_DIR/pinned" && { printf "Package is pinned. Run pipx unpin %s to unpin it first.\n" "$2"; exit 1; }
+        test -s "$STUB_DIR/fail-app" && { cat "$STUB_DIR/fail-app"; exit 1; }
         rm -rf "${STUB_DIR:?}/apps/${2:?}"
         "$STUB_DIR/brew/python3" -m venv "$STUB_DIR/apps/$2" ;;
 esac' > $sandbox/pipx
@@ -94,10 +99,11 @@ _py_clean() { rm -rf ${sandbox:?}/home/.local/venv }
 _py_reset() {
     _py_clean
     rm -rf ${sandbox:?}/apps
-    rm -f ${sandbox:?}/fail-venv ${sandbox:?}/fail-brew
+    rm -f ${sandbox:?}/fail-venv ${sandbox:?}/fail-brew ${sandbox:?}/fail-app
     mkdir -p $sandbox/apps
     : > $sandbox/unavailable
     : > $sandbox/refuse
+    : > $sandbox/pinned
     path=($sandbox/brew $sandbox/other /usr/bin /bin)
     unset VIRTUAL_ENV
     rehash
@@ -255,7 +261,7 @@ _py_reset
 _py_package pypdf
 before=$(_py_files $VENVDIR)
 _py_base 3.15
-: > $sandbox/fail-venv
+print "Error: ensurepip is not available" > $sandbox/fail-venv
 app_python_env_sync
 assert_eq "$status:$REPLY" "1:failed 3.14 3.15" "venv fails"
 assert_eq "$reply" "The Python environment could not be rebuilt: Error: ensurepip is not available" "venv fails: reason"
@@ -271,7 +277,7 @@ assert_eq "$status:$REPLY" "0:rebuilt 3.14 3.15" "the next try"
 assert_ok test -e $venv/lib/python3.15/site-packages/pypdf-2.0.dist-info/REQUESTED
 # A first installation that fails leaves nothing
 _py_clean
-: > $sandbox/fail-venv
+print "Error: ensurepip is not available" > $sandbox/fail-venv
 app_python_env_sync
 assert_eq "$status:$REPLY" "1:failed - -" "creating fails"
 assert_fail test -e $venv
@@ -321,6 +327,80 @@ assert_eq "$(grep "^reinstall" $sandbox/log)" "reinstall dead $BINDIR
 reinstall kept $BINDIR
 reinstall nolib $BINDIR" "what pipx is asked for"
 assert_eq "$(get_broken_pipx_apps)" "kept" "applications afterwards"
+
+# The reason of a failure, unless the command to run already says it
+print older > $sandbox/pinned
+ln -sf $sandbox/pythons/gone $sandbox/apps/older/bin/python
+ln -sf $sandbox/pythons/gone $sandbox/apps/dead/bin/python
+print -r -- 'Fatal error from pip prevented installation. Full pip output in file:
+    /x/pip_errors.log
+Some possibly relevant errors from pip install:
+    ERROR: No matching distribution found for dead
+Error installing dead.' > $sandbox/fail-app
+app_python_env_sync
+assert_eq "$status:${(F)reply}" "0:pipx application dead does not work and was not reinstalled (ERROR: No matching distribution found for dead): run pipx reinstall dead
+pipx application kept does not work and was not reinstalled: if you installed it without --preinstall, run pipx reinstall --assume-no-preinstalls kept
+pipx application older does not work and was not reinstalled: run pipx unpin older && pipx reinstall older" "why applications were not reinstalled"
+
+## Debian without the package python3-venv
+_py_reset
+_py_base 3.15
+print -r -- 'The virtual environment was not created successfully because ensurepip is not
+available.  On Debian/Ubuntu systems, you need to install the python3-venv
+package using the following command.
+
+    apt install python3.15-venv
+
+You may need to use sudo with that command.
+
+Failing command: /x/bin/python3' > $sandbox/fail-venv
+app_python_env_sync
+assert_eq "$status:$reply" "1:The Python environment could not be rebuilt: its venv module is not installed (run sudo apt install python3.15-venv)" "no venv module"
+
+## A rebuild started inside the environment: the shell ends up in the new one
+# Usage: _py_inside <dir> <the same place, when it is gone>
+_py_inside() {
+    local dir=$1 after=$2 said
+    local -i hooks=0
+    chpwd() { (( hooks++ )) }
+    _py_reset
+    _py_apps
+    _py_base 3.15
+    _py_add 3.13
+    mkdir -p $dir
+    builtin cd -q $sandbox/other
+    builtin cd -q $dir
+    # Failed: in the old one, which is back
+    print "Error: x" > $sandbox/fail-venv
+    app_python_env_sync > $sandbox/said 2>&1
+    assert_eq "$status:$PWD:$(/bin/pwd -P)" "1:$dir:${dir:A}" "inside, failed: ${dir#$sandbox}"
+    rm $sandbox/fail-venv
+    app_python_env_sync >> $sandbox/said 2>&1
+    assert_eq "$status:$REPLY" "0:rebuilt 3.14 3.15 dead nolib" "inside, rebuilt: ${dir#$sandbox}"
+    assert_eq "$PWD:$(/bin/pwd -P)" "$after:${after:A}" "inside, the directory: ${dir#$sandbox}"
+    assert_eq "$hooks:$OLDPWD:$(cat $sandbox/said)" "0:$sandbox/other:" "inside, no hooks and output: ${dir#$sandbox}"
+    unfunction chpwd
+    builtin cd -q $REPO_DIR
+}
+_py_inside $venv $venv
+_py_inside $venv/bin $venv/bin
+_py_inside $venv/lib/python3.14 $venv
+ln -s $VENVDIR $sandbox/link
+_py_inside $sandbox/link/python/bin $sandbox/link/python/bin
+# Elsewhere the directory does not change, also next to the environment
+_py_reset
+_py_base 3.15
+mkdir -p $VENVDIR/python-other
+builtin cd -q $VENVDIR/python-other
+app_python_env_sync
+assert_eq "$PWD" "$VENVDIR/python-other" "a directory outside stays"
+# A directory that was removed gives no false state
+mkdir $sandbox/gone
+builtin cd -q $sandbox/gone
+rmdir $sandbox/gone
+assert_eq "$(_py_state)" "0:current:|3.15|3.15" "state: in a removed directory"
+assert_ok app_manager_available pipx
+builtin cd -q $REPO_DIR
 
 ## pipx with a dead interpreter is not available
 _py_reset
@@ -401,6 +481,12 @@ if [[ -n $git_cmd ]]; then
     _py_zupdate -s
     assert_eq "${out##*$'\n'}" "rc=0" "zupdate -s: a warning is not an error"
     assert_ok eval '[[ $out == *"--assume-no-preinstalls kept"* ]]'
+
+    # The same version before and after
+    _py_reset
+    : > $venv/no-pip
+    _py_zupdate -s
+    assert_ok eval '[[ $out == *"Python environment rebuilt: Python 3.14."* ]]'
 
     # A failed rebuild is an error
     _py_reset

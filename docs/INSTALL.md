@@ -193,7 +193,9 @@ The rebuild keeps the old environment as `python.old` until the new one has `pip
 back if that fails, for example without a network. An interrupted rebuild is repeated the next time. The
 packages that you installed yourself are installed again, in their newest versions and without their extras
 (`name[extra]`). Those from git or a directory, and those without a version for the new Python, are listed
-with what to do about them.
+with what to do about them. A shell that is inside the environment is moved to the same place in the new one,
+or to its main directory. On Debian and Ubuntu, `/usr/bin/python3` needs the package `python3-venv`; without it,
+the error names the command that installs it.
 
 Then the `pipx` applications that do not work are reinstalled, also when the environment itself is current; those
 that work with an older Python are left alone. When `pipx` does not know whether an application was installed with

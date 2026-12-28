@@ -15,9 +15,9 @@ local -A _fn=(
             After pulling zconfig changes, functions and lib are reloaded in the current shell.
             Startup files changed by an installer (e.g. conda init) stop the zconfig update.
             With ${p}-c${x}/${p}--check${x} it only checks the same choice for updates and changes nothing."
-    [version]="0.13.0"
+    [version]="0.13.1"
     [created]="2025"
-    [modified]="2026-12-28"
+    [modified]="2026-12-29"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
@@ -780,8 +780,11 @@ _zupdate_python() {
         printe "${messages[1]}."
         return 1
     fi
-    [[ ${result[1]} == rebuilt ]] &&
-        prints "Python environment rebuilt: Python ${result[2]} → ${result[3]}."
+    if [[ ${result[1]} == rebuilt ]]; then
+        local versions=${result[3]}
+        [[ ${result[2]} == $versions ]] || versions="${result[2]} → $versions"
+        prints "Python environment rebuilt: Python $versions."
+    fi
     (( ${#result} > 3 )) && prints "Reinstalled pipx applications: ${(j:, :)result[4,-1]}."
     for message in "${messages[@]}"; do
         printw "$message"

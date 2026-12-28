@@ -67,12 +67,20 @@ _app_python_base() {
     return 1
 }
 
+# Run python, pip or pipx without input, in a directory that exists (internal)
+# The current one may be in an environment that was removed, where they fail.
+# Usage: _app_python_run <command> [<argument>...]
+# Returns: status of the command
+_app_python_run() {
+    ( builtin cd -q / && exec "$@" </dev/null )
+}
+
 # Ask an interpreter for its version (internal)
 # Usage: _app_python_version <python>
 # Output: none; sets REPLY to <major>.<minor>
 # Returns: 0 success, 1 it does not run
 _app_python_version() {
-    REPLY=$("$1" -I -B -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null </dev/null)
+    REPLY=$(_app_python_run "$1" -I -B -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)
     [[ $REPLY == <->.<-> ]] && return 0
     REPLY=""
     return 1
@@ -154,9 +162,9 @@ app_python_env_state() {
             reason=$REPLY
         elif [[ $REPLY != $current ]]; then
             reason="the current Python is $current"
-        elif ! "$venv/bin/python" -B -m pip --version &>/dev/null </dev/null; then
+        elif ! _app_python_run "$venv/bin/python" -B -m pip --version &>/dev/null; then
             reason="its pip does not work"
-        elif ! PYTHONDONTWRITEBYTECODE=1 "$venv/bin/pipx" --version &>/dev/null </dev/null; then
+        elif ! PYTHONDONTWRITEBYTECODE=1 _app_python_run "$venv/bin/pipx" --version &>/dev/null; then
             reason="its pipx does not work"
         fi
     fi
@@ -222,12 +230,20 @@ _app_venv_packages() {
     done
 }
 
-# Get the line of the output of pip or pipx that says what went wrong (internal)
+# Say in one line what went wrong, from the output of python, pip or pipx (internal)
 # Usage: _app_python_error <output>
 # Output: none; sets REPLY
 _app_python_error() {
-    local -a lines=(${(f)1})
-    local -a errors=(${(M)lines:#(#i)*error*})
+    setopt local_options extended_glob
+    local -a lines=(${${(f)1}##[[:space:]]#})
+    # Debian has the module venv in a package of its own, and python names it
+    local -a errors=(${(M)lines:#apt(|-get) install *venv*})
+    if (( ${#errors} )); then
+        REPLY="its venv module is not installed (run sudo ${errors[1]})"
+        return 0
+    fi
+    # "ERROR: ..." and "SomeError: ..." say more than other lines with that word
+    errors=(${(M)lines:#(#i)[[:alnum:]_.]#error:*} ${(M)lines:#(#i)*error*})
     hide_url_credentials "${errors[1]:-${lines[-1]:-unknown error}}" >/dev/null
 }
 
@@ -262,10 +278,10 @@ _app_python_env_build() {
     packages=("${reply[@]}")
 
     command mkdir -p -- ${venv:h} 2>/dev/null
-    out=$("$base" -m venv "$venv" 2>&1 </dev/null) &&
-        out=$("$venv/bin/python" -m pip install --quiet --no-input --upgrade pip 2>&1 </dev/null) &&
-        out=$("$venv/bin/python" -m pip install --quiet --no-input pipx 2>&1 </dev/null) &&
-        out=$("$venv/bin/pipx" --version 2>&1 </dev/null) || failed=1
+    out=$(_app_python_run "$base" -m venv "$venv" 2>&1) &&
+        out=$(_app_python_run "$venv/bin/python" -m pip install --quiet --no-input --upgrade pip 2>&1) &&
+        out=$(_app_python_run "$venv/bin/python" -m pip install --quiet --no-input pipx 2>&1) &&
+        out=$(_app_python_run "$venv/bin/pipx" --version 2>&1) || failed=1
     if (( failed )); then
         _app_python_error "$out"
         reply=("$REPLY")
@@ -288,9 +304,9 @@ _app_python_env_build() {
     done
     # Together, so that pip finds versions that fit each other
     if (( ${#wanted} )) &&
-       ! "$venv/bin/python" -m pip install --quiet --no-input $wanted &>/dev/null </dev/null; then
+       ! _app_python_run "$venv/bin/python" -m pip install --quiet --no-input $wanted &>/dev/null; then
         for entry in $wanted; do
-            "$venv/bin/python" -m pip install --quiet --no-input $entry &>/dev/null </dev/null ||
+            _app_python_run "$venv/bin/python" -m pip install --quiet --no-input $entry &>/dev/null ||
                 messages+=("Python package $entry was not restored: run pip install $entry")
         done
     fi
@@ -309,7 +325,7 @@ get_broken_pipx_apps() {
     (( ARGC == 0 )) || return 2
     _app_pipx_path || return 1
     local dir venv
-    dir=$("$REPLY" environment --value PIPX_LOCAL_VENVS 2>/dev/null </dev/null) || return 1
+    dir=$(_app_python_run "$REPLY" environment --value PIPX_LOCAL_VENVS 2>/dev/null) || return 1
     [[ $dir == /* ]] || return 1
     for venv in $dir/*(N/); do
         _app_venv_check $venv || reply+=(${venv:t})
@@ -331,18 +347,39 @@ _app_pipx_repair() {
     _app_pipx_path || return 1
     local pipx_cmd=$REPLY
     for app in $broken; do
-        out=$(PIPX_BIN_DIR=${BINDIR:-$HOME/.local/bin} "$pipx_cmd" reinstall $app 2>&1 </dev/null)
+        out=$(PIPX_BIN_DIR=${BINDIR:-$HOME/.local/bin} _app_python_run "$pipx_cmd" reinstall $app 2>&1)
         if (( status == 0 )); then
             repaired+=($app)
             continue
         fi
-        hint="run pipx reinstall $app"
-        # Only the user knows whether there were --preinstall options
-        [[ $out == *--assume-no-preinstalls* ]] && hint="if you installed it without --preinstall, run pipx reinstall --assume-no-preinstalls $app"
-        [[ $out == *"pipx unpin"* ]] && hint="run pipx unpin $app && pipx reinstall $app"
-        messages+=("pipx application $app does not work and was not reinstalled: $hint")
+        if [[ $out == *--assume-no-preinstalls* ]]; then
+            # Only the user knows whether there were --preinstall options
+            hint=": if you installed it without --preinstall, run pipx reinstall --assume-no-preinstalls $app"
+        elif [[ $out == *"pipx unpin"* ]]; then
+            hint=": run pipx unpin $app && pipx reinstall $app"
+        else
+            _app_python_error "$out"
+            hint=" ($REPLY): run pipx reinstall $app"
+        fi
+        messages+=("pipx application $app does not work and was not reinstalled$hint")
     done
     reply=($repaired)
+}
+
+# Enter the directory of the shell again, when a rebuild has replaced it (internal)
+# The path is the same, but the shell is still in the old directory, now removed.
+# Usage: _app_python_env_reenter <dir>
+# Output: none
+_app_python_env_reenter() {
+    setopt local_options no_auto_pushd
+    local dir=$1 previous=$OLDPWD
+    if [[ ! -d $dir ]]; then
+        () { local -a reply; _app_python_env_dirs; dir=${reply[1]} }
+        [[ -d $dir ]] || return 0
+    fi
+    # Without chpwd hooks; the first step keeps the directory of "cd -"
+    [[ -d $previous ]] && builtin cd -q -- $previous 2>/dev/null
+    builtin cd -q -- $dir 2>/dev/null
 }
 
 # Create zconfig's main Python virtual environment, or rebuild an outdated one
@@ -356,7 +393,8 @@ _app_pipx_repair() {
 app_python_env_sync() {
     (( ARGC == 0 )) || return 2
     setopt local_options extended_glob
-    local state made_with current action venv
+    local state made_with current action venv here=""
+    local -i rc
     local -a messages=()
     app_python_env_state
     state=$REPLY made_with=${reply[2]:--} current=${reply[3]:--}
@@ -374,7 +412,12 @@ app_python_env_sync() {
         _app_python_env_drop_backup
     else
         action=${${state/missing/created}/outdated/rebuilt}
-        if ! _app_python_env_build; then
+        # Before the rebuild, also through a symlink
+        [[ $PWD/ == (${venv}|${reply[2]})/* || ${PWD:A}/ == (${venv:A}|${reply[2]:A})/* ]] && here=$PWD
+        _app_python_env_build
+        rc=$status
+        [[ -n $here ]] && _app_python_env_reenter $here
+        if (( rc )); then
             reply=("The Python environment could not be ${action}: ${reply[1]}")
             REPLY="failed $made_with $current"
             return 1
@@ -405,10 +448,10 @@ _app_pipx_path() {
     (( ARGC == 0 )) || return 2
     REPLY=""
     local candidate
-    local -aU candidates=($^path/pipx(N) "${VENVDIR:-$HOME/.local/venv}/python/bin/pipx")
+    local -aU candidates=($^path/pipx(N:a) "${VENVDIR:-$HOME/.local/venv}/python/bin/pipx")
     for candidate in $candidates; do
         # Run it: after an upgrade of Python the script stays, but its interpreter is gone
-        [[ -x $candidate ]] && "$candidate" --version &>/dev/null </dev/null || continue
+        [[ -x $candidate ]] && _app_python_run "$candidate" --version &>/dev/null || continue
         REPLY=$candidate
         return 0
     done
@@ -512,7 +555,7 @@ app_is_installed() {
         pipx)
             _app_pipx_path || return 1
             local output line
-            output=$("$REPLY" list --short 2>/dev/null) || return 1
+            output=$(_app_python_run "$REPLY" list --short 2>/dev/null) || return 1
             for line in "${(@f)output}"; do
                 [[ ${line%% *} == "$package" ]] && return 0
             done
@@ -550,7 +593,7 @@ get_installed_apps() {
             ;;
         pipx)
             _app_pipx_path || return 1
-            output=$("$REPLY" list --short 2>/dev/null) || return 1
+            output=$(_app_python_run "$REPLY" list --short 2>/dev/null) || return 1
             names=(${${(f)output}%% *})
             ;;
     esac
@@ -582,7 +625,7 @@ app_install() {
             _app_pipx_path || return 1
             local pipx_cmd=$REPLY pipx_bin=${BINDIR:-$HOME/.local/bin}
             command mkdir -p -- "$pipx_bin" || return 1
-            PIPX_BIN_DIR=$pipx_bin "$pipx_cmd" install --quiet "$package" || return
+            PIPX_BIN_DIR=$pipx_bin _app_python_run "$pipx_cmd" install --quiet "$package" || return
             # Expose pipx applications immediately without changing zconfig's
             # established PATH priority. Append BINDIR only when it is absent.
             (( ${path[(Ie)$pipx_bin]} )) || path_append "$pipx_bin" || return
@@ -610,7 +653,7 @@ app_upgrade() {
             ;;
         pipx)
             _app_pipx_path || return 1
-            "$REPLY" upgrade --quiet "$package" || return
+            _app_python_run "$REPLY" upgrade --quiet "$package" || return
             ;;
     esac
     rehash
@@ -635,7 +678,7 @@ app_remove() {
             ;;
         pipx)
             _app_pipx_path || return 1
-            PIPX_BIN_DIR=${BINDIR:-$HOME/.local/bin} "$REPLY" uninstall --quiet "$package" || return
+            PIPX_BIN_DIR=${BINDIR:-$HOME/.local/bin} _app_python_run "$REPLY" uninstall --quiet "$package" || return
             ;;
     esac
     rehash
