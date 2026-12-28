@@ -468,6 +468,25 @@ lines=(${${(f)out}##[[:space:]]##})
 for line in "~/fn/* (4 dirs)" "~/two/x" "~/two/y" "~/fn/vendor (missing)" "~/fn/a (duplicate)"; do
     assert_eq "$(( ${lines[(Ie)$line]} > 0 ))" "1" "fpath on a terminal: $line"
 done
+# Debian: a tree with subdirectories takes one line, from the first of them
+# (vendor-completions, a neighbor in the parent above, stays apart)
+local deb=$HOME/usr/share/zsh
+local -a deb_sub=(Calendar Chpwd Completion/Base Completion/Unix Completion/Zsh Misc
+                  VCS_Info VCS_Info/Backends Zftp Zle)
+mkdir -p $deb/vendor-completions $deb/functions/$^deb_sub
+out=$(fpath=($REPO_DIR/functions $deb/vendor-functions $deb/vendor-completions $deb/functions/$^deb_sub)
+      zconfig info 2>&1)
+lines=(${${(f)out}##[[:space:]]##})
+for line in "~/usr/share/zsh/vendor-functions (missing)" "~/usr/share/zsh/vendor-completions" \
+            "~/usr/share/zsh/functions/** (10 dirs)"; do
+    assert_eq "$(( ${lines[(Ie)$line]} > 0 ))" "1" "fpath on Debian: $line"
+done
+local -a tree=(${(M)lines:#*/functions/*})
+assert_eq "${(j:|:)tree}" "~/usr/share/zsh/functions/** (10 dirs)" "fpath on Debian: the tree takes one line"
+# path is never folded: its order matters most
+out=$(path=($path $HOME/fn/a $HOME/fn/b $HOME/fn/c); zconfig info 2>&1)
+lines=(${${(f)out}##[[:space:]]##})
+assert_eq "$(( ${lines[(Ie)~/fn/a]} && ${lines[(Ie)~/fn/c]} ))" "1" "path keeps every directory"
 out=$(fpath=($REPO_DIR/functions $fn_dirs); zconfig info --raw 2>&1)
 assert_ok _has "$out" $'/functions\n  ~/fn/a\n  ~/fn/b\n  ~/fn/c\n  ~/fn/d\n  ~/two/x\n'
 assert_fail _has "$out" "dirs)"

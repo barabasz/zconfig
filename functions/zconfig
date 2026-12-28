@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}info${x} describes this installation, e.g. to paste into a bug report, and
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="1.2.3"
+    [version]="1.2.4"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -261,13 +261,17 @@ _zconfig_info_add() {
 }
 
 # Add a list of directories, such as path, to the output of info: one per line,
-# in order, marking those that do not exist and those listed before. On a
-# terminal, a run of three or more unmarked directories in one parent, such as
-# the many subdirectories of /usr/share/zsh/functions on Debian, takes one line;
-# --raw (raw of the caller) keeps every directory, for diff.
-# Usage: _zconfig_info_dirs <key> [<dir>...]
+# in order, marking those that do not exist and those listed before. With -f, on
+# a terminal, three or more unmarked directories in a row under the parent of
+# the first take one line, e.g. the subdirectories of /usr/share/zsh/functions
+# on Debian as /usr/share/zsh/functions/** (28 dirs): their order among
+# themselves is lost, not that against the rest. --raw (raw of the caller)
+# keeps every directory, for diff.
+# Usage: _zconfig_info_dirs [-f] <key> [<dir>...]
 _zconfig_info_dirs() {
-    local key=$1 dir
+    local -i fold=0
+    [[ $1 == -f ]] && { fold=1; shift }
+    local key=$1 dir root glob
     shift
     local -a dirs=("$@") marks lines seen notes
     for dir in "${dirs[@]}"; do
@@ -283,16 +287,24 @@ _zconfig_info_dirs() {
         seen+=("$dir")
         marks+=("${notes:+ (${(j:, :)notes})}")
     done
-    integer i=1 j
+    integer i=1 j deep direct
     while (( i <= ${#dirs} )); do
-        j=i
-        if (( ! raw )) && [[ -z ${marks[i]} && ${dirs[i]} == /* ]]; then
-            while (( j < ${#dirs} )) && [[ -z ${marks[j+1]} && ${dirs[j+1]:h} == ${dirs[i]:h} ]]; do
+        j=i deep=0 direct=1
+        root=${dirs[i]:h}
+        # Not under / or a top directory such as /usr, which would take in too much
+        if (( fold && ! raw )) && [[ -z ${marks[i]} && ${dirs[i]} == /* ]] &&
+           (( ${#${(s:/:)root}} >= 2 )); then
+            while (( j < ${#dirs} )) && [[ -z ${marks[j+1]} && ${dirs[j+1]} == "$root"/* ]]; do
                 (( j++ ))
+                [[ ${dirs[j]:h} == "$root" ]] && (( direct++ )) || deep=1
             done
         fi
-        if (( j - i >= 2 )); then
-            lines+=("${dirs[i]:h}/* ($(( j - i + 1 )) dirs)")
+        # The root must be the parent of two of them at least: otherwise a single
+        # neighbor, such as vendor-completions before functions/Calendar, would
+        # make its parent the root of them all
+        if (( j - i >= 2 && direct >= 2 )); then
+            (( deep )) && glob='**' || glob='*'
+            lines+=("$root/$glob ($(( j - i + 1 )) dirs)")
         else
             j=i
             lines+=("${dirs[i]}${marks[i]}")
@@ -455,7 +467,7 @@ _zconfig_info() {
 
     sec=environment
     _zconfig_info_dirs path $path
-    _zconfig_info_dirs fpath $fpath
+    _zconfig_info_dirs -f fpath $fpath
     _zconfig_info_add SHLVL ${SHLVL:-unset}
     is_tmux && value=yes || value=no
     _zconfig_info_add tmux $value
