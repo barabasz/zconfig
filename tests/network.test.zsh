@@ -180,17 +180,26 @@ _stub $net/linux/hostname 'echo host.example.com'
 path=($net/linux)
 assert_out host.example.com get_fqdn
 
-## Ports: a local listener on a port chosen by trial, and a closed one
+## Ports: a local listener on a port chosen by trial, and a closed one. Each check has
+## its own listener: a connection that nobody accepts fills the queue of ztcp
 path=($real_path)
-local -i port=0 listener=0
-for port in {47113..47140}; do
-    ztcp -l $port 2>/dev/null && { listener=$REPLY; break }
-done
+local -i port=47112 listener=0
+# Usage: _listen   Sets port and listener
+_listen() {
+    while (( ++port < 47200 )); do
+        ztcp -l $port 2>/dev/null && { listener=$REPLY; return 0 }
+    done
+    return 1
+}
+_listen
 assert_ok is_port_open 127.0.0.1 $port 1
+ztcp -c $listener
+_listen
 assert_ok wait_for_port 127.0.0.1 $port 2
 ztcp -c $listener
 assert_fail is_port_open 127.0.0.1 $port 1
 assert_fail wait_for_port 127.0.0.1 $port 1
+unfunction _listen
 # From here on no connection is made
 _tcp_probe() { [[ "$1 $2" == ("1.1.1.1 53"|"host 22"|"host 443") ]] }
 assert_ok is_online
