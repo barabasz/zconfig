@@ -74,8 +74,8 @@ get_alias_defs() {
 ## Replacements of standard commands
 
 # Show files with bat on a terminal, otherwise run the real cat
-# With an option, or when the output or input is redirected, the result is exactly
-# what cat gives, so scripts and heredocs pasted into the terminal work.
+# With an option, without a file (input from stdin, e.g. a heredoc), or when the
+# output is redirected, the real cat runs, so scripts pasted into the terminal work.
 # Usage: bat_cat [cat options] [file]...
 # Returns: exit code of bat or cat
 bat_cat() {
