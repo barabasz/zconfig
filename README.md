@@ -25,6 +25,7 @@ Whether you are a Zsh power user or just taking your first steps in the terminal
 
 | File | Description |
 |------|-------------|
+| [ALIASES.md](docs/ALIASES.md) | List of all aliases |
 | [EXAMPLES.md](docs/EXAMPLES.md) | Examples and use cases |
 | [FN.md](docs/FN.md) | Function library for building standardized functions |
 | [FUNCTIONS.md](docs/FUNCTIONS.md) | List of all available functions |
@@ -69,14 +70,14 @@ All configuration variables are defined in `inc/zconfig.zsh` with sensible defau
 | `ZSH_SYS_INFO` | 0 | Show system info on startup |
 | `ZSH_AUTOCOMPILE` | 1 | Auto-compile `.zsh` to `.zwc` bytecode |
 | `ZSH_LOCALE` | `pl_PL.UTF-8` | Regional formats, see [INSTALL.md](docs/INSTALL.md#locale) |
-| `ZSH_LOAD_LIB` | 1 | Load library files from `lib/` (also yours in `~/.config/zconfig`); `0` also turns off everything built on them: `functions/`, `apps/`, `plugins/` and auto-compilation |
+| `ZSH_LOAD_LIB` | 1 | Load library files from `lib/` (also yours in `~/.config/zconfig`); `0` also turns off everything built on them: `functions/`, aliases, `apps/`, `plugins/` and auto-compilation |
 | `ZSH_LOAD_USER_FUNCS` | 1 | Load commands from `functions/` (also yours in `~/.config/zconfig`) |
 | `ZSH_LOAD_SHELL_FUNCS` | 1 | Autoload shell functions (zargs, zmv, etc.) |
 | `ZSH_LOAD_APPS` | 1 | Load app configurations from `apps/` (also yours in `~/.config/zconfig`) |
 | `ZSH_LOAD_PLUGINS` | 1 | Load plugins from `plugins/` |
 | `ZSH_PLUGINS_AUTOINSTALL` | 1 | Auto-install missing plugins |
 | `ZSH_LOAD_KEYS` | 1 | Load key bindings from `keys.zsh` |
-| `ZSH_LOAD_ALIASES` | 1 | Load aliases from `aliases.zsh` |
+| `ZSH_LOAD_ALIASES` | 1 | Load aliases ([ALIASES.md](docs/ALIASES.md)) |
 | `ZSH_LOAD_COLORS` | 1 | Load colors from `colors.zsh` |
 | `ZSH_LOAD_COMPLETION` | 1 | Load completion config from `completion.zsh` |
 | `ZSH_LOAD_HASHDIRS` | 1 | Load directory hashes from `hashdirs.zsh` |

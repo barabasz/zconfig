@@ -35,3 +35,7 @@ jobs:
       - name: docs/FUNCTIONS.md is up to date
         if: runner.os == 'Linux'
         run: zsh scripts/functions-md.zsh --check
+
+      - name: docs/ALIASES.md is up to date
+        if: runner.os == 'Linux'
+        run: zsh scripts/aliases-md.zsh --check

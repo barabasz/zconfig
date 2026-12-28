@@ -40,8 +40,8 @@ fi
 (( ZSH_LOAD_LIB && ZSH_LOAD_USER_FUNCS )) && autoload_dir "$ZSH_FUNCS_DIR"
 (( ZSH_LOAD_LIB && ZSH_LOAD_USER_FUNCS )) && autoload_dir -a "$ZSH_FUNCS_DIR" "$ZCONFDIR/functions"
 
-# Aliases
-(( ZSH_LOAD_ALIASES )) && source "$ZSH_INC_DIR/aliases.zsh"
+# Aliases (built on lib/)
+(( ZSH_LOAD_LIB && ZSH_LOAD_ALIASES )) && source "$ZSH_INC_DIR/aliases.zsh"
 
 # Key bindings
 (( ZSH_LOAD_KEYS )) && source "$ZSH_INC_DIR/keys.zsh"

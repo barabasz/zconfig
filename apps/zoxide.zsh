@@ -14,9 +14,8 @@ source_cached_init "$ZSH_CACHE_DIR/zoxide_init.zsh" "${commands[zoxide]}" -- zox
 # Aliases live here and not in inc/aliases.zsh, because cd must stay the builtin
 # when z is not defined (e.g. with ZSH_LOAD_APPS=0)
 if (( ZSH_LOAD_ALIASES && ${+functions[z]} )); then
-    alias cd='z'
-    alias cd..='z ..'
-    alias zz='z -'
+    alias_if zoxide cd='z' # Change directory with zoxide
+    alias_if zoxide zz='z -' # Previous directory
 fi
 
 # Shell files tracking - keep at the end

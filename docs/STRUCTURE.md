@@ -33,13 +33,14 @@ $ZDOTDIR/
 │   ├── completion.zsh      # Completion configuration
 │   ├── icons.zsh           # Icon/glyph exports
 │   ├── prompt.zsh          # Fallback prompt
-│   ├── aliases.zsh         # Aliases
+│   ├── aliases.zsh         # Aliases (see docs/ALIASES.md)
 │   ├── keys.zsh            # Key bindings
 │   ├── zle.zsh             # Line editor widgets (quoting of pasted URLs)
 │   ├── hashdirs.zsh        # Named directory hashes
 │   └── plugins.zsh         # Plugin loading
 │
 ├── lib/                 # Helper function library (interactive shells only)
+│   ├── aliases.zsh         # Functions behind the aliases, alias_if
 │   ├── apps.zsh            # Package-manager helpers for zapp
 │   ├── archive.zsh         # Archive extraction/compression
 │   ├── arrays.zsh          # Array utilities
@@ -79,9 +80,10 @@ $ZDOTDIR/
 │   └── *.test.zsh          # Test files
 │
 ├── scripts/             # Maintenance scripts
+│   ├── aliases-md.zsh      # Generate docs/ALIASES.md
 │   └── functions-md.zsh    # Generate docs/FUNCTIONS.md
 │
-└── .github/workflows/   # CI: syntax, tests, FUNCTIONS.md check
+└── .github/workflows/   # CI: syntax, tests, check of the generated docs
 ```
 
 ## Installation Layout

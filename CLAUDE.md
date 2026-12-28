@@ -67,6 +67,7 @@ A new file in `lib/`, `apps/` or `functions/` loads automatically: `source_zsh_d
 | Writing commands with `fn.zsh` | [docs/FN.md](docs/FN.md) |
 | `zapp` and recipes | [docs/ZAPP.md](docs/ZAPP.md) |
 | All functions (generated, do not edit) | [docs/FUNCTIONS.md](docs/FUNCTIONS.md) |
+| All aliases (generated, do not edit) | [docs/ALIASES.md](docs/ALIASES.md) |
 | File tracking | [docs/ZFILES.md](docs/ZFILES.md) |
 | Examples | [docs/EXAMPLES.md](docs/EXAMPLES.md) |
 | Installation, updating | [docs/INSTALL.md](docs/INSTALL.md) |
@@ -82,9 +83,10 @@ zsh tests/run.zsh math               # Test files matching a pattern
 zsh -n lib/files.zsh                 # Syntax check
 zsh scripts/functions-md.zsh         # Regenerate docs/FUNCTIONS.md
 zsh scripts/functions-md.zsh --check # Check it is up to date
+zsh scripts/aliases-md.zsh           # Regenerate docs/ALIASES.md (also with --check)
 ```
 
-CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and macOS, and the `FUNCTIONS.md` check.
+CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and macOS, and the checks of `FUNCTIONS.md` and `ALIASES.md`.
 
 ## Traps
 
@@ -114,7 +116,7 @@ CI (`.github/workflows/ci.yml`) runs the syntax check and tests on Ubuntu and ma
 
 1. Code follows `ZSH.md` and `GUIDELINES.md`.
 2. Tests are added or consciously skipped, and `zsh tests/run.zsh` passes.
-3. `docs/` is updated, and `zsh scripts/functions-md.zsh` is run if any function changed.
+3. `docs/` is updated, and `zsh scripts/functions-md.zsh` or `zsh scripts/aliases-md.zsh` is run if any function or alias changed.
 4. Nothing is described twice, and nothing contradicts the docs.
 
 ## To Do
