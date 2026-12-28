@@ -330,7 +330,7 @@ assert_eq "${#offsets}" 1 "status: times and reasons start in one column"
 offsets=($(_zc_columns "$out" 4))
 assert_eq "${#offsets}" 1 "status: directory times are aligned"
 
-# Plural forms, and none for an empty directory
+# Plural forms, and empty for an empty directory
 create_user_file lib more >/dev/null
 create_user_file function other >/dev/null
 create_user_file app other >/dev/null
@@ -350,9 +350,9 @@ offsets=($(_zc_columns "$out" 4))
 assert_eq "${#offsets}" 1 "status: times align after details of different lengths"
 rm -f $ZCONFDIR/functions/*
 out=$(LC_ALL=C _zc)
-assert_eq "$(_zc_row "$out" functions/)" " functions/ none" "status: an empty directory is none"
+assert_eq "$(_zc_row "$out" functions/)" " functions/ empty" "status: an empty directory is empty"
 lines=(${(f)out})
-assert_eq "${#${(M)lines:#* }}" 0 "status: no spaces at the end of a line with none"
+assert_eq "${#${(M)lines:#* }}" 0 "status: no spaces at the end of a line with empty"
 out=$(ZSH_LOAD_APPS=0 LC_ALL=C _zc)
 assert_eq "$(_zc_row "$out" apps/)" " apps/ 2 app configs 0 loaded (ZSH_LOAD_APPS=0)" "status: a flag that turns apps/ off"
 rm -rf $ZCONFDIR/apps
@@ -391,7 +391,7 @@ assert_fail _has "$out" s3cr3t
 assert_fail _has "$out" "Logged in as" "This is "
 assert_ok _has "$out" $'\nversion: ' $'\nupdate: ' $'\nzsh: ' $'\nLANG: ' "ZCONFDIR: ~/.config/zconfig"$'\n'
 assert_ok _has "$out" $'\nZSH_LOAD_KEYS: 1\n' $'\nZSH_LOAD_ALIASES: 0 (default: 1)\n'
-assert_ok _has "$out" $'\nzshrc.zsh: ' $'\nlib/: none\n' $'\nfunctions/: not created\n'
+assert_ok _has "$out" $'\nzshrc.zsh: ' $'\nlib/: empty\n' $'\nfunctions/: not created\n'
 lines=(${(f)${${out#*\[settings\]$'\n'}%%$'\n\n'*}})
 get_zconfig_settings >/dev/null
 assert_eq "${(j: :)${lines%%:*}}" "${(j: :)${reply%%|*}}" "info --raw lists every setting"

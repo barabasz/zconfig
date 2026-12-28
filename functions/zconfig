@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}info${x} describes this installation, e.g. to paste into a bug report, and
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="1.2.4"
+    [version]="1.2.5"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -172,7 +172,7 @@ _zconfig_rows() {
         if [[ ! -d $ZCONFDIR/$dir ]]; then
             state="not created"
         elif ! get_user_files $kind >/dev/null; then
-            state=none
+            state=empty
         else
             files=($reply)
             str_plural ${#files} ${singular[$kind]} ${plural[$kind]} >/dev/null
@@ -217,10 +217,10 @@ _zconfig_table() {
     local color line
     for (( i = 1; i <= ${#names}; i++ )); do
         case ${states[i]} in
-            loaded)             color=$g ;;
-            "not loaded")       color=$y ;;
-            "not created"|none) color=$w ;;
-            *)                  color="" ;;
+            loaded)              color=$g ;;
+            "not loaded")        color=$y ;;
+            "not created"|empty) color=$w ;;
+            *)                   color="" ;;
         esac
         line="  $c${(r:w_name:)names[i]}$x  "
         if [[ -z ${details[i]} && -z ${extras[i]} ]]; then
