@@ -89,6 +89,25 @@ reload_zconfig -q
 assert_eq "$(rlfirst 2>&1) $(rlfunc)" "first v3" "first user function, and zconfig's name wins"
 assert_eq "${#${(@M)fpath:#$ZCONFDIR/functions}} ${#${(@M)fpath:#$ZSH_FUNCS_DIR}}" "1 1" "no duplicates in fpath"
 unfunction rlfirst
+
+## A function of lib/ wins over a command of the user with its name, as at startup
+mkdir -p $ZCONFDIR/lib
+print -r -- 'trim() { print lib }' > $tmp/lib/trim.zsh
+print -r -- 'rl_shared() { print userlib }' > $ZCONFDIR/lib/shared.zsh
+print -r -- 'print hijacked' > $ZCONFDIR/functions/trim
+print -r -- 'print hijacked' > $ZCONFDIR/functions/rl_shared
+print -r -- 'print used1' > $ZCONFDIR/functions/rlused
+reload_zconfig -q
+rlused >/dev/null
+rlfunc >/dev/null
+print -r -- 'print used2' > $ZCONFDIR/functions/rlused
+print -r -- 'print v4' > $tmp/functions/rlfunc
+reload_zconfig -q
+assert_eq "$(trim) $(rl_shared)" "lib userlib" "functions of lib/ win after two reloads"
+assert_eq "$(rlused) $(rlfunc)" "used2 v4" "used commands are still reloaded"
+rm -f $tmp/lib/trim.zsh
+unfunction rl_shared rlused
+source $saved_lib_dir/strings.zsh
 fpath=(${fpath:#$ZCONFDIR/functions})
 rm -rf $ZCONFDIR
 typeset -g ZCONFDIR=$saved_zconfdir

@@ -261,6 +261,12 @@ reload_zconfig() {
         [[ -n ${ZCONFDIR:-} ]] && names+=($ZCONFDIR/functions/[^_.]*(N-.:t))
         names=(${(u)names:#*.zwc})
         for name in $names; do
+            # A function of lib/ wins over a command of the same name, as at startup
+            if [[ ${functions_source[$name]:-} == $ZSH_LIB_DIR/* ]] ||
+               [[ -n ${ZCONFDIR:-} && ${functions_source[$name]:-} == $ZCONFDIR/lib/* ]]; then
+                names=("${(@)names:#$name}")
+                continue
+            fi
             # Safe even for the running function: it finishes with its old body
             (( ${+functions[$name]} )) && unfunction $name
         done
