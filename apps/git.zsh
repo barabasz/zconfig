@@ -9,14 +9,9 @@ is_dir "$HOME/GitHub" || return
 # Shell files tracking - keep at the top (after guards)
 zfile_track_start ${0:A}
 
-# Base GitHub configurations
-export MYGH="https://raw.githubusercontent.com/barabasz"
+# The directory of git repositories (zgit), and the dotfiles repository in it
+# (zapp, zdotfiles), only if it exists
 export GHDIR="$HOME/GitHub"
-
-# User GitHub repository directories
-# Export variables only if their respective directories actually exist
-[[ -d "$GHDIR/bin" ]] && export GHBINDIR="$GHDIR/bin"
-[[ -d "$GHDIR/lib" ]] && export GHLIBDIR="$GHDIR/lib"
 [[ -d "$GHDIR/config" ]] && export GHCONFDIR="$GHDIR/config"
 
 # Shell files tracking - keep at the end
