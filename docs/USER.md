@@ -60,7 +60,7 @@ A directory without files shows `empty`, and a file or directory that does not e
 
 | Section | Contents |
 |---------|----------|
-| zconfig | Version, commit, date, branch, the update state from the last fetch with its time (`never fetched` if there was none), and the startup time of this shell: the total of `zfiles`, the sum of the startup files (`.zshenv`, `.zshrc`, ...), which include the files they source |
+| zconfig | Version, commit, date, branch, the update state from the last fetch with its time (before any fetch, the time of the clone; `never fetched` if neither is known), and the startup time of this shell: the total of `zfiles`, the sum of the startup files (`.zshenv`, `.zshrc`, ...), which include the files they source |
 | System | System and its version, kernel, architecture (named as in `sysinfo`, e.g. `x64`), zsh, `SHELL`, `TERM`, the terminal program, login and interactive shell, `EDITOR`, `VISUAL`, Homebrew with its prefix, oh-my-posh |
 | Locale | `LANG`, `LC_ALL`, and each `LC_*` that differs from `LANG`; on a terminal, several `LC_*` with one value take a single `LC_*` line that names the exceptions, and `--raw` keeps one line each (`ZSH_LOCALE` is under Settings) |
 | Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link, or `(not created)`), other directories with `(missing)`: `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |

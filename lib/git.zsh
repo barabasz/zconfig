@@ -184,7 +184,8 @@ get_git_version() {
 # Output: the state (same as REPLY)
 # Sets: REPLY to one of: current, behind <n>, ahead <n>, diverged <ahead> <behind>, unknown
 # Sets: reply=(state ahead behind fetched reason); fetched is the time of the last
-#       fetch (epoch, empty if never); reason says why the state is unknown:
+#       fetch, or of the clone before any fetch (epoch, empty if unknown); reason
+#       says why the state is unknown:
 #       not a git repository, no upstream branch, fetch failed
 # Returns: 0 current, 1 any other state, 2 invalid usage
 get_git_update() {
@@ -222,7 +223,15 @@ get_git_update() {
     fi
     if is_git_repo $repo; then
         git_dir=$(git -C $repo rev-parse --absolute-git-dir 2>/dev/null)
-        [[ -n $git_dir ]] && get_file_mtime $git_dir/FETCH_HEAD >/dev/null && fetched=$REPLY
+        # A clone writes no FETCH_HEAD, but the upstream ref as it then was: a
+        # loose ref, or packed-refs
+        local upstream=$(git -C $repo rev-parse -q --symbolic-full-name '@{upstream}' 2>/dev/null)
+        local file
+        for file in FETCH_HEAD ${upstream:+$upstream} packed-refs; do
+            [[ -n $git_dir && -f $git_dir/$file ]] || continue
+            get_file_mtime $git_dir/$file >/dev/null && fetched=$REPLY
+            break
+        done
     fi
     reply=($state $ahead $behind "$fetched" "$reason")
     case $state in

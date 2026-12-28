@@ -107,6 +107,16 @@ get_git_update $tmp/gh/noup >/dev/null
 assert_eq "$status:$REPLY:${reply[5]}" "1:unknown:no upstream branch" "get_git_update without upstream"
 get_git_update $tmp/gh/plain >/dev/null
 assert_eq "$REPLY:${reply[5]}:${reply[4]}" "unknown:not a git repository:" "get_git_update outside a repository"
+# Before any fetch, the time of the clone: the upstream ref it wrote
+git clone -q $tmp/remotes/clean.git $tmp/fresh
+assert_fail test -e $tmp/fresh/.git/FETCH_HEAD
+touch -t 202001020304 $tmp/fresh/.git/packed-refs
+get_git_update $tmp/fresh >/dev/null
+assert_eq "$REPLY:$(strftime %Y%m%d%H%M ${reply[4]:-0})" "current:202001020304" "get_git_update: a fresh clone dates from the clone"
+git -C $tmp/fresh fetch -q
+touch -t 202101020304 $tmp/fresh/.git/FETCH_HEAD
+get_git_update $tmp/fresh >/dev/null
+assert_eq "$(strftime %Y%m%d%H%M ${reply[4]:-0})" "202101020304" "get_git_update: then the last fetch"
 get_git_update -f $tmp/gh/broken >/dev/null
 assert_eq "$status:$REPLY:${reply[5]}" "1:unknown:fetch failed" "get_git_update -f with an unreachable remote"
 assert_rc 2 get_git_update

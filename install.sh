@@ -24,7 +24,7 @@
 
 ## Configuration
 
-SCRIPT_VERSION="0.10.0"
+SCRIPT_VERSION="0.10.1"
 SCRIPT_DATE="2026-12-28"
 ZCONFIG_REPO="https://github.com/barabasz/zconfig.git"
 ZSHENV_LINK="$HOME/.zshenv"
@@ -1403,9 +1403,10 @@ clone_repository() {
     mkdir -p "$(dirname "$ZCONFIG_DIR")"
 
     # Clone to a staging directory: an existing installation is touched only
-    # after the new one is available
+    # after the new one is available. The whole history, which is small: with
+    # the tags, git describe gives the version (v2.1.0-12-g...), not a hash
     rm -rf "$ZCONFIG_STAGING"
-    if spin "Cloning from $c$ZCONFIG_REPO$x..." git clone --quiet --depth 1 "$ZCONFIG_REPO" "$ZCONFIG_STAGING"; then
+    if spin "Cloning from $c$ZCONFIG_REPO$x..." git clone --quiet "$ZCONFIG_REPO" "$ZCONFIG_STAGING"; then
         print_success "Repository cloned"
         return 0
     else

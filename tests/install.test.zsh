@@ -370,4 +370,9 @@ local main_code=$(sed -n '/^main() {/,/^}/p' $REPO_DIR/install.sh)
 assert_ok _has_line "$main_code" "    install_omp || return 1"
 assert_fail grep -q -e OHMYPOSH -e ohmyposh.dev/install $REPO_DIR/install.sh
 
+## The clone has the whole history, so that git describe gives the version from a tag
+local clone_code=$(sed -n '/^clone_repository() {/,/^}/p' $REPO_DIR/install.sh)
+assert_ok _has_line "$clone_code" '    if spin "Cloning from $c$ZCONFIG_REPO$x..." git clone --quiet "$ZCONFIG_REPO" "$ZCONFIG_STAGING"; then'
+assert_eq "${clone_code//--depth/}" "$clone_code" "the clone is not shallow"
+
 rm -rf $sandbox
