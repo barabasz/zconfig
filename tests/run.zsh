@@ -71,6 +71,9 @@ _tests_load_lib() {
             (( T_FAIL++ ))
         fi
     done
+    # Commands apply ZSH_TIMEZONE and ZSH_LOCALE to a Debian-based system with sudo:
+    # never on the machine that runs the tests (settings.test.zsh has its own system)
+    is_debian_based() { return 1 }
 }
 
 ## Main
