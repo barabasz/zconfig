@@ -49,9 +49,10 @@ local old='git clone -q '$origin' .local/share/zconfig; ln -s '$zdir'/.zshenv .z
 
 # Usage: _in <answers, with \n between them> [VAR=value]...
 # Runs the installer in the sandbox and prints its output, then its status
+# In the timezone of the test, or the dates of backups differ from $today around midnight
 _in() {
     local output
-    output=$(print -n -- "$1" | env -i HOME=$home USER=${USER:-test} SHELL=/bin/zsh PATH=$PATH TERM=dumb \
+    output=$(print -n -- "$1" | env -i HOME=$home USER=${USER:-test} SHELL=/bin/zsh PATH=$PATH TERM=dumb TZ=${TZ:-UTC} \
         GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 "${@[2,-1]}" /bin/bash $sandbox/installer 2>&1)
     local -i rc=$status
     print -r -- "$output"
