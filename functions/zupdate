@@ -10,10 +10,12 @@ local -A _fn=(
             ${c}~/.dotfiles${x}. Use ${p}-a${x}/${p}--all${x} to update everything.
             Dotfiles are only downloaded; ${p}-S${x}/${p}--sync${x} also commits (after a question)
             and pushes your changes.
+            After system packages, the Python environment of ${g}zapp install python${x} is rebuilt
+            if it no longer fits the current Python.
             After pulling zconfig changes, functions and lib are reloaded in the current shell.
             Startup files changed by an installer (e.g. conda init) stop the zconfig update.
             With ${p}-c${x}/${p}--check${x} it only checks the same choice for updates and changes nothing."
-    [version]="0.12.0"
+    [version]="0.13.0"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -85,8 +87,9 @@ if (( sync_dots && ${+opts[check]} )); then
 fi
 
 # No specific options = update zconfig and the dotfiles
+local -i update_default=0
 if (( ! update_all && ! update_config && ! update_dots && ! update_plugins && ! update_brew && ! update_apt )); then
-    update_config=1 update_dots=1
+    update_config=1 update_dots=1 update_default=1
 fi
 
 # What the updates changed, for _zupdate_apply
@@ -724,6 +727,68 @@ _zupdate_apt() {
     prints "apt packages updated successfully."
 }
 
+## The Python environment, which zapp install python makes; without one, nothing is done
+
+# Say that it is outdated, when no system packages are updated
+_zupdate_python_hint() {
+    (( ${+functions[app_python_env_state]} )) || return 0
+    app_python_env_state
+    [[ $REPLY == outdated ]] &&
+        printw "Your Python environment is outdated (${reply[1]}): run ${g}zupdate -s${x} to rebuild it."
+    return 0
+}
+
+# Check it and the pipx applications; silent when there is nothing to do
+_zupdate_check_python() {
+    (( ${+functions[app_python_env_state]} )) || return 0
+    app_python_env_state
+    case $REPLY in
+        missing) return 0 ;;
+        outdated)
+            printw "Your Python environment is outdated (${reply[1]}). Run ${g}zupdate -s${x} to rebuild it."
+            return 1
+            ;;
+        unknown)
+            printw "Your Python environment could not be checked: ${reply[1]}."
+            return 1
+            ;;
+    esac
+    get_broken_pipx_apps >/dev/null
+    if (( status != 0 )); then
+        printw "The pipx applications could not be checked."
+        return 1
+    fi
+    (( ${#reply} )) || return 0
+    printw "pipx applications that do not work: ${(j:, :)reply}. Run ${g}zupdate -s${x} to reinstall them."
+    return 1
+}
+
+# Rebuild it if it is outdated; silent when there is nothing to do
+_zupdate_python() {
+    (( ${+functions[app_python_env_state]} )) || return 0
+    local message
+    app_python_env_state
+    case $REPLY in
+        missing) return 0 ;;
+        outdated) printi "Rebuilding the Python environment for Python ${reply[3]} (${reply[1]})..." ;;
+    esac
+    app_python_env_sync
+    local -i rc=$status
+    # Action, old version, new version, reinstalled pipx applications
+    local -a result=(${=REPLY}) messages=("${reply[@]}")
+    if (( rc )); then
+        printe "${messages[1]}."
+        return 1
+    fi
+    [[ ${result[1]} == rebuilt ]] &&
+        prints "Python environment rebuilt: Python ${result[2]} → ${result[3]}."
+    (( ${#result} > 3 )) && prints "Reinstalled pipx applications: ${(j:, :)result[4,-1]}."
+    for message in "${messages[@]}"; do
+        printw "$message"
+    done
+    return 0
+}
+
 ## Execute checks
 
 if (( ${+opts[check]} )); then
@@ -743,6 +808,12 @@ if (( ${+opts[check]} )); then
 
     if (( update_brew )); then
         _zupdate_check_brew || (( unconfirmed++ ))
+    fi
+
+    if (( update_apt || update_brew )); then
+        _zupdate_check_python || (( unconfirmed++ ))
+    elif (( update_default )); then
+        _zupdate_python_hint
     fi
 
     if (( ${+functions[_check_system_settings]} )) && ! _check_system_settings; then
@@ -789,6 +860,13 @@ fi
 
 if (( update_brew )); then
     _zupdate_brew || (( errors++ ))
+fi
+
+# Also after a failure: the state of the environment decides, not what was updated now
+if (( update_apt || update_brew )); then
+    _zupdate_python || (( errors++ ))
+elif (( update_default )); then
+    _zupdate_python_hint
 fi
 
 # The timezone and locale of the settings, unless those may be half-way

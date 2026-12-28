@@ -8,12 +8,12 @@ local -A _fn=(
     [desc]="Comprehensive diagnostic tool that checks all aspects of zconfig health:
             core file structure, startup files changed by installers or never read,
             user configuration in \$ZCONFDIR, syntax validation, environment variables,
-            compilation status, git repository state, and plugin status. Reports
-            pass/fail/warn counts with a final summary.
+            the Python virtual environment, compilation status, git repository state,
+            and plugin status. Reports pass/fail/warn counts with a final summary.
 
             By default shows section summaries with errors and warnings.
             Use -v/--verbose for detailed per-item output."
-    [version]="0.5.1"
+    [version]="0.6.0"
     [created]="2026-02-08"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -362,6 +362,22 @@ if (( ${fpath[(Ie)$ZSH_FUNCS_DIR]} )); then
 else
     _fail "ZSH_FUNCS_DIR is not in \$fpath"
     (( _env_issues++ ))
+fi
+
+# The virtual environment that "zapp install python" makes; none is no problem
+if (( ${+functions[app_python_env_state]} )); then
+    app_python_env_state
+    case $REPLY in
+        current) _ok "Python environment $y→$x ${c}Python ${reply[3]}$x" ;;
+        outdated)
+            _warn "The Python environment is outdated (${reply[1]}): run ${g}zupdate -s${x}"
+            (( _env_issues++ ))
+            ;;
+        unknown)
+            _warn "The Python environment could not be checked: ${reply[1]}"
+            (( _env_issues++ ))
+            ;;
+    esac
 fi
 
 (( !verbose && !_env_issues )) && prints "Core tools are installed and required environment variables are set"

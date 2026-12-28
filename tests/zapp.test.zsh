@@ -430,6 +430,11 @@ assert_eq "$(_za_runs unlink app)" "" "setup: unlink"
 rm -rf $repo/app
 assert_eq "$(_za_runs install app)" "always" "setup: no configuration to link"
 assert_eq "$(_za_runs link app)" "" "setup: link without configuration"
+# Messages that a command leaves are shown also in quiet mode and for a dependency
+_za_recipe warns '"config": {"auto": false}, "setup": {"run": {"command": "setup_warnings=(\"not restored: x\")"}}'
+_za_recipe parent '"config": {"auto": false}, "dependencies": {"install": {"id": "warns"}}'
+assert_eq "$(_za -q install warns | grep -c "not restored: x")" 1 "setup: a warning in quiet mode"
+assert_eq "$(_za install parent | grep -c "not restored: x")" 1 "setup: a warning of a dependency"
 _za_recipe ask "\"config\": {\"auto\": false}, \"setup\": {\"run\": {\"label\": \"Log in\", \"interactive\": true,
     \"command\": \"print QUESTION; read -r answer; print got \$answer > $runs\"}}"
 _za_bundle asks '"name": "Asks"' ask

@@ -11,7 +11,7 @@ local -A _fn=(
 
             remove and unlink never remove or modify real files: only a verified
             symlink to your dotfiles is removed."
-    [version]="0.3.2"
+    [version]="0.3.3"
     [created]="2026-10-04"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -614,7 +614,10 @@ _zapp_unlink() {
 
 # Run the setup items whose condition is met
 _zapp_setup() {
-    local kind when label cmd
+    local kind when label cmd warning
+    # A command can leave messages here, which are shown also in quiet mode
+    local -a setup_warnings
+    local -i rc
     local -i i count=0 met
     for kind in mkdir run; do
         for (( i = 1; i <= recipe[$kind.count]; i++ )); do
@@ -642,6 +645,7 @@ _zapp_setup() {
                 continue
             fi
             _zapp_kv "Run" "$label"
+            setup_warnings=()
             if [[ $kind == mkdir ]]; then
                 mkdir -p -- $cmd && continue
                 printe "Cannot create directory: ${c}$cmd${x}"
@@ -654,7 +658,12 @@ _zapp_setup() {
                 fi
                 eval "$cmd" </dev/tty >/dev/tty 2>&1 && continue
             else
-                _zapp_run eval "$cmd" && continue
+                _zapp_run eval "$cmd"
+                rc=$status
+                for warning in "${setup_warnings[@]}"; do
+                    printw "$warning"
+                done
+                (( rc )) || continue
             fi
             printe "Setup action failed: ${c}$label${x}"
             return 1

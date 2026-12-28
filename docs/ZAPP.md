@@ -13,7 +13,7 @@ A recipe can manage a package, dependencies, configuration symlinks, setup actio
 | `lib/recipes.zsh` | Finds, reads and validates recipes, and finds their links and the state of these; also for `zdotfiles` |
 | `recipes/<id>.kdl` | Recipes and bundles of zconfig ([KDL 2](https://kdl.dev/) files) |
 | `$ZCONFDIR/recipes/<id>.kdl` | [Your own ones](#your-own-recipes) |
-| `lib/apps.zsh` | Non-interactive package-manager layer (`app_install`, `app_upgrade`, `app_remove`, ...); no user output, no config handling |
+| `lib/apps.zsh` | Non-interactive package-manager layer (`app_install`, `app_upgrade`, `app_remove`, ...) and the Python environment (`app_python_env_sync`); no user output, no config handling |
 | `functions/lns` | Creates symlinks, backing up an existing target to `<target>.bak`, or `<target>.bak.<timestamp>` if that name is taken |
 | `$DOTSDIR` | Dotfiles repository, the source of linked configuration: one directory per program, as in `~/.config` |
 
@@ -127,6 +127,8 @@ recipe id="example" schema=1 {
 - `new`: with `install`, if the package was installed during this run.
 - `linked`: with `install` and `link`, if at least one link of the recipe leads to `$DOTSDIR` afterwards.
 
+A command can leave messages in the array `setup_warnings`. `zapp` shows them as warnings, also in quiet mode and for nested recipes, where the output of a successful command is hidden. The `python` recipe reports this way what it could not restore when it [rebuilds its environment](INSTALL.md#python-environment).
+
 `interactive=#true` is for commands that ask questions. Such a command uses the terminal also in quiet mode and in a bundle; without a terminal it is skipped with a warning.
 
 ### Platforms
@@ -178,7 +180,7 @@ These rules protect the dotfiles repository. Any change to `zapp` must keep them
 
 - `remove` and `unlink` never remove or modify real files.
 - Only a symlink verified to point at its expected source in `$DOTSDIR` is removed. Anything else is preserved.
-- `rm` is never recursive, and it never receives a source path.
+- `rm` is never recursive, and it never receives a source path. The one exception is outside of links: `app_python_env_sync`, which the `python` recipe calls, removes only `$VENVDIR/python` and `$VENVDIR/python.old` (see [INSTALL.md](INSTALL.md#python-environment)).
 - A source must be inside `$DOTSDIR`, and a link path must be outside it.
 - All managed paths are checked before any action that changes state.
 - `install` and `link` back up an existing file or directory with `lns` before linking.

@@ -174,6 +174,35 @@ and are counted. If they get in the way, `zupdate` changes nothing and suggests 
 After a conflict, a failed download or a failed push your commit stays on this machine, nothing is
 forced, and the output says what to do. Commits you have made yourself are pushed without a question.
 
+### Python Environment
+
+`zapp install python` makes a virtual environment, `$VENVDIR/python` (`~/.local/venv/python`), with
+`pip` and `pipx`. It is tied to one minor version of Python, so it stops working when the system
+moves from, say, 3.14 to 3.15. After the system packages (`-a`, `-s`, `-b`, `-A`), also when their
+update failed, `zupdate` checks it, and rebuilds it if any of these is true:
+
+- its Python does not run, or its packages are for another version of Python;
+- the current Python has another minor version (a new patch version, such as 3.15.3, is no reason);
+- its `pip` or `pipx` does not work.
+
+The current Python is that of Homebrew, and on Linux without it `/usr/bin/python3`. `PATH` does not
+matter, so an active environment of a project, conda or pyenv is never used. Without a current Python,
+the environment is left as it is, which is an error.
+
+The rebuild keeps the old environment as `python.old` until the new one has `pip` and `pipx`, and brings it
+back if that fails, for example without a network. An interrupted rebuild is repeated the next time. The
+packages that you installed yourself are installed again, in their newest versions and without their extras
+(`name[extra]`). Those from git or a directory, and those without a version for the new Python, are listed
+with what to do about them.
+
+Then the `pipx` applications that do not work are reinstalled, also when the environment itself is current; those
+that work with an older Python are left alone. When `pipx` does not know whether an application was installed with
+`--preinstall`, it refuses, and `zupdate` shows the command to run.
+
+Without this environment, `zupdate` does nothing here. `zupdate` alone and `zcheck` only say that it is
+outdated, and `zupdate -c` also names the applications that do not work. `zapp install python` makes the
+same repair.
+
 ### Timezone and Locale
 
 On Debian and Ubuntu, every update ends with a comparison of the system with your

@@ -41,7 +41,7 @@ $ZDOTDIR/
 │
 ├── lib/                 # Helper function library (interactive shells only)
 │   ├── aliases.zsh         # Functions behind the aliases, alias_if
-│   ├── apps.zsh            # Package-manager helpers for zapp
+│   ├── apps.zsh            # Package-manager helpers for zapp, Python environment
 │   ├── archive.zsh         # Archive extraction/compression
 │   ├── arrays.zsh          # Array utilities
 │   ├── clipboard.zsh       # Clipboard operations
