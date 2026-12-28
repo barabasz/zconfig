@@ -97,7 +97,9 @@ Code, user configuration, data, state and cache are kept apart, following the [X
 | `~/.local/state/zsh` | `ZSH_STATE_DIR` | Command history (`history`) | zsh |
 | `~/.cache/zsh` | `ZSH_CACHE_DIR` | Completion dump and cache, cached init scripts | zconfig, completion |
 
-The paths follow the `XDG_*` variables, whose defaults are set in `inc/xdg.zsh`. Interactive shells create the last three directories when they are missing, and the named directories `~zsh` and `~zconf` point to the first two.
+Temporary files go to `~/.local/tmp`: `inc/env.zsh` sets `TMPDIR`, `TMP` and `TEMP` to it when it exists and can be written to. Otherwise they keep the inherited `TMPDIR`, or get `/tmp`.
+
+The paths follow the `XDG_*` variables, whose defaults are set in `inc/xdg.zsh`. Interactive shells create the last three directories, and `~/.local/tmp`, when they are missing, and the named directories `~zsh` and `~zconf` point to the first two.
 
 The only zconfig file in the home directory is the symlink `~/.zshenv` → `$ZDOTDIR/.zshenv`. Zsh always reads `~/.zshenv` first, and `.zshenv` sets `ZDOTDIR` to its own resolved location (`${${(%):-%x}:A:h}`), so zsh reads the other startup files from there. No path to the code directory is fixed in the code, so a working clone such as `~/GitHub/zconfig` runs when `~/.zshenv` links to it.
 

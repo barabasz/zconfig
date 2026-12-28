@@ -39,7 +39,7 @@ assert_eq "$(_editor_run 'vim' EDITOR=nvim VISUAL=code)" "vim|vim" "missing prog
 print -rl -- '#!/bin/sh' 'echo '\''z() { builtin cd "$@"; }'\''' > $stubs/zoxide
 chmod +x $stubs/zoxide
 local zhome=$sandbox/home
-mkdir -p $zhome/.local/bin $zhome/.local/tmp
+mkdir -p $zhome/.local/bin
 ln -s $stubs/zoxide $zhome/.local/bin/zoxide
 # ZDOTDIR is the repository itself, which .zshenv finds through the symlink
 ln -s $REPO_DIR/.zshenv $zhome/.zshenv
@@ -90,6 +90,31 @@ assert_eq "$(env -i HOME=$zhome PATH=$PATH TERM=dumb ZSH_LOAD_PLUGINS=0 ZSH_AUTO
     ZSH_LOAD_APPS=0 ZSH_LOAD_USER_FUNCS=0 zsh -ic 'print -r -- "${U_APP-unset} ${+functions[u_func]}"' 2>/dev/null)" \
     "unset 0" "user directories follow the ZSH_LOAD_* flags"
 rm -rf $ucfg
+
+## TMPDIR without ~/.local/tmp: an interactive shell creates it, others do without
+
+local tmp_home=$sandbox/tmp-home
+mkdir -p $tmp_home
+ln -s $REPO_DIR/.zshenv $tmp_home/.zshenv
+local tmp_check='print -r -- "$TMPDIR|$TMP|$TEMP"; f=$(mktemp) && rm $f && print ok'
+# Usage: _tmp_run <zsh option> [VAR=value...]
+_tmp_run() {
+    env -i HOME=$tmp_home PATH=$PATH TERM=dumb ZSH_LOAD_PLUGINS=0 ZSH_AUTOCOMPILE=0 ZSH_LOAD_COMPLETION=0 \
+        ZSH_LOAD_APPS=0 "${@:2}" zsh $1 $tmp_check 2>&1
+}
+assert_eq "$(_tmp_run -c)" $'/tmp|/tmp|/tmp\nok' "TMPDIR: /tmp when nothing is inherited"
+assert_eq "$(_tmp_run -c TMPDIR=$sandbox)" "$sandbox|$sandbox|$sandbox"$'\nok' "TMPDIR: the inherited one"
+assert_fail test -e $tmp_home/.local/tmp
+local tmp_own=$tmp_home/.local/tmp
+assert_eq "$(_tmp_run -ic TMPDIR=$sandbox)" "$tmp_own|$tmp_own|$tmp_own"$'\nok' "TMPDIR: created by an interactive shell"
+assert_eq "$(zstat -s +mode $tmp_own)" "drwx------" "TMPDIR: only for the user"
+assert_eq "$(_tmp_run -c)" "$tmp_own|$tmp_own|$tmp_own"$'\nok' "TMPDIR: used by other shells once it exists"
+if (( EUID )); then
+    chmod 500 $tmp_own
+    assert_eq "$(_tmp_run -c)" $'/tmp|/tmp|/tmp\nok' "TMPDIR: a directory that cannot be written to"
+    chmod 700 $tmp_own
+fi
+unfunction _tmp_run
 
 ## Startup leaves the code directory clean: only .zwc files are added
 

@@ -17,7 +17,12 @@ export STATEDIR=${XDG_STATE_HOME:-$HOME/.local/state}
 export BINDIR=${XDG_BIN_HOME:-$HOME/.local/bin}
 
 export LOCALDIR=$HOME/.local
-export TMPDIR=$LOCALDIR/tmp
+# Without the directory (inc/dirs.zsh creates it) every mktemp would fail
+if [[ -d $LOCALDIR/tmp && -w $LOCALDIR/tmp ]]; then
+    export TMPDIR=$LOCALDIR/tmp
+else
+    export TMPDIR=${TMPDIR:-/tmp}
+fi
 export TMP=$TMPDIR
 export TEMP=$TMPDIR
 export VENVDIR=$LOCALDIR/venv
