@@ -152,6 +152,18 @@ cp $box/in $box/same
 j2y -f $box/same $box/same >/dev/null
 assert_eq "$(cat $box/same)" "-P -oy|data" "j2y in place"
 
+# A file is written byte for byte, also with newlines at the end
+print -r -- '#!/bin/sh
+for last in "$@"; do :; done
+cat "$last"' > $box/bin/yq
+for content in $'line\n\n\n' 'no newline.' $'dot.\n'; do
+    print -rn -- $content > $box/raw
+    for name in j2y y2j; do
+        $name -f $box/raw $box/out &>/dev/null
+        assert_ok cmp $box/raw $box/out
+    done
+done
+
 ## mdig: sorted by time, the first address, and servers that do not answer
 print -r -- '#!/bin/sh
 case "$1" in
