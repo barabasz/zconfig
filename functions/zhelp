@@ -1,15 +1,16 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# Display helpful commands and documentation for zconfig
+# Display helpful commands of zconfig
 # Use 'zhelp --help' for more information.
 
 local -A _fn=(
-    [info]="Display helpful commands and documentation for zconfig"
-    [desc]="Shows an overview of useful zconfig commands, plugin management
-            tools, and documentation resources."
-    [version]="0.3.9"
+    [info]="Display helpful commands of zconfig"
+    [desc]="Shows the version of zconfig, whether the last fetch found an update,
+            and an overview of useful commands and plugin management tools, each
+            with its own description."
+    [version]="0.4.0"
     [created]="2025"
-    [modified]="2026-12-27"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -17,54 +18,37 @@ local -A _fn=(
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
-local -A help_cmds
+# The commands listed, in order; their descriptions are their own (get_cmd_info)
+local -a help_cmds=(zapp zcheck zconfig zdoc zdotfiles zfiles zgit zinfo zman zspeed
+                    zupdate zwhat zwhere)
+local -a plugin_cmds=(list_plugins install_plugin update_plugins)
 
-_zhelp_header() {
+# Usage: _zhelp_section <title> <name>...
+_zhelp_section() {
     printc "\n$1\n" $y
-}
-
-_zhelp_print() {
-    for cmd in ${(ko)help_cmds}; do
-        printf "  ${g}%-15s${x}  %s\n" "$cmd" "${help_cmds[$cmd]}"
+    shift
+    local name
+    for name; do
+        get_cmd_info $name local >/dev/null
+        printf "  ${g}%-15s${x}  %s\n" "$name" "$REPLY"
     done
 }
 
-# Title
-printt "Zsh-Config Help" $y $g
+# The version, and an update only as the last fetch knows it: zhelp never fetches
+local zdir=${ZDOTDIR:A}
+if get_git_version $zdir >/dev/null; then
+    print -r -- "zconfig ${reply[1]}${reply[2]:+ (${reply[2]})}"
+else
+    print -r -- "zconfig (version unknown)"
+fi
+# reply[3] is the number of commits behind the upstream, also when diverged
+get_git_update $zdir >/dev/null
+if (( ${reply[3]:-0} )); then
+    str_plural ${reply[3]} commit >/dev/null
+    printi "Update available ($REPLY), run ${g}zupdate${x}"
+fi
 
-# System Information
-(( ${+functions[sysinfo]} )) && sysinfo
-(( ${+functions[logininfo]} )) && logininfo
+_zhelp_section "Useful Commands" $help_cmds
+_zhelp_section "Plugin Management" $plugin_cmds
 
-# Useful Commands
-_zhelp_header "Useful Commands"
-help_cmds=(
-    "zapp"       "Install applications and link their configuration"
-    "zcheck"     "Check zconfig installation and health"
-    "zconfig"    "Manage your settings in ~/.config/zconfig"
-    "zdoc"       "View zconfig documentation"
-    "zdotfiles"  "Clone the dotfiles repository with app configuration"
-    "zfiles"     "Show loaded shell files with status and load time"
-    "zgit"       "Git wrapper for bulk operations on repositories"
-    "zinfo"      "Display version, path, and description of any command"
-    "zman"       "List all zconfig functions"
-    "zspeed"     "Measure zsh startup performance"
-    "zupdate"    "Update or check zconfig, plugins, and system packages"
-    "zwhere"     "Find where a command is defined"
-    "myip"       "Show local (LAN) and public (WAN) IP addresses"
-    "sslinfo"    "Inspect SSL/TLS certificates"
-)
-_zhelp_print
-
-# Plugin Management
-_zhelp_header "Plugin Management"
-help_cmds=(
-    "list_plugins"    "List installed plugins"
-    "install_plugin"  "Install a plugin from GitHub"
-    "update_plugins"  "Update all plugins"
-)
-_zhelp_print
-
-# Documentation
-_zhelp_header "Documentation"
-print "To view available documentation files, use ${g}zdoc${x}.\n"
+print "\nAll functions: ${g}zman${x} · documentation: ${g}zdoc${x} · state: ${g}zinfo${x}"

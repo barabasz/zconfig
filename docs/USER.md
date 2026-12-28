@@ -17,7 +17,7 @@ Your own settings and extensions live in `$ZCONFDIR` (`~/.config/zconfig`), apar
 
 ## Managing with `zconfig`
 
-The `zconfig` command shows the state of these files, and creates or edits them in `$EDITOR`. The files of zconfig itself are not edited with it: they belong to the repository, and a change there stops `zupdate` (see [Changes by Installers](#changes-by-installers)).
+The `zconfig` command shows the state of these files, and creates or edits them in `$EDITOR`; the state of the whole installation is shown by [`zinfo`](INSTALL.md#describing-the-installation). The files of zconfig itself are not edited with it: they belong to the repository, and a change there stops `zupdate` (see [Changes by Installers](#changes-by-installers)).
 
 | Command | Does |
 |---------|------|
@@ -27,7 +27,6 @@ The `zconfig` command shows the state of these files, and creates or edits them 
 | `zconfig app <name>`, `zconfig lib <name>` | Edits `apps/<name>.zsh` or `lib/<name>.zsh` |
 | `zconfig function`, `app`, `lib` | Lists the files of that kind |
 | `zconfig init` | Creates the missing settings files and the empty `lib/`, `functions/` and `apps/` |
-| `zconfig info`, `zconfig info --raw` | Describes this installation, see [Describing the Installation](#describing-the-installation) |
 | `zconfig link <folder>` | Makes `$ZCONFDIR` a link to a folder, see [Linking to Your Dotfiles](#linking-to-your-dotfiles) |
 
 For example, `zconfig status` in a shell started before `apps/bat.zsh` was created:
@@ -52,69 +51,6 @@ A directory without files shows `empty`, and a file or directory that does not e
 - **`$ZCONFDIR` can be a symlink,** e.g. to a dotfiles repository: files are created in its target, and the link stays. `zconfig link` creates it.
 - **After an edit,** `zconfig` says how to apply it: `reload_zconfig` for `lib/` and `functions/`, `reload` for the others, and a new terminal (or `reload`) for `zconfig.zsh` and `zshenv.zsh`, whose values programs started before have inherited.
 - `zcheck` reports the settings files and the conflicting names too, and suggests `zconfig init` when there are no settings files yet.
-- **Options:** besides `-h` and `-v`, which work everywhere, an option may belong to one command: `-r`/`--raw` works only with `info`, and any other command refuses it with status 2.
-
-### Describing the Installation
-
-`zconfig info` shows what is useful to know about this installation, for example to paste into a bug report or to an AI assistant:
-
-| Section | Contents |
-|---------|----------|
-| zconfig | Version, commit, date, branch, the update state from the last fetch with its time (before any fetch, the time of the clone; `never fetched` if neither is known), and the startup time of this shell: the total of `zfiles`, the sum of the startup files (`.zshenv`, `.zshrc`, ...), which include the files they source |
-| System | System and its version, kernel, architecture (named as in `sysinfo`, e.g. `x64`), zsh, `SHELL`, `TERM`, the terminal program, login and interactive shell, `EDITOR`, `VISUAL`, Homebrew with its prefix, oh-my-posh |
-| Locale | `LANG`, `LC_ALL`, and each `LC_*` that differs from `LANG`; on a terminal, several `LC_*` with one value take a single `LC_*` line that names the exceptions, and `--raw` keeps one line each (`ZSH_LOCALE` is under Settings) |
-| Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link, or `(not created)`), other directories with `(missing)`: `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |
-| Environment | `path` and `fpath`, one directory per line in their order, with `(missing)`, `(not a directory)` and `(duplicate)` marks; on a terminal, three or more unmarked directories of `fpath` in a row under the parent of the first, with subdirectories, take one line such as `/usr/share/zsh/functions/** (28 dirs)` (Debian splits the functions of zsh so; `/*` when there are no subdirectories), while `path`, whose order matters most, and `--raw` list every directory; `SHLVL`; `tmux` and `ssh` (only `yes` or `no`, never the addresses of an ssh connection); `TMPDIR`; `umask`; `HOMEBREW_PREFIX` as `unset` when System has no such row |
-| Settings | Every [configuration variable](../README.md#configuration-variables), with `(default: X)` after a value that differs from the default |
-| User configuration | The rows of `zconfig status` |
-| Plugins | Each plugin with its version or commit, and whether it is loaded |
-| Options | The shell options that differ from the zsh defaults, as `setopt` lists them (an option that is on by default and now off as `no<name>`), sorted; those of the shell that runs `zconfig info`, not its own local ones |
-| Modules | The loaded zsh modules (`$modules`, without those only marked for autoload), sorted |
-
-For example, the start of `zconfig info` on a terminal, and the same part of `zconfig info --raw`:
-
-```
-This is  macos 27.2.1 (Golden Gate) with zsh 5.9 running on arm64 for 27d 19h 50m
-Logged in as user@host (192.168.1.50) on  ttys001
-
-zconfig
-  version  v2.1.0-3-g5bf6169
-  date     2026-12-27
-  commit   5bf6169
-  branch   main
-  update   current, as of 2026-12-27 22:35
-  startup  95,48 ms
-...
-Locale
-  LANG        en_US.UTF-8
-  LC_ALL      unset
-  LC_*        pl_PL.UTF-8 (except LC_MESSAGES)
-```
-
-```
-[zconfig]
-version: v2.1.0-3-g5bf6169
-...
-startup: 95.48 ms
-...
-[environment]
-path:
-  ~/.local/bin
-  /opt/homebrew/bin
-  /usr/local/bin (missing)
-  /usr/bin
-  /bin
-  /usr/bin (duplicate)
-```
-
-The first two lines show the icons of a [Nerd Font](https://www.nerdfonts.com) between the spaces, which a font without them shows as a blank or a box.
-
-- **It shows only the data of zconfig,** never the whole environment, so tokens and keys in other variables do not end up in what you paste. Every path under the home directory is shown with `~`, in all sections; named directories such as `~zsh` are not used, as they mean nothing to others. `--raw` names no user, host or IP address.
-- **It is instant:** it does not fetch, so the update state is that of the last fetch. Run `zupdate -c` for the current state ([INSTALL.md](INSTALL.md#updating)).
-- **Options and modules** take one line each, wrapped to the terminal width; with `--raw`, a single `options: …` or `modules: …` line.
-- **`--raw`** prints plain `key: value` lines, grouped in sections under headers such as `[system]`, without colors or other decoration, and numbers with a decimal point in every locale (on a terminal, they follow `LC_NUMERIC`, as in `zfiles` and `zconfig status`). A list such as `path` is a `path:` line followed by one indented line per directory, so that `diff` shows an added or removed directory as a single line. Use it to paste, or to compare two machines: `diff <(zconfig info -r) other-machine.txt`.
-- **On a terminal,** it starts with the summary of `sysinfo` and `logininfo` (as after a login with `ZSH_SYS_INFO` and `ZSH_LOGIN_INFO`).
-- Without a terminal, e.g. in a pipe or redirected to a file, the output has no colors and no such summary even without `--raw`, because the summary names the user, host and IP.
 
 ### Linking to Your Dotfiles
 

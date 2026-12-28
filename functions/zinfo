@@ -1,251 +1,489 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# Universal command information tool
+# Show the state of the zconfig installation
 # Use 'zinfo --help' for more information.
 
 local -A _fn=(
-    [info]="Display version, path, and description of any command"
-    [desc]="Universal command information tool. Shows version, location, and
-            description for any command - binaries, functions, aliases, builtins.
-
-            Sets \$REPLY and \$reply array for scripting:
-              reply[1]=version, reply[2]=path, reply[3]=description"
-    [version]="0.9.7"
-    [created]="2025"
-    [modified]="2026-12-27"
+    [info]="Show the state of the zconfig installation"
+    [desc]="Shows what is useful to know about this installation, e.g. to paste into
+            a bug report. Without options, a summary: the zconfig section and one
+            line each for your configuration and the plugins. ${p}-f${x} shows every
+            section, and the section options only the chosen ones, always in the
+            same order. ${p}-r${x} gives plain ${c}key: value${x} lines for diff, of every
+            section unless some are chosen. Only the data of zconfig is shown,
+            never the whole environment, and paths under the home directory as ~."
+    [version]="1.0.0"
+    [created]="2026"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
-    [notes]="Uses helpers: get_cmd_path, get_cmd_version, get_cmd_info, get_cmd_size, format_size"
-)
-
-local -a _fn_args=(
-    "command|Command name to inspect|r"
+    [notes]="See also: zcheck (health), zupdate -c (the current update state)."
 )
 
 local -a _fn_opts=(
-    "info|i|Show full info with description"
-    "short|s|Show short info (no description, no size)"
-    "path|p|Show only path/location"
-    "ver|v|Show only version number"
-    "description|d|Show only description"
-    "source|S|Show description source (with -d)"
-    "quiet|q|Only set REPLY, don't print"
+    "full|f|Show every section"
+    "zconfig|z|Section zconfig: version, commit, branch, update, startup"
+    "system|s|Section System: system, shell, terminal, editors, Homebrew"
+    "locale|l|Section Locale: LANG, LC_ALL and LC_*"
+    "dirs|d|Section Directories: ZDOTDIR, ZCONFDIR, XDG_*, ..."
+    "env|e|Section Environment: path, fpath, SHLVL, ..."
+    "config|c|Section Settings: the ZSH_* variables"
+    "user|u|Section User configuration: your files in \$ZCONFDIR"
+    "plugins|p|Section Plugins"
+    "options|o|Section Options: the shell options"
+    "modules|m|Section Modules: the loaded zsh modules"
+    "raw|r|Plain key: value lines without colors, with no user, host or IP"
 )
 
 local -a _fn_examples=(
-    "zinfo git|Show full info with size"
-    "zinfo -s git|Show short: 'git 2.47.0 is installed in /usr/bin/git'"
-    "zinfo -p git|Show only path: '/usr/bin/git'"
-    "zinfo -v git|Show only version: '2.47.0'"
-    "zinfo -d git|Show only description: 'Distributed revision control system'"
-    "zinfo -dS curl|Show description with source: 'Transfer a URL [whatis]'"
+    "zinfo|Show a summary"
+    "zinfo -f|Show every section"
+    "zinfo -le|Show the locale and the environment"
+    "zinfo -r|Describe this installation as plain text"
+    "zinfo -rs > system.txt|Save the system section, e.g. to compare machines"
 )
+
+# The options of the calling shell: read them before anything here could set
+# local options
+local -a shell_options=()
+get_shell_options >/dev/null && shell_options=($reply)
 
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
-local cmd="${args[command]}"
-local show_info=$(( ${+opts[info]} ))
-local show_short=$(( ${+opts[short]} ))
-local show_path=$(( ${+opts[path]} ))
-local show_ver=$(( ${+opts[ver]} ))
-local show_desc=$(( ${+opts[description]} ))
-local show_source=$(( ${+opts[source]} ))
-local quiet=$(( ${+opts[quiet]} ))
-
-# If no specific option, show default (no description)
-local show_all=0
-(( show_info + show_short + show_path + show_ver + show_desc == 0 )) && show_all=1
-
-# Initialize reply array: [1]=version, [2]=path, [3]=description
-reply=("" "" "")
-
-# Get command type first
-local whence_out=$(whence -w "$cmd" 2>/dev/null)
-local cmd_type="${whence_out##*: }"
-
-if [[ -z "$cmd_type" || "$cmd_type" == "none" ]]; then
-    REPLY="${y}${cmd}${x} not found"
-    (( quiet )) || print "$REPLY"
-    return 1
+# The sections in the order of the output, with their options
+local -a order=(zconfig system locale dirs environment settings user plugins options modules)
+local -A sec_opts=(zconfig zconfig system system locale locale dirs dirs environment env
+                   settings config user user plugins plugins options options modules modules)
+local -a chosen=()
+local sec
+for sec in $order; do
+    (( ${+opts[${sec_opts[$sec]}]} )) && chosen+=($sec)
+done
+if (( ${+opts[full]} && ${#chosen} )); then
+    printe "--full shows every section: use it without section options."
+    return 2
 fi
 
-# Resolve alias to real command name
-local real_cmd="$cmd"
-if [[ "$cmd_type" == "alias" ]]; then
-    real_cmd="${aliases[$cmd]%% *}"
-fi
+# Add a row to the output (in the section $sec of the caller)
+# Usage: _zinfo_add <key> <value>
+_zinfo_add() {
+    secs+=($sec) keys+=("$1") vals+=("$2")
+}
 
-# Gather only what's needed for the requested output mode
-# IMPORTANT: Use cmd_loc instead of 'path' to avoid shadowing zsh's special $path variable
-local ver="" cmd_loc="" cmd_loc_short="" desc="" desc_source="" cmd_size="" cmd_size_fmt=""
+# Add a list of directories, such as path, to the output: one per line, in
+# order, marking those that do not exist and those listed before. With -f, and
+# when fold is set, three or more unmarked directories in a row under the parent
+# of the first take one line, e.g. the subdirectories of /usr/share/zsh/functions
+# on Debian as /usr/share/zsh/functions/** (28 dirs): their order among
+# themselves is lost, not that against the rest.
+# Usage: _zinfo_dirs [-f] <key> [<dir>...]
+_zinfo_dirs() {
+    local -i may_fold=0
+    [[ $1 == -f ]] && { may_fold=1; shift }
+    local key=$1 dir root glob
+    shift
+    local -a dirs=("$@") marks lines seen notes
+    for dir in "${dirs[@]}"; do
+        notes=()
+        if [[ -z $dir ]]; then
+            notes+=("empty: the current directory")
+        elif [[ ! -e $dir ]]; then
+            notes+=(missing)
+        elif [[ ! -d $dir ]]; then
+            notes+=("not a directory")
+        fi
+        (( ${seen[(Ie)$dir]} )) && notes+=(duplicate)
+        seen+=("$dir")
+        marks+=("${notes:+ (${(j:, :)notes})}")
+    done
+    integer i=1 j deep direct
+    while (( i <= ${#dirs} )); do
+        j=i deep=0 direct=1
+        root=${dirs[i]:h}
+        # Not under / or a top directory such as /usr, which would take in too much
+        if (( may_fold && fold )) && [[ -z ${marks[i]} && ${dirs[i]} == /* ]] &&
+           (( ${#${(s:/:)root}} >= 2 )); then
+            while (( j < ${#dirs} )) && [[ -z ${marks[j+1]} && ${dirs[j+1]} == "$root"/* ]]; do
+                (( j++ ))
+                [[ ${dirs[j]:h} == "$root" ]] && (( direct++ )) || deep=1
+            done
+        fi
+        # The root must be the parent of two of them at least: otherwise a single
+        # neighbor, such as vendor-completions before functions/Calendar, would
+        # make its parent the root of them all
+        if (( j - i >= 2 && direct >= 2 )); then
+            (( deep )) && glob='**' || glob='*'
+            lines+=("$root/$glob ($(( j - i + 1 )) dirs)")
+        else
+            j=i
+            lines+=("${dirs[i]}${marks[i]}")
+        fi
+        i=$(( j + 1 ))
+    done
+    _zinfo_add $key "${(F)lines:-none}"
+}
 
-if (( show_ver || show_short || show_all || show_info )); then
-    ver=$(get_cmd_version "$cmd" 2>/dev/null)
-fi
+## Sections: each adds its rows with _zinfo_add
 
-if (( show_path || show_short || show_all || show_info )); then
-    cmd_loc=$(get_cmd_path "$cmd" 2>/dev/null)
-    cmd_loc_short="${(D)cmd_loc}"  # Shorten path: $HOME→~, hash dirs→~name
-fi
-
-if (( show_desc || show_info )); then
-    # Full lookup including external sources
-    get_cmd_info "$cmd" >/dev/null 2>&1
-    desc="$REPLY"
-    desc_source="${reply[1]:-}"
-elif (( show_all )); then
-    # Default mode: only fast zconfig lookup (no external commands)
-    get_cmd_info "$cmd" "local" >/dev/null 2>&1
-    desc="$REPLY"
-    desc_source="${reply[1]:-}"
-fi
-
-if (( show_all || show_info )); then
-    cmd_size=$(get_cmd_size "$cmd" 2>/dev/null)
-    [[ -n "$cmd_size" ]] && (( cmd_size > 0 )) && cmd_size_fmt=$(format_size "$cmd_size")
-fi
-
-# Set reply array for scripting
-reply=("$ver" "$cmd_loc" "$desc")
-
-# Output based on options
-if (( show_path )); then
-    REPLY="$cmd_loc"
-    (( quiet )) || print "$cmd_loc"
-elif (( show_ver )); then
-    REPLY="$ver"
-    (( quiet )) || print "$ver"
-elif (( show_desc )); then
-    REPLY="$desc"
-    if (( show_source && ${#desc_source} > 0 )); then
-        (( quiet )) || print "$desc ${d}[$desc_source]${x}"
+_zinfo_zconfig() {
+    local zdir=${ZDOTDIR:A} value when
+    if get_git_version $zdir >/dev/null; then
+        _zinfo_add version ${reply[1]}
+        _zinfo_add date ${reply[2]:-unknown}
     else
-        (( quiet )) || print "$desc"
+        _zinfo_add version unknown
     fi
-elif (( show_short )); then
-    # Short output: just name, version, path (no description, no size)
-    local line=""
-    case "$cmd_type" in
-        command|alias)
-            if [[ "$cmd_loc" == /* ]]; then
-                if [[ "$ver" != "unknown" ]]; then
-                    line="${g}${real_cmd}${x} ${y}${ver}${x} is installed in ${c}${cmd_loc_short}${x}"
-                else
-                    line="${g}${real_cmd}${x} is installed in ${c}${cmd_loc_short}${x}"
-                fi
-            else
-                line="${g}${real_cmd}${x} is ${p}${cmd_loc}${x}"
-            fi
-            ;;
-        function)
-            if [[ "$cmd_loc" == /* ]]; then
-                if [[ "$ver" != "unknown" ]]; then
-                    line="${g}${cmd}${x} ${y}${ver}${x} is a function in ${c}${cmd_loc_short}${x}"
-                else
-                    line="${g}${cmd}${x} is a function in ${c}${cmd_loc_short}${x}"
-                fi
-            else
-                if [[ "$ver" != "unknown" ]]; then
-                    line="${g}${cmd}${x} ${y}${ver}${x} is a ${p}function${x}"
-                else
-                    line="${g}${cmd}${x} is a ${p}function${x}"
-                fi
-            fi
-            ;;
-        builtin)
-            line="${g}${cmd}${x} is a ${p}builtin${x}"
-            ;;
-        reserved)
-            line="${g}${cmd}${x} is a ${p}reserved word${x}"
-            ;;
-        *)
-            line="${g}${cmd}${x} is a ${p}${cmd_type}${x}"
-            ;;
-    esac
-    REPLY="$line"
-    (( quiet )) || print "$line"
-
-elif (( show_all || show_info )); then
-    # Default: alias + location info (with size)
-    # With -i/--info: also description + help hint
-    local line0="" line1="" line2="" line3=""
-    local zsh_dir="$ZDOTDIR"
-
-    # Line 0: alias info
-    if [[ "$cmd_type" == "alias" ]]; then
-        line0="${g}${cmd}${x} is an alias for ${g}'${aliases[$cmd]}'${x}"
+    value=$(git -C $zdir rev-parse --short HEAD 2>/dev/null)
+    _zinfo_add commit ${value:-unknown}
+    value=$(git -C $zdir symbolic-ref -q --short HEAD 2>/dev/null)
+    _zinfo_add branch ${value:-detached}
+    # The last fetch only, so that zinfo is instant: zupdate -c fetches
+    get_git_update $zdir >/dev/null
+    local -a update=($reply)
+    value=$REPLY
+    [[ ${update[1]} == unknown && ${update[5]} != "fetch failed" ]] && value+=" (${update[5]})"
+    if [[ -n ${update[4]} ]]; then
+        strftime -s when "%Y-%m-%d %H:%M" ${update[4]}
+        value+=", as of $when"
+    elif [[ ${update[5]} != "not a git repository" ]]; then
+        value+=", never fetched"
     fi
+    _zinfo_add update $value
+    if get_startup_time >/dev/null; then
+        printf -v value "%.2f ms" $REPLY
+    else
+        value="not tracked (files are tracked in interactive shells only)"
+    fi
+    _zinfo_add startup $value
+}
 
-    # Line 1 & 2: always for zconfig, or with -i/--info for external commands
-    if (( show_info )) || [[ "$desc_source" == "zconfig" ]]; then
-        # Line 1: description
-        if [[ -n "$desc" && "$desc" != "No description available" ]]; then
-            line1="$desc"
+_zinfo_system() {
+    local value entry
+    os_name >/dev/null
+    _zinfo_add os $REPLY
+    os_version >/dev/null && _zinfo_add os_version $REPLY
+    get_kernel_version >/dev/null
+    _zinfo_add kernel $REPLY
+    # The same name as sysinfo, e.g. x64 for x86_64
+    get_cpu_arch >/dev/null
+    _zinfo_add arch ${REPLY:-unknown}
+    _zinfo_add zsh $ZSH_VERSION
+    _zinfo_add SHELL ${SHELL:-unset}
+    _zinfo_add TERM ${TERM:-unset}
+    terminal_program >/dev/null
+    _zinfo_add terminal $REPLY
+    [[ -o login ]] && value=yes || value=no
+    _zinfo_add login $value
+    [[ -o interactive ]] && value=yes || value=no
+    _zinfo_add interactive $value
+    _zinfo_add EDITOR ${EDITOR:-unset}
+    _zinfo_add VISUAL ${VISUAL:-unset}
+    value="not installed"
+    if (( ${+commands[brew]} )); then
+        # The version of its repository: brew --version is slow
+        value=installed
+        for entry in ${HOMEBREW_REPOSITORY:-} ${HOMEBREW_PREFIX:-} ${HOMEBREW_PREFIX:-}/Homebrew; do
+            if [[ -n $entry ]] && is_git_repo $entry && get_git_version $entry >/dev/null; then
+                value=$REPLY
+                break
+            fi
+        done
+    fi
+    _zinfo_add homebrew $value
+    if [[ -n ${HOMEBREW_PREFIX:-} ]]; then
+        get_tilde_path $HOMEBREW_PREFIX >/dev/null
+        _zinfo_add HOMEBREW_PREFIX $REPLY
+    fi
+    value="not installed"
+    (( ${+commands[oh-my-posh]} )) && value=$(oh-my-posh version 2>/dev/null)
+    _zinfo_add oh-my-posh ${value:-unknown}
+}
+
+# ZSH_LOCALE is a setting, so it is in that section only
+_zinfo_locale() {
+    local var value
+    _zinfo_add LANG ${LANG:-unset}
+    _zinfo_add LC_ALL ${lc_all:-unset}
+    local -a lc_vars=(LC_CTYPE LC_NUMERIC LC_TIME LC_COLLATE LC_MONETARY LC_MESSAGES LC_PAPER
+                      LC_NAME LC_ADDRESS LC_TELEPHONE LC_MEASUREMENT LC_IDENTIFICATION)
+    local -A lc=()
+    for var in $lc_vars; do
+        [[ $var == LC_NUMERIC ]] && value=$numeric || value=${(P)var:-}
+        [[ -n $value && $value != ${LANG:-} ]] && lc[$var]=$value
+    done
+    # When folding, a value that several LC_* share takes one line
+    local common=""
+    if (( fold )); then
+        local -A counts=()
+        local -i best=1
+        for value in ${(v)lc}; do
+            counts[$value]=$(( ${counts[$value]:-0} + 1 ))
+        done
+        # The most frequent value, and of equal ones the first in sort order
+        for value in ${(ko)counts}; do
+            if (( ${counts[$value]} > best )); then
+                best=${counts[$value]}
+                common=$value
+            fi
+        done
+    fi
+    if [[ -n $common ]]; then
+        local -a others=()
+        for var in $lc_vars; do
+            [[ ${lc[$var]:-} == $common ]] || others+=($var)
+        done
+        _zinfo_add 'LC_*' "$common${others:+ (except ${(j:, :)others})}"
+    fi
+    for var in $lc_vars; do
+        [[ -n ${lc[$var]:-} && ${lc[$var]} != $common ]] && _zinfo_add $var ${lc[$var]}
+    done
+}
+
+_zinfo_dirs_sec() {
+    local var entry value
+    for var in ZDOTDIR ZCONFDIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME \
+               ZSH_STATE_DIR ZSH_CACHE_DIR ZSH_PLUGINS_DATA_DIR HISTFILE; do
+        entry=${(P)var:-}
+        if [[ -z $entry ]]; then
+            value=unset
+        else
+            get_tilde_path $entry >/dev/null
+            value=$REPLY
+            if [[ -L $entry ]]; then
+                get_tilde_path ${entry:A} >/dev/null
+                value+=" -> $REPLY"
+            elif [[ ! -e $entry ]]; then
+                # $ZCONFDIR is optional; the others exist once a shell has started
+                [[ $var == ZCONFDIR ]] && value+=" (not created)" || value+=" (missing)"
+            fi
         fi
+        _zinfo_add $var $value
+    done
+}
 
-        # Line 2: help hint for zconfig functions
-        if [[ "$cmd_type" == "function" && -f "$zsh_dir/functions/$cmd" ]]; then
-            local content=$(<"$zsh_dir/functions/$cmd")
-            [[ "$content" == *'_fn_init'* ]] && \
-                line2="Use: ${g}${cmd}${x} ${p}--help${x} for usage information."
+_zinfo_environment() {
+    local value
+    _zinfo_dirs path $path
+    _zinfo_dirs -f fpath $fpath
+    _zinfo_add SHLVL ${SHLVL:-unset}
+    is_tmux && value=yes || value=no
+    _zinfo_add tmux $value
+    # Only whether: SSH_CONNECTION and SSH_CLIENT hold the addresses of both ends
+    is_ssh && value=yes || value=no
+    _zinfo_add ssh $value
+    _zinfo_add TMPDIR ${TMPDIR:-unset}
+    _zinfo_add umask $(umask)
+    # Where System, with HOMEBREW_PREFIX when it is set, is not shown, unset is said here
+    if [[ -z ${HOMEBREW_PREFIX:-} ]] || (( ! ${sections[(Ie)system]} )); then
+        _zinfo_add HOMEBREW_PREFIX ${HOMEBREW_PREFIX:-unset}
+    fi
+}
+
+_zinfo_settings() {
+    local entry name value
+    get_zconfig_settings >/dev/null
+    for entry in $reply; do
+        name=${entry%%|*}
+        if [[ -v $name ]]; then
+            value=${(P)name}
+        else
+            value=unset
         fi
+        [[ $value != ${entry#*|} ]] && value+=" (default: ${entry#*|})"
+        _zinfo_add $name $value
+    done
+}
+
+_zinfo_user() {
+    local row value entry
+    local -a fields
+    if ! get_user_status >/dev/null; then
+        _zinfo_add ZCONFDIR "not created (zconfig init creates it)"
+        return 0
     fi
+    for row in $reply; do
+        fields=("${(@s:|:)row}")
+        # A reason in parentheses follows without a comma
+        value=${fields[2]}
+        for entry in "${fields[3]}" "${fields[4]}"; do
+            [[ -n $entry ]] || continue
+            [[ $entry == \(* ]] && value+=" $entry" || value+=", $entry"
+        done
+        _zinfo_add ${fields[1]} $value
+    done
+}
 
-    # Line 3: location/type info (with size if available)
-    local size_info=""
-    [[ -n "$cmd_size_fmt" ]] && size_info=" ${d}(${cmd_size_fmt})${x}"
+# The plugins as name|version|loaded (1 or 0), into the array plugin_rows of the caller
+# Usage: _zinfo_plugin_rows
+_zinfo_plugin_rows() {
+    local entry name value
+    for entry in ${ZSH_PLUGINS_DATA_DIR:+$ZSH_PLUGINS_DATA_DIR/*(N/)}; do
+        name=${entry:t}
+        get_git_version $entry >/dev/null && value=$REPLY || value="no version"
+        is_plugin_loaded $name && plugin_rows+=("$name|$value|1") || plugin_rows+=("$name|$value|0")
+    done
+    # Standalone plugins are known only from the registry
+    for name in ${(ko)ZPLUGINS_LOADED}; do
+        [[ -d $ZSH_PLUGINS_DATA_DIR/$name ]] || plugin_rows+=("$name|file|1")
+    done
+}
 
-    case "$cmd_type" in
-        command|alias)
-            if [[ "$cmd_loc" == /* ]]; then
-                if [[ "$ver" != "unknown" ]]; then
-                    line3="${g}${real_cmd}${x} ${y}${ver}${x} is installed in ${c}${cmd_loc_short}${x}${size_info}"
-                else
-                    line3="${g}${real_cmd}${x} is installed in ${c}${cmd_loc_short}${x}${size_info}"
-                fi
-            else
-                line3="${g}${real_cmd}${x} is ${p}${cmd_loc}${x}"
+_zinfo_plugins() {
+    local row
+    local -a plugin_rows=() fields
+    _zinfo_plugin_rows
+    for row in $plugin_rows; do
+        fields=("${(@s:|:)row}")
+        (( ${fields[3]} )) && fields[2]+=", loaded" || fields[2]+=", not loaded"
+        _zinfo_add ${fields[1]} ${fields[2]}
+    done
+    (( ${#plugin_rows} )) || _zinfo_add plugins none
+}
+
+# One line each: wrapped on a terminal, a single key: value line with --raw
+_zinfo_options() {
+    _zinfo_add options "${(j: :)shell_options:-none}"
+}
+
+_zinfo_modules() {
+    local -a loaded=(${(k)modules[(R)loaded]})
+    local value=${(j: :)${(o)loaded}}
+    _zinfo_add modules ${value:-none}
+}
+
+# The summary: one line for the configuration of the user, one for the plugins,
+# each naming only what did not load
+_zinfo_summary() {
+    local row value
+    local -a fields not_loaded=() plugin_rows=()
+    integer files=0 dirs=0
+    if get_user_status >/dev/null; then
+        for row in $reply; do
+            fields=("${(@s:|:)row}")
+            if [[ ${fields[1]} == */ ]]; then
+                (( fields[5] )) && (( dirs++ ))
+            elif (( fields[5] )); then
+                (( files++ ))
+            elif [[ ${fields[2]} == "not loaded" ]]; then
+                not_loaded+=(${fields[1]})
             fi
-            ;;
-        function)
-            if [[ "$cmd_loc" == /* ]]; then
-                if [[ "$ver" != "unknown" ]]; then
-                    line3="${g}${cmd}${x} ${y}${ver}${x} is a function in ${c}${cmd_loc_short}${x}${size_info}"
-                else
-                    line3="${g}${cmd}${x} is a function in ${c}${cmd_loc_short}${x}${size_info}"
-                fi
-            else
-                if [[ "$ver" != "unknown" ]]; then
-                    line3="${g}${cmd}${x} ${y}${ver}${x} is a ${p}function${x}${size_info}"
-                else
-                    line3="${g}${cmd}${x} is a ${p}function${x}${size_info}"
-                fi
-            fi
-            ;;
-        builtin)
-            line3="${g}${cmd}${x} is a ${p}builtin${x}"
-            ;;
-        reserved)
-            line3="${g}${cmd}${x} is a ${p}reserved word${x}"
-            ;;
-        *)
-            line3="${g}${cmd}${x} is a ${p}${cmd_type}${x}"
-            ;;
-    esac
-
-    # Build REPLY and print
-    REPLY=""
-    if (( ! quiet )); then
-        [[ -n "$line0" ]] && print "$line0"
-        [[ -n "$line1" ]] && print "$line1"
-        [[ -n "$line2" ]] && print "$line2"
-        print "$line3"
+        done
+        str_plural $files file >/dev/null
+        value=$REPLY
+        str_plural $dirs directory directories >/dev/null
+        value+=" and $REPLY loaded"
+        (( ${#not_loaded} )) && value+=", not loaded: ${(j:, :)not_loaded}"
+    else
+        value="not created (zconfig init creates it)"
     fi
-    [[ -n "$line0" ]] && REPLY="$line0\n"
-    [[ -n "$line1" ]] && REPLY="${REPLY}$line1\n"
-    [[ -n "$line2" ]] && REPLY="${REPLY}$line2\n"
-    REPLY="${REPLY}$line3"
+    _zinfo_add user $value
+    _zinfo_plugin_rows
+    not_loaded=(${${(M)plugin_rows:#*\|0}%%\|*})
+    if (( ${#plugin_rows} )); then
+        value="$(( ${#plugin_rows} - ${#not_loaded} )) loaded"
+        (( ${#not_loaded} )) && value+=", not loaded: ${(j:, :)not_loaded}"
+    else
+        value=none
+    fi
+    _zinfo_add plugins $value
+}
+
+## Output
+
+local -i raw=$(( ${+opts[raw]} )) plain=0 fold=0 summary=0
+local hint=""
+local -a sections
+if (( ${#chosen} )); then
+    # A section asked for by name is shown whole
+    sections=($chosen)
+elif (( ${+opts[full]} || raw )); then
+    sections=($order) fold=$(( ! raw )) hint=update
+else
+    sections=(zconfig) summary=1 hint=summary
 fi
+(( raw )) && hint=""
+# Colors only on a terminal, and never with --raw
+if (( raw )) || [[ ! -t 1 ]]; then
+    plain=1
+    local r="" g="" y="" b="" p="" c="" w="" x=""
+fi
+# Numbers as the locale has them, like zfiles and zconfig status, but with --raw
+# the same in every locale, e.g. for diff (LC_ALL, if set, would win over
+# LC_NUMERIC); the user's own values are kept for the locale section
+local numeric=${LC_NUMERIC:-} lc_all=${LC_ALL:-}
+(( raw )) && local LC_ALL=C LC_NUMERIC=C
+local -a secs keys vals
+for sec in $sections; do
+    if [[ $sec == dirs ]]; then
+        _zinfo_dirs_sec
+    else
+        _zinfo_$sec
+    fi
+done
+sec=zconfig
+(( summary )) && _zinfo_summary
 
-return 0
+local -A titles=(zconfig zconfig system System locale Locale dirs Directories
+                 environment Environment settings Settings user "User configuration"
+                 plugins Plugins options Options modules Modules)
+# The summary of sysinfo and logininfo, on a terminal only (it names the user,
+# host and IP), and not for chosen sections
+if (( ! plain && ! ${#chosen} )); then
+    (( ${+functions[sysinfo]} )) && sysinfo
+    (( ${+functions[logininfo]} )) && logininfo
+    print
+fi
+local prev="" value entry
+local -a rows
+integer i width
+for (( i = 1; i <= ${#keys}; i++ )); do
+    if [[ ${secs[i]} != $prev ]]; then
+        prev=${secs[i]}
+        (( i > 1 )) && print
+        if (( raw )); then
+            print -r -- "[$prev]"
+        else
+            print -r -- "$y${titles[$prev]}$x"
+            width=0
+            for entry in ${keys[${secs[(i)$prev]},${secs[(I)$prev]}]}; do
+                (( ${#entry} > width )) && width=${#entry}
+            done
+        fi
+    fi
+    # Paths under the home directory as ~, in every section and mode
+    get_tilde_text "${vals[i]}" >/dev/null
+    value=$REPLY
+    if (( raw )); then
+        # A list such as path: one indented line per entry, so that diff
+        # shows an added directory as one line
+        if [[ $value == *$'\n'* ]]; then
+            print -r -- "${keys[i]}:"
+            print -rl -- "  "${^${(f)value}}
+        else
+            print -r -- "${keys[i]}: $value"
+        fi
+    elif [[ ${secs[i]} == (options|modules) ]]; then
+        str_wrap "$value" $(( ${COLUMNS:-80} - 2 )) >/dev/null
+        print -rl -- "  "${^reply}
+    else
+        # A list such as path: one entry per line, aligned under the first
+        rows=("${(@f)value}")
+        print -r -- "  $c${(r:width:)keys[i]}$x  ${rows[1]}"
+        (( ${#rows} > 1 )) && print -rl -- "${(l:width+4:)}"${^rows[2,-1]}
+    fi
+done
+[[ -n $hint ]] || return 0
+print
+local text
+if [[ $hint == summary ]]; then
+    text="${g}zinfo -f${x} for everything, ${g}zcheck${x} for health."
+else
+    text="For the current update state, run ${g}zupdate -c${x}."
+fi
+# The icons of printi have colors of their own
+if (( plain )); then
+    print -r -- "$text"
+else
+    printi "$text"
+fi

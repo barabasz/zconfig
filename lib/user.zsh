@@ -7,10 +7,10 @@ zfile_track_start ${0:A}
 ##
 # The user's configuration in $ZCONFDIR (docs/USER.md): paths, state, conflicts,
 # the settings of zconfig.zsh with their defaults,
-# and creation from the templates in templates/user/. Used by zconfig and zcheck.
+# and creation from the templates in templates/user/. Used by zconfig, zinfo and zcheck.
 # zconfig itself never writes there: only the zconfig command does, when asked.
-# Depends on: print.zsh (output), files.zsh (get_tilde_path), zsh/stat (zstat),
-# zsh/mathfunc (int)
+# Depends on: print.zsh (output), files.zsh (get_tilde_path), strings.zsh
+# (str_plural), zsh/stat (zstat), zsh/mathfunc (int)
 ##
 
 ## Internal helpers
@@ -195,6 +195,87 @@ get_user_load_state() {
     REPLY=${reply[1]}
     print -r -- "${(j:|:)reply}"
     [[ $REPLY == loaded ]]
+}
+
+# Get the state of every settings file and directory of the user, as zconfig
+# status shows it
+# Each row is name|state|details|extra|loaded. state is, for a file: loaded, not
+# loaded, exists (zlogout.zsh), not created; for a directory: not created, empty,
+# or a count such as "2 libraries". details and extra may be empty: a load time,
+# a reason in parentheses, or for lib/ and apps/ "N loaded" and their time.
+# loaded is 1 for a file loaded in this shell, and for a directory of which
+# something is in use (functions/ in fpath), else 0.
+# Usage: get_user_status
+# Output: one row per line; also sets reply
+# Returns: 0 success, 1 $ZCONFDIR does not exist, 2 invalid usage
+get_user_status() {
+    reply=()
+    (( ARGC == 0 )) || return 2
+    [[ -n ${ZCONFDIR:-} && -d $ZCONFDIR ]] || return 1
+    local -a rows=() files reasons
+    local name file state detail extra
+    local -i in_use
+    for name in zconfig zshenv zshrc zlogin zlogout; do
+        file=$ZCONFDIR/$name.zsh
+        get_user_load_state $file >/dev/null
+        state=${reply[1]} detail="" in_use=0
+        # Every file of the user is optional: "missing" would read as an error
+        [[ $state == missing ]] && state="not created"
+        if [[ $state == loaded ]]; then
+            in_use=1
+            printf -v detail "%.2f ms" ${ZFILES_TIME[$file]:-0}
+        elif [[ ${reply[2]:-} == "loads on logout" ]]; then
+            state=exists detail="(${reply[2]})"
+        elif [[ -n ${reply[2]:-} ]]; then
+            detail="(${reply[2]})"
+        fi
+        rows+=("$name.zsh|$state|$detail||$in_use")
+    done
+
+    local -A singular=(lib library function function app "app config")
+    local -A plural=(lib libraries function functions app "app configs")
+    local kind dir
+    integer loaded
+    float ms
+    for kind dir in lib lib function functions app apps; do
+        detail="" extra="" in_use=0
+        if [[ ! -d $ZCONFDIR/$dir ]]; then
+            state="not created"
+        elif ! get_user_files $kind >/dev/null; then
+            state=empty
+        else
+            files=($reply)
+            str_plural ${#files} ${singular[$kind]} ${plural[$kind]} >/dev/null
+            state=$REPLY
+            if [[ $kind == function ]]; then
+                (( ${fpath[(Ie)$ZCONFDIR/functions]} )) && in_use=1
+                if (( ! ${ZSH_LOAD_LIB:-1} )); then
+                    detail="(ZSH_LOAD_LIB=0)"
+                elif (( ! ${ZSH_LOAD_USER_FUNCS:-1} )); then
+                    detail="(ZSH_LOAD_USER_FUNCS=0)"
+                elif get_user_conflicts >/dev/null; then
+                    detail="${#reply} hidden by zconfig: ${(j:, :)${reply%%|*}}"
+                fi
+            else
+                loaded=0 ms=0 reasons=()
+                for file in $files; do
+                    if get_user_load_state $file >/dev/null; then
+                        (( loaded++ ))
+                        (( ms += ${ZFILES_TIME[$file]:-0} ))
+                    elif [[ -n ${reply[2]:-} ]]; then
+                        reasons+=(${reply[2]})
+                    fi
+                done
+                (( loaded )) && in_use=1
+                detail="$loaded loaded"
+                (( loaded )) && printf -v extra "%.2f ms" $ms
+                (( ${#reasons} )) && extra+="${extra:+ }(${(j:, :)${(@u)reasons}})"
+            fi
+        fi
+        rows+=("$dir/|$state|$detail|$extra|$in_use")
+    done
+    reply=("${rows[@]}")
+    print -rl -- $reply
 }
 
 ## Creation

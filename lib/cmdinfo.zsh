@@ -5,7 +5,7 @@
 zfile_track_start ${0:A}
 
 ##
-# Command information helper functions (used by zinfo, zwhere, zver)
+# Command information helper functions (used by zwhat, zwhere, zver)
 # All functions set REPLY and also print the result.
 # Depends on: files.zsh (get_file_size), strings.zsh (get_version),
 #             system.zsh (is_debian_based), zsh/parameter (functions_source)

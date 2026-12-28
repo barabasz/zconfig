@@ -110,14 +110,14 @@ See [GUIDELINES.md](docs/GUIDELINES.md) for project rules, file types, and perfo
 
 1. Run `zspeed` to benchmark startup time across shell modes
 2. Run `zfiles` to identify slow files (> 10ms is suspicious)
-3. Use `zinfo -i <command>` to inspect specific tools and their load cost
+3. Use `zwhat -i <command>` to inspect specific tools and their load cost
 4. Consider lazy loading heavy apps (see [EXAMPLES.md](docs/EXAMPLES.md#lazy-loading-pattern))
 5. Check for unnecessary external commands — prefer zsh builtins
 
 ### Function Not Found
 
 1. Run `zman` to list all available functions
-2. Run `zinfo <name>` to check if the command exists and where it's defined
+2. Run `zwhat <name>` to check if the command exists and where it's defined
 3. For `functions/`: verify the file exists and has correct permissions
 4. Reload the shell: `reload` or `exec zsh`
 
@@ -130,7 +130,7 @@ See [GUIDELINES.md](docs/GUIDELINES.md) for project rules, file types, and perfo
 ### Check Installation
 
 Run `zcheck` to verify zconfig installation, the core tools (git, Homebrew, oh-my-posh), directory structure, and loaded components.
-For a bug report, `zconfig info --raw` describes the installation as plain text ([USER.md](docs/USER.md#describing-the-installation)).
+`zinfo` shows the state of the installation, and for a bug report `zinfo -r` describes it as plain text ([INSTALL.md](docs/INSTALL.md#describing-the-installation)).
 
 ## References
 
@@ -140,17 +140,18 @@ The most important commands; all of them are listed in [FUNCTIONS.md](docs/FUNCT
 
 | Command | Description |
 |---------|-------------|
-| `zhelp` | Display helpful commands and documentation |
+| `zhelp` | Display helpful commands of zconfig |
 | `zdoc` | Browse and view documentation files |
 | `zman` | List all functions from `lib/` and `functions/` |
 | `zapp` | Install applications and link their configuration |
 | `zdotfiles` | Clone the dotfiles repository with application configuration |
 | `zgit` | Git wrapper for bulk operations on repositories |
-| `zinfo` | Display version, path, and description of any command |
+| `zwhat` | Display version, path, and description of any command |
+| `zinfo` | Show the state of the zconfig installation ([INSTALL.md](docs/INSTALL.md#describing-the-installation)) |
 | `zfiles` | Show loaded shell files with status and load time |
 | `zspeed` | Measure zsh startup performance |
 | `zcheck` | Check zconfig installation and configuration |
-| `zconfig` | Manage your settings and extensions in `~/.config/zconfig`, link them to your dotfiles, describe the installation ([USER.md](docs/USER.md#managing-with-zconfig)) |
+| `zconfig` | Manage your settings and extensions in `~/.config/zconfig`, link them to your dotfiles ([USER.md](docs/USER.md#managing-with-zconfig)) |
 | `zupdate` | Update zconfig, plugins, and system packages, or only check for updates ([INSTALL.md](docs/INSTALL.md#updating)) |
 
 ### Zsh Documentation

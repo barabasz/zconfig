@@ -1,18 +1,18 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# Get version number of a command (wrapper for zinfo -v)
+# Get version number of a command (wrapper for zwhat -v)
 # Use 'zver --help' for more information.
 
 local -A _fn=(
     [info]="Get version number of a command"
     [desc]="Returns the version number of a command. Automatically tries
-            --version, -v, -V flags. This is a convenience wrapper for 'zinfo -v'."
-    [version]="2.0.0"
+            --version, -v, -V flags. This is a convenience wrapper for 'zwhat -v'."
+    [version]="2.0.1"
     [created]="2026"
-    [modified]="2026-02-09"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
-    [notes]="For full command info, use 'zinfo' directly."
+    [notes]="For full command info, use 'zwhat' directly."
 )
 
 local -a _fn_args=(
@@ -36,4 +36,4 @@ local cmd="${args[command]}"
 local quiet_opt=""
 (( ${+opts[quiet]} )) && quiet_opt="-q"
 
-zinfo -v $quiet_opt "$cmd"
+zwhat -v $quiet_opt "$cmd"

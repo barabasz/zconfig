@@ -1,18 +1,18 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# Find where a command is defined (wrapper for zinfo -p)
+# Find where a command is defined (wrapper for zwhat -p)
 # Use 'zwhere --help' for more information.
 
 local -A _fn=(
     [info]="Find where a command is defined"
     [desc]="Returns the path to a binary, function file, or type for aliases/builtins.
-            This is a convenience wrapper for 'zinfo -p'."
-    [version]="1.0.1"
+            This is a convenience wrapper for 'zwhat -p'."
+    [version]="1.0.2"
     [created]="2025"
-    [modified]="2026-12-27"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
-    [notes]="For full command info, use 'zinfo' directly."
+    [notes]="For full command info, use 'zwhat' directly."
 )
 
 local -a _fn_args=(
@@ -36,4 +36,4 @@ local cmd="${args[command]}"
 local quiet_opt=""
 (( ${+opts[quiet]} )) && quiet_opt="-q"
 
-zinfo -p $quiet_opt "$cmd"
+zwhat -p $quiet_opt "$cmd"

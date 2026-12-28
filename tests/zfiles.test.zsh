@@ -4,7 +4,7 @@
 # that of the startup files only, and the columns line up for long names
 
 fpath=($REPO_DIR/functions $fpath)
-autoload -Uz zfiles zconfig
+autoload -Uz zfiles zinfo
 # zfile_dir; the file tracks nothing in a non-interactive shell
 source $REPO_DIR/inc/zfiles.zsh
 
@@ -36,16 +36,16 @@ fi
 assert_eq "$(ZFILES_TIME=(/z/inc/env.zsh 1); get_startup_time; print rc=$status)" $'0.00\nrc=1' "get_startup_time: not tracked"
 assert_rc 2 get_startup_time extra
 
-## zfiles: the same total as info, and aligned columns for a long name
+## zfiles: the same total as zinfo, and aligned columns for a long name
 local out=$(LC_ALL=C zfiles 2>&1)
 out=${out//$'\e'\[[0-9;]#m/}
 local -a lines=("${(@f)out}")
 assert_eq "${#lines}" "6" "zfiles: one line per file and a total"
 assert_eq "${lines[-1]##* }" "total" "zfiles ends with the total"
 assert_eq "${${lines[-1]% ms*}##* }" "91.25" "zfiles total: the startup files only"
-local info=$(LC_ALL=C ZDOTDIR=$REPO_DIR ZCONFDIR=/nonexistent zconfig info --raw 2>&1)
+local info=$(LC_ALL=C ZDOTDIR=$REPO_DIR ZCONFDIR=/nonexistent zinfo -rz 2>&1)
 local -a found=(${(M)${(f)info}:#startup: *})
-assert_eq "${found[1]#startup: }" "${${lines[-1]% ms*}##* } ms" "zfiles total and info startup agree"
+assert_eq "${found[1]#startup: }" "${${lines[-1]% ms*}##* } ms" "zfiles total and zinfo startup agree"
 # Each " ms" stands in the same column, the total too
 local -a columns=()
 local line
@@ -57,17 +57,17 @@ assert_eq "${#columns}" "1" "zfiles: the time column is aligned"
 local -a long=(${(M)lines:#*   zsh-history-substring-search.plugin.zsh  30.00 ms  p*})
 assert_eq "${#long}" "1" "zfiles: a long name keeps two spaces before the time"
 
-## zfiles and info format numbers as the locale does
+## zfiles and zinfo format numbers as the locale does
 if [[ -n $comma_locale ]]; then
     out=$(LC_ALL=$comma_locale zfiles 2>&1)
     out=${out//$'\e'\[[0-9;]#m/}
     assert_eq "${${${(f)out}[-1]% ms*}##* }" "91,25" "zfiles total in a comma locale"
-    info=$(LC_ALL=$comma_locale ZDOTDIR=$REPO_DIR ZCONFDIR=/nonexistent zconfig info 2>&1)
+    info=$(LC_ALL=$comma_locale ZDOTDIR=$REPO_DIR ZCONFDIR=/nonexistent zinfo -z 2>&1)
     found=(${(M)${(f)info}:#  startup *})
-    assert_eq "${found[1]#  startup  }" "91,25 ms" "info startup in a comma locale"
-    info=$(LC_ALL=$comma_locale ZDOTDIR=$REPO_DIR ZCONFDIR=/nonexistent zconfig info --raw 2>&1)
+    assert_eq "${found[1]#  startup  }" "91,25 ms" "zinfo startup in a comma locale"
+    info=$(LC_ALL=$comma_locale ZDOTDIR=$REPO_DIR ZCONFDIR=/nonexistent zinfo -rz 2>&1)
     found=(${(M)${(f)info}:#startup: *})
-    assert_eq "${found[1]#startup: }" "91.25 ms" "info --raw startup: a dot in every locale"
+    assert_eq "${found[1]#startup: }" "91.25 ms" "zinfo -r startup: a dot in every locale"
 else
     print -r -- "SKIP [$T_FILE] no locale with a decimal comma"
 fi

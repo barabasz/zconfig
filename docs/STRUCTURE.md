@@ -44,7 +44,7 @@ $ZDOTDIR/
 │   ├── archive.zsh         # Archive extraction/compression
 │   ├── arrays.zsh          # Array utilities
 │   ├── clipboard.zsh       # Clipboard operations
-│   ├── cmdinfo.zsh         # Command information (zinfo, zwhere, zver)
+│   ├── cmdinfo.zsh         # Command information (zwhat, zwhere, zver)
 │   ├── compile.zsh         # Bytecode compilation
 │   ├── cwg.zsh             # Random number generator
 │   ├── date.zsh            # Date/time functions
@@ -60,7 +60,7 @@ $ZDOTDIR/
 │   ├── shell.zsh           # Shell info functions
 │   ├── strings.zsh         # String manipulation
 │   ├── system.zsh          # OS detection & info
-│   ├── user.zsh            # The user's configuration ($ZCONFDIR), for zconfig and zcheck
+│   ├── user.zsh            # The user's configuration ($ZCONFDIR), for zconfig, zinfo and zcheck
 │   └── varia.zsh           # Miscellaneous helpers
 │
 ├── apps/                # Application integrations, one file per tool

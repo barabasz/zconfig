@@ -53,7 +53,7 @@ Example output:
 ```
 
 - **The name column** is as wide as the longest name with its indent, so the times and directories stay in line.
-- **The total** is the sum of the startup files (`.zshenv`, `.zshrc`, ...) only, as each of them includes the files it sources. `zconfig info` shows the same value as `startup` ([USER.md](USER.md#describing-the-installation)); both use `get_startup_time`.
+- **The total** is the sum of the startup files (`.zshenv`, `.zshrc`, ...) only, as each of them includes the files it sources. `zinfo` shows the same value as `startup` ([INSTALL.md](INSTALL.md#describing-the-installation)); both use `get_startup_time`.
 - **Times** follow `LC_NUMERIC`, e.g. `0,24 ms` in a Polish locale.
 - The directory of the files of the user is shown in another color.
 

@@ -152,6 +152,93 @@ Homebrew and apt are checked against the package lists of their last update
 (`brew update`, `apt update`), without `sudo`: apt lists older than 24 hours do not
 confirm anything, and the output suggests `sudo apt update`.
 
+## Describing the Installation
+
+`zinfo` shows what is useful to know about this installation, for example to paste into a bug report or to an AI assistant. Without options it is a summary; the options choose what else to show:
+
+| Option | Shows |
+|--------|-------|
+| (none) | The zconfig section, and one line each for your [configuration](USER.md) (how many files and directories are loaded, and the names of those that are not) and the plugins (how many are loaded, and the names of those that are not), then a hint to `zinfo -f` and `zcheck` |
+| `-f`, `--full` | Every section, with the hint to `zupdate -c` |
+| `-z`, `-s`, `-l`, `-d`, `-e`, `-c`, `-u`, `-p`, `-o`, `-m` | Only the chosen sections, in any combination such as `-le`: zconfig, System, Locale, Directories, Environment, Settings (`-c`, the `ZSH_*` variables), User configuration, Plugins, Options, Modules; long names: `--zconfig`, `--system`, `--locale`, `--dirs`, `--env`, `--config`, `--user`, `--plugins`, `--options`, `--modules` |
+| `-r`, `--raw` | Plain text: every section, or with section options only those |
+
+The sections always come in the order of the table below, whatever the order of the options. `-f` with a section option is a usage error (status 2).
+
+| Section | Contents |
+|---------|----------|
+| zconfig | Version, commit, date, branch, the update state from the last fetch with its time (before any fetch, the time of the clone; `never fetched` if neither is known), and the startup time of this shell: the total of `zfiles`, the sum of the startup files (`.zshenv`, `.zshrc`, ...), which include the files they source |
+| System | System and its version, kernel, architecture (named as in `sysinfo`, e.g. `x64`), zsh, `SHELL`, `TERM`, the terminal program, login and interactive shell, `EDITOR`, `VISUAL`, Homebrew with its prefix, oh-my-posh |
+| Locale | `LANG`, `LC_ALL`, and each `LC_*` that differs from `LANG`; with `-f`, several `LC_*` with one value take a single `LC_*` line that names the exceptions, while `-l` and `-r` keep one line each (`ZSH_LOCALE` is under Settings) |
+| Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link, or `(not created)`), other directories with `(missing)`: `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |
+| Environment | `path` and `fpath`, one directory per line in their order, with `(missing)`, `(not a directory)` and `(duplicate)` marks; with `-f`, three or more unmarked directories of `fpath` in a row under the parent of the first, with subdirectories, take one line such as `/usr/share/zsh/functions/** (28 dirs)` (Debian splits the functions of zsh so; `/*` when there are no subdirectories), while `path`, whose order matters most, `-e` and `-r` list every directory; `SHLVL`; `tmux` and `ssh` (only `yes` or `no`, never the addresses of an ssh connection); `TMPDIR`; `umask`; `HOMEBREW_PREFIX` when System is not shown or has no such row (then `unset`) |
+| Settings | Every [configuration variable](../README.md#configuration-variables), with `(default: X)` after a value that differs from the default |
+| User configuration | The rows of [`zconfig status`](USER.md#managing-with-zconfig) |
+| Plugins | Each plugin with its version or commit, and whether it is loaded |
+| Options | The shell options that differ from the zsh defaults, as `setopt` lists them (an option that is on by default and now off as `no<name>`), sorted; those of the shell that runs `zinfo`, not its own local ones |
+| Modules | The loaded zsh modules (`$modules`, without those only marked for autoload), sorted |
+
+For example, `zinfo` on a terminal:
+
+```
+This is  macos 27.2.1 (Golden Gate) with zsh 5.9 running on arm64 for 27d 19h 50m
+Logged in as user@host (192.168.1.50) on  ttys001
+
+zconfig
+  version  v2.1.0-17-g1a2b3c4
+  date     2026-12-28
+  commit   1a2b3c4
+  branch   main
+  update   current, as of 2026-12-28 09:12
+  startup  76,70 ms
+  user     4 files and 0 directories loaded
+  plugins  4 loaded, not loaded: fzf-tab
+
+zinfo -f for everything, zcheck for health.
+```
+
+One section, `zinfo -l`, and the same with `-r` (`zinfo -rl`). A section chosen by name is shown whole: here every `LC_*` on its own line, which `zinfo -f` takes into one `LC_*` line:
+
+```
+Locale
+  LANG               en_US.UTF-8
+  LC_ALL             unset
+  LC_CTYPE           pl_PL.UTF-8
+  LC_NUMERIC         pl_PL.UTF-8
+  ...
+  LC_IDENTIFICATION  pl_PL.UTF-8
+```
+
+```
+[locale]
+LANG: en_US.UTF-8
+LC_ALL: unset
+LC_CTYPE: pl_PL.UTF-8
+...
+```
+
+And a part of `zinfo -re`, where a list such as `path` takes one line per directory:
+
+```
+[environment]
+path:
+  ~/.local/bin
+  /opt/homebrew/bin
+  /usr/local/bin (missing)
+  /usr/bin
+  /bin
+  /usr/bin (duplicate)
+```
+
+The first two lines show the icons of a [Nerd Font](https://www.nerdfonts.com) between the spaces, which a font without them shows as a blank or a box.
+
+- **It shows only the data of zconfig,** never the whole environment, so tokens and keys in other variables do not end up in what you paste. Every path under the home directory is shown with `~`, in all sections; named directories such as `~zsh` are not used, as they mean nothing to others. `-r` names no user, host or IP address.
+- **It is instant:** it does not fetch, so the update state is that of the last fetch. Run `zupdate -c` for the current state ([Updating](#updating)).
+- **Options and modules** take one line each, wrapped to the terminal width; with `-r`, a single `options: …` or `modules: …` line.
+- **`-r`** prints plain `key: value` lines, grouped in sections under headers such as `[system]`, without colors or other decoration, and numbers with a decimal point in every locale (otherwise they follow `LC_NUMERIC`, as in `zfiles` and `zconfig status`). A list such as `path` is a `path:` line followed by one indented line per directory, so that `diff` shows an added or removed directory as a single line. Use it to paste, or to compare two machines: `diff <(zinfo -r) other-machine.txt`, or one section of them: `diff <(zinfo -rs) other-system.txt`.
+- **On a terminal,** the summary and `-f` start with the summary of `sysinfo` and `logininfo` (as after a login with `ZSH_SYS_INFO` and `ZSH_LOGIN_INFO`); chosen sections do not, and end without a hint.
+- Without a terminal, e.g. in a pipe or redirected to a file, the output has no colors and no such summary even without `-r`, because the summary names the user, host and IP.
+
 ## Uninstalling
 
 To remove zconfig:

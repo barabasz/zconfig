@@ -10,9 +10,9 @@ local -A _fn=(
             or any combination of them. Dependencies and bundles are processed recursively.
 
             remove/unlink never remove or modify real files stored in GHCONFDIR."
-    [version]="0.1.6"
+    [version]="0.1.7"
     [created]="2026-10-04"
-    [modified]="2026-12-27"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="dasel"
@@ -943,7 +943,7 @@ if [[ "$action" == install || "$action" == remove ]]; then
             _zapp_kv "State" "installed"
             if [[ -n "$command" ]]; then
                 local app_info
-                app_info=$(zinfo -s "$command" 2>/dev/null)
+                app_info=$(zwhat -s "$command" 2>/dev/null)
                 [[ -n "$app_info" ]] && _zapp_line "$app_info"
             fi
         else
@@ -1333,7 +1333,7 @@ else
             if [[ -n "$command" ]] && (( has_install )); then
                 if is_installed "$command"; then
                     local final_info
-                    final_info=$(zinfo -s "$command" 2>/dev/null)
+                    final_info=$(zwhat -s "$command" 2>/dev/null)
                     [[ -n "$final_info" ]] && _zapp_line "$final_info"
                 else
                     printe "Recipe processing completed, but command '${c}${command}${x}' is not available."
