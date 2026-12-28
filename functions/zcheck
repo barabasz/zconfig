@@ -13,7 +13,7 @@ local -A _fn=(
 
             By default shows section summaries with errors and warnings.
             Use -v/--verbose for detailed per-item output."
-    [version]="0.5.0"
+    [version]="0.5.1"
     [created]="2026-02-08"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -399,8 +399,9 @@ print
 printh "Git Status"
 
 integer _git_issues=0
+local _git_summary="Repository is clean and up to date"
 
-if [[ -d "$ZDOTDIR/.git" ]]; then
+if is_git_repo "$ZDOTDIR"; then
     _ok "ZDOTDIR is a git repository"
 
     # Uncommitted changes
@@ -423,35 +424,34 @@ if [[ -d "$ZDOTDIR/.git" ]]; then
     fi
 
     # Remote comparison
-    git -C "$ZDOTDIR" fetch --quiet 2>/dev/null
-    local _local_rev _remote_rev
-    _local_rev=$(git -C "$ZDOTDIR" rev-parse HEAD 2>/dev/null)
-    _remote_rev=$(git -C "$ZDOTDIR" rev-parse @{u} 2>/dev/null)
-
-    if [[ -n "$_remote_rev" ]]; then
-        if [[ "$_local_rev" == "$_remote_rev" ]]; then
-            _ok "Up to date with remote"
-        else
-            integer _behind
-            _behind=$(git -C "$ZDOTDIR" rev-list HEAD..@{u} --count 2>/dev/null)
-            if (( _behind > 0 )); then
-                local _s_cmt="s"; (( _behind == 1 )) && _s_cmt=""
-                _warn "$_behind commit${_s_cmt} behind remote"
-                (( _git_issues++ ))
-            else
-                _ok "Ahead of remote"
-            fi
-        fi
-    else
-        _warn "No upstream tracking branch configured"
-        (( _git_issues++ ))
-    fi
+    get_git_update -f "$ZDOTDIR" >/dev/null
+    case ${reply[1]} in
+        current) _ok "Up to date with remote" ;;
+        ahead)
+            str_plural ${reply[2]} commit >/dev/null
+            _ok "$REPLY ahead of remote"
+            _git_summary="Repository is clean, $REPLY ahead of remote"
+            ;;
+        behind)
+            str_plural ${reply[3]} commit >/dev/null
+            _warn "$REPLY behind remote"
+            (( _git_issues++ ))
+            ;;
+        diverged)
+            _warn "Diverged from remote: ${reply[2]} ahead, ${reply[3]} behind"
+            (( _git_issues++ ))
+            ;;
+        *)
+            _warn "Cannot compare with remote: ${reply[5]}"
+            (( _git_issues++ ))
+            ;;
+    esac
 else
     _fail "ZDOTDIR is not a git repository"
     (( _git_issues++ ))
 fi
 
-(( !verbose && !_git_issues )) && prints "Repository is clean and up to date"
+(( !verbose && !_git_issues )) && prints "$_git_summary"
 fi
 
 ## 8. Plugin Status
@@ -465,8 +465,7 @@ integer _plugin_issues=0
 if (( ${#_plugin_dirs} == 0 )); then
     printi "No plugins installed"
 else
-    local _pdir _pname _loaded_str _p_local _p_remote _s_pcmt
-    integer _p_behind
+    local _pdir _pname _loaded_str
     for _pdir in $_plugin_dirs; do
         _pname="${_pdir:t}"
 
@@ -480,23 +479,25 @@ else
         fi
 
         # Git update status
-        if [[ -d "$_pdir/.git" ]]; then
-            git -C "$_pdir" fetch --quiet 2>/dev/null
-            _p_local=$(git -C "$_pdir" rev-parse HEAD 2>/dev/null)
-            _p_remote=$(git -C "$_pdir" rev-parse @{u} 2>/dev/null)
-
-            if [[ -n "$_p_remote" && "$_p_local" != "$_p_remote" ]]; then
-                _p_behind=$(git -C "$_pdir" rev-list HEAD..@{u} --count 2>/dev/null)
-                if (( _p_behind > 0 )); then
-                    _s_pcmt="s"; (( _p_behind == 1 )) && _s_pcmt=""
-                    _warn "Plugin '$_pname': $_loaded_str, $_p_behind commit${_s_pcmt} behind"
+        if is_git_repo "$_pdir"; then
+            get_git_update -f "$_pdir" >/dev/null
+            case ${reply[1]} in
+                current) _ok "Plugin '$_pname': $_loaded_str, up to date" ;;
+                ahead)   _ok "Plugin '$_pname': $_loaded_str, ${reply[2]} ahead" ;;
+                behind)
+                    str_plural ${reply[3]} commit >/dev/null
+                    _warn "Plugin '$_pname': $_loaded_str, $REPLY behind"
                     (( _plugin_issues++ ))
-                else
-                    _ok "Plugin '$_pname': $_loaded_str, up to date"
-                fi
-            else
-                _ok "Plugin '$_pname': $_loaded_str, up to date"
-            fi
+                    ;;
+                diverged)
+                    _warn "Plugin '$_pname': $_loaded_str, diverged: ${reply[2]} ahead, ${reply[3]} behind"
+                    (( _plugin_issues++ ))
+                    ;;
+                *)
+                    _warn "Plugin '$_pname': $_loaded_str, cannot check for updates: ${reply[5]}"
+                    (( _plugin_issues++ ))
+                    ;;
+            esac
         else
             _ok "Plugin '$_pname': $_loaded_str (no git repo)"
         fi

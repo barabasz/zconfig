@@ -44,6 +44,14 @@ _zi_sections() {
     print -r -- "${(j:|:)titles}"
 }
 
+## A branch without upstream in a repository that never fetched: no time to show
+if (( ${+commands[git]} )); then
+    _zc_reset
+    git init -q $sandbox/fresh
+    git -C $sandbox/fresh -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+    assert_ok _has "$(ZDOTDIR=$sandbox/fresh zinfo -rz 2>&1)" "update: unknown (no upstream branch), never fetched"
+fi
+
 # zinfo shows the summary of sysinfo and logininfo only on a terminal:
 # _zi_tty runs it in a pseudo-terminal
 zmodload zsh/zpty

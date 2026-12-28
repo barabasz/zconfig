@@ -12,7 +12,7 @@ local -A _fn=(
             same order. ${p}-r${x} gives plain ${c}key: value${x} lines for diff, of every
             section unless some are chosen. Only the data of zconfig is shown,
             never the whole environment, and paths under the home directory as ~."
-    [version]="1.2.1"
+    [version]="1.2.2"
     [created]="2026"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -140,7 +140,8 @@ _zinfo_zconfig() {
     _zinfo_add branch ${value:-detached}
     # The last fetch only, so that zinfo is instant: zupdate -c fetches
     get_git_update $zdir >/dev/null
-    local -a update=($reply)
+    # Quoted: the time in the middle can be empty
+    local -a update=("${reply[@]}")
     value=$REPLY
     [[ ${update[1]} == unknown && ${update[5]} != "fetch failed" ]] && value+=" (${update[5]})"
     if [[ -n ${update[4]} ]]; then

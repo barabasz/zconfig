@@ -329,5 +329,71 @@ assert_eq "$status" 0 "push-force: confirmed"
 assert_eq "$(git -C $force_bare rev-parse main)" "$(git -C $force_dir rev-parse HEAD)" "push-force: main replaced"
 functions[confirm]=$functions[_saved_confirm]
 
+## zgit push: a repository in the middle of a merge is left alone, a failed push counts
+autoload -Uz zcheck
+mkdir $tmp/ghpush
+_mkrepo pmerge
+_remote_commit pmerge
+print l > $tmp/gh/pmerge/file
+git -C $tmp/gh/pmerge commit -qam local
+git -C $tmp/gh/pmerge pull -q --no-rebase --no-edit >/dev/null 2>&1
+_mkrepo pok
+print new > $tmp/gh/pok/new
+mv $tmp/gh/pmerge $tmp/gh/pok $tmp/ghpush
+local merge_head=$(git -C $tmp/ghpush/pmerge rev-parse HEAD)
+push_out=$(GHDIR=$tmp/ghpush zgit push 2>&1)
+assert_eq "$status" 1 "zgit push: rc with a skipped repository"
+assert_eq "${${(M)push_out:#*merge is in progress*}:+shown}" shown "zgit push: merge reported"
+get_git_status $tmp/ghpush/pmerge >/dev/null
+assert_eq "$(git -C $tmp/ghpush/pmerge rev-parse HEAD):${reply[8]}:${reply[9]}" "$merge_head:1:merge" "zgit push: the merge is untouched"
+assert_eq "$(git -C $tmp/remotes/pok.git show main:new)" new "zgit push: the others are pushed"
+# A conflict without an operation, as after a stash
+git -C $tmp/ghpush/pmerge merge --abort
+git -C $tmp/work/pok pull -q 2>/dev/null
+_remote_commit pok
+print local > $tmp/ghpush/pok/file
+git -C $tmp/ghpush/pok pull -q --rebase --autostash >/dev/null 2>&1
+push_out=$(GHDIR=$tmp/ghpush zgit push 2>&1)
+assert_eq "$status:${${(M)push_out:#*1 conflicted file*}:+shown}" 1:shown "zgit push: conflict without an operation"
+rm -rf $tmp/ghpush/pmerge
+git -C $tmp/ghpush/pok reset -q --hard origin/main
+assert_ok env GHDIR=$tmp/ghpush zsh -fc "source $REPO_DIR/tests/run.zsh --lib-only; fpath=($REPO_DIR/functions \$fpath); autoload -Uz zgit; zgit push"
+git -C $tmp/ghpush/pok remote set-url origin $tmp/remotes/missing.git
+assert_fail env GHDIR=$tmp/ghpush zsh -fc "source $REPO_DIR/tests/run.zsh --lib-only; fpath=($REPO_DIR/functions \$fpath); autoload -Uz zgit; zgit push"
+
+## zcheck -g: the state of the repository and of the plugins against their remotes
+# Usage: _zcheck_git <repo>   Prints the output and the status of zcheck -g
+_zcheck_git() {
+    ( ZDOTDIR=$1 ZSH_PLUGINS_DATA_DIR=$tmp/zplugins; zcheck -g 2>&1; print "rc=$status" )
+}
+# Usage: _shows <text> <substring>...
+_shows() {
+    local text=$1 part
+    shift
+    for part; do
+        [[ $text == *"$part"* ]] || return 1
+    done
+}
+mkdir $tmp/zplugins
+_mkrepo zcheck
+local zrepo=$tmp/gh/zcheck
+assert_ok _shows "$(_zcheck_git $zrepo)" "Repository is clean and up to date" "rc=0"
+git -C $zrepo worktree add -q -b wt $tmp/zcheck-wt
+git -C $zrepo branch -q --set-upstream-to=origin/main wt
+assert_ok _shows "$(_zcheck_git $tmp/zcheck-wt)" "Repository is clean and up to date" "rc=0"
+_local_commit zcheck
+assert_ok _shows "$(_zcheck_git $zrepo)" "Repository is clean, 1 commit ahead of remote" "rc=0"
+_remote_commit zcheck
+assert_ok _shows "$(_zcheck_git $zrepo)" "Diverged from remote: 1 ahead, 1 behind" "rc=0"
+assert_ok _shows "$(_zcheck_git $tmp/zcheck-wt)" "1 commit behind remote" "rc=0"
+git clone -q $zrepo $tmp/zplugins/offline
+git -C $tmp/zplugins/offline remote set-url origin $tmp/remotes/missing.git
+git -C $zrepo reset -q --hard origin/main
+git -C $zrepo remote set-url origin $tmp/remotes/missing.git
+push_out=$(_zcheck_git $zrepo)
+assert_ok _shows "$push_out" "Cannot compare with remote: fetch failed" \
+    "Plugin 'offline': not loaded, cannot check for updates: fetch failed" " 0 errors" "rc=0"
+assert_fail _shows "$push_out" "up to date"
+
 rm -rf $tmp
-unfunction _mkrepo _remote_commit _local_commit _push_force _saved_confirm
+unfunction _zcheck_git _shows _mkrepo _remote_commit _local_commit _push_force _saved_confirm
