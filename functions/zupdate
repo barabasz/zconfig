@@ -13,7 +13,7 @@ local -A _fn=(
             After pulling zconfig changes, functions and lib are reloaded in the current shell.
             Startup files changed by an installer (e.g. conda init) stop the zconfig update.
             With ${p}-c${x}/${p}--check${x} it only checks the same choice for updates and changes nothing."
-    [version]="0.11.0"
+    [version]="0.11.1"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -514,8 +514,10 @@ _zupdate_dots_consent() {
             print -r -- "  ${(r:8:)kind} ${(V)entry[4,-1]}"
         done
         _zupdate_dots_unpushed
-        str_plural $REPLY "commit" >/dev/null
-        print "  $REPLY not pushed yet"
+        if (( REPLY )); then
+            str_plural $REPLY "commit" >/dev/null
+            print "  $REPLY not pushed yet"
+        fi
 
         if ! git -C $DOTSDIR -c user.useConfigOnly=true var GIT_AUTHOR_IDENT &>/dev/null ||
            ! git -C $DOTSDIR -c user.useConfigOnly=true var GIT_COMMITTER_IDENT &>/dev/null; then

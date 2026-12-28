@@ -119,6 +119,8 @@ To keep the repository elsewhere, or to use a clone you already have, add the fo
 zdotfiles owner/repo ~/GitHub/config
 ```
 
+Without the folder, `zdotfiles` still finds a clone of the same repository that `~/.config/zconfig` is linked from, when there is no `~/.dotfiles` yet: it makes `~/.dotfiles` a link to that clone, and leads the link of your settings through it.
+
 `zdotfiles` can be run again at any time: it skips what is done, for example after a failure, and never changes another repository or folder that is in the way. A private GitHub repository is handled too: when the plain clone fails, `zdotfiles` runs `gh auth login` if needed, which also works on a server without a browser, and lets `git` use that login later.
 
 A program whose whole folder is linked writes its files straight to the repository. Put its state and cache in `.gitignore`, so that `zupdate -S` ([Updating](#updating)) does not commit them.

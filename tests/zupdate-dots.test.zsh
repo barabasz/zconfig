@@ -327,7 +327,13 @@ print SECRET > "$dots/new dir/sub/file"
 print x > $dots/ignored
 git -C $dots reset -q
 _dz_unchanged "sync: no terminal" 1 "no terminal" -S
-assert_ok _has "$out" "changed  mc/ini" "deleted  zconfig/zshrc.zsh" "new      new dir/sub/file" "0 commits not pushed"
+assert_ok _has "$out" "changed  mc/ini" "deleted  zconfig/zshrc.zsh" "new      new dir/sub/file"
+assert_fail _has "$out" "not pushed"
+git -C $dots -c core.hooksPath=/dev/null commit -q --allow-empty -m waiting
+out=$(_dz -S)
+assert_ok _has "$out" "1 commit not pushed yet"
+git -C $dots reset -q --soft HEAD~1
+git -C $dots reset -q
 assert_fail _has "$out" SECRET
 assert_fail _has "$out" ignored
 head=$(_dz_state)

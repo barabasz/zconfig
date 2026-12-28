@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The state of the whole installation is shown by ${g}zinfo${x}.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="2.2.0"
+    [version]="2.2.1"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -233,7 +233,10 @@ _zconfig_link() {
 
     if [[ -L $ZCONFDIR ]]; then
         get_tilde_path ${ZCONFDIR:A} >/dev/null
-        _zconfig_ask "$zconf_label is a link to $REPLY$note." "Replace the link (its target stays)?" || return 1
+        # zdotfiles sets _zdots_found when it starts to use the clone the link leads to
+        if [[ -z $note ]] || (( ! ${_zdots_found:-0} )); then
+            _zconfig_ask "$zconf_label is a link to $REPLY$note." "Replace the link (its target stays)?" || return 1
+        fi
         if ! ln -sfn -- $target $ZCONFDIR; then
             printe "Cannot replace the link $zconf_label."
             return 1
@@ -259,7 +262,9 @@ _zconfig_link() {
     fi
     prints "Linked $zconf_label → $target_label."
     [[ -n $backup ]] && printi "Your previous configuration is in $backup_label."
-    printi "Open a new terminal to use it (${g}reload${x} keeps the old values of zconfig.zsh)."
+    # zdotfiles says it itself, after its last step
+    (( ${_zdots_linking:-0} )) || printi "Open a new terminal to use it (${g}reload${x} keeps the old values of zconfig.zsh)."
+    return 0
 }
 
 # Put the timezone and locale of the new settings in place in the system

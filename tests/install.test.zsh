@@ -233,6 +233,22 @@ for setup in 'mkdir dots; print mine > dots/zshrc.zsh; ln -s '$home'/dots .confi
     [[ $setup == mkdir* ]] && assert_eq "$(cat $home/dots/zshrc.zsh)" mine "the target of the link stays"
 done
 
+# A kept link into a clone, without ~/.dotfiles: zdotfiles will use that clone
+local clone='git init -q dots; mkdir dots/zconfig; ln -s '$home'/dots/zconfig .config/zconfig'
+_in_home $clone
+out=$(_in '\n' TTY=1)
+assert_ok _has "${out%%STEP*}" "zdotfiles with the same repository will use the clone in"
+out=$(_in 'n\n' TTY=1)
+assert_fail _has "$out" "will use the clone"
+for setup in "$clone; mkdir .dotfiles" "$clone; ln -s $home/gone .dotfiles" \
+             'mkdir -p dots/zconfig; ln -s '$home'/dots/zconfig .config/zconfig' \
+             'ln -s '$home'/gone/zconfig .config/zconfig'; do
+    _in_home $setup
+    out=$(_in '\n' TTY=1)
+    assert_eq "${out##*$'\n'}" "rc=0" "a kept link: $setup"
+    assert_fail _has "$out" "will use the clone"
+done
+
 # Never a question: nothing, an empty directory, a file, and what a repository holds
 for setup in ':' 'mkdir .config/zconfig' 'print x > .config/zconfig' 'git init -q .config; '$settings \
              'git init -q .config/zconfig' 'git init -q .config; ln -s '$home' .config/zconfig' \

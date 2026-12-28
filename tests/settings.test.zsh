@@ -278,6 +278,17 @@ _ss_reset $zone $loc
 ln -s $REPO_DIR/inc $sandbox/zc/inc
 out=$(ZDOTDIR=$sandbox/zc ZSH_PLUGINS_DATA_DIR=$sandbox/plugins; zcheck 2>&1 </dev/null)
 assert_ok _has "$out" "The system timezone is Etc/UTC, your settings have Europe/Warsaw." "pl_PL.UTF-8 from your settings is not generated"
+# It also warns about two copies of the settings
+mkdir -p $DOTSDIR/zconfig
+out=$(ZDOTDIR=$sandbox/zc ZSH_PLUGINS_DATA_DIR=$sandbox/plugins; zcheck 2>&1 </dev/null)
+assert_ok _has "$out" "~/.config/zconfig does not lead to your dotfiles: run zconfig link ~/.dotfiles/zconfig"
+mv $ZCONFDIR $HOME/aside
+ln -s $DOTSDIR/zconfig $ZCONFDIR
+out=$(ZDOTDIR=$sandbox/zc ZSH_PLUGINS_DATA_DIR=$sandbox/plugins; zcheck 2>&1 </dev/null)
+assert_fail _has "$out" "does not lead to your dotfiles"
+_ss_reset $zone $loc
+out=$(ZDOTDIR=$sandbox/zc ZSH_PLUGINS_DATA_DIR=$sandbox/plugins; zcheck 2>&1 </dev/null)
+assert_fail _has "$out" "does not lead to your dotfiles"
 out=$(ZDOTDIR=$sandbox/zc; zupdate -c 2>&1 </dev/null; print "rc=$status")
 assert_ok _has "$out" "The system timezone is Etc/UTC" "rc=1"
 print 'export PATH=$STUBS:$PATH' > $ZCONFDIR/zshenv.zsh

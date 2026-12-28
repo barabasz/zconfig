@@ -110,7 +110,11 @@ assert_eq "$(cat $dots/file)" "content" "the repository is in ~/.dotfiles"
 assert_fail test -L $dots
 assert_eq "$(readlink $conf)" "$dots/zconfig" "the settings are linked through ~/.dotfiles"
 assert_fail test -e $HOME/.config/mc
-assert_ok _has "$out" "zapp link <app>" "new terminal"
+assert_ok _has "$out" "zapp link <app>"
+# The hint about a new terminal: once, on the last line, after the system settings
+out=$(rm $conf; _apply_system_settings() { print APPLY }; _zd $full)
+assert_eq "${#${(@M)${(@f)out}:#*[Oo]pen a new terminal*}}" 1 "one hint about a new terminal"
+assert_ok eval '[[ $out == *APPLY*"Open a new terminal"*"zapp link <app>"*$'"'\\n'"'rc=0 ]]'
 # Again: nothing to do
 before=$(_zd_tree)
 out=$(_zd $full)
@@ -211,6 +215,46 @@ assert_eq "${out##*rc=}" 0 "a direct link stays after no"
 assert_ok _has "$out" "still linked, but not through"
 out=$(_zd_tty y $full $HOME/config)
 assert_eq "$(readlink $conf)" "$dots/zconfig" "a direct link is replaced after yes"
+
+## Settings linked from an existing clone of the same repository: no second clone, no question
+_zd_home
+git clone -q $full $HOME/config
+print local > $HOME/config/mine
+ln -s $HOME/config/zconfig $conf
+out=$(_zd $full)
+assert_eq "${out##*$'\n'}" "rc=0" "the clone of the settings is used"
+assert_ok _has "$out" "in ~/config: using it instead of a new one" "Linked ~/.dotfiles → ~/config" \
+    "Linked ~/.config/zconfig → ~/.dotfiles/zconfig"
+assert_fail _has "$out" Cloning
+assert_eq "$(readlink $dots)" "$HOME/config" "~/.dotfiles is a link to that clone"
+assert_eq "$(readlink $conf)" "$dots/zconfig" "the settings are linked through ~/.dotfiles"
+assert_eq "$(cat $dots/mine)" local "that clone is kept"
+before=$(_zd_tree)
+out=$(_zd $full)
+assert_eq "${out##*$'\n'}:$(_zd_tree)" "rc=0:$before" "the next run changes nothing"
+
+## A clone of another repository is not used, and a refusal says which copy is in use
+_zd_home
+git clone -q $other $HOME/config
+mkdir $HOME/config/zconfig
+print mine > $HOME/config/zconfig/zshrc.zsh
+ln -s $HOME/config/zconfig $conf
+out=$(_zd_tty n $full)
+assert_eq "${out##*rc=}" 1 "a clone of another repository"
+assert_fail test -L $dots
+assert_ok test -d $dots/.git
+assert_eq "$(readlink $conf)" "$HOME/config/zconfig" "the link stays after no"
+assert_ok _has "$out" "another copy, ~/config/zconfig, and not from ~/.dotfiles, which zupdate updates" \
+    "run zconfig link ~/.dotfiles/zconfig"
+# The same with ~/.dotfiles next to another clone of the same repository
+_zd_home
+git clone -q $full $HOME/config
+git clone -q $full $dots
+ln -s $HOME/config/zconfig $conf
+out=$(_zd $full)
+assert_eq "${out##*$'\n'}" "rc=1" "two clones, no terminal"
+assert_ok _has "$out" "another copy, ~/config/zconfig," "run zconfig link ~/.dotfiles/zconfig"
+assert_eq "$(readlink $conf)" "$HOME/config/zconfig" "two clones: the link stays"
 
 ## All of ~/.config is a link to ~/.dotfiles: in use already, and the repository is untouched
 _zd_home

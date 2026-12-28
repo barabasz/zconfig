@@ -9,10 +9,11 @@ local -A _fn=(
             your choice, to which ${c}~/.dotfiles${x} becomes a symlink. When the repository
             has your zconfig settings in ${c}zconfig/${x}, they are linked with ${g}zconfig link${x}.
             It can be run again: a clone of the same repository stays as it is, and
-            only the missing steps are done.
+            only the missing steps are done. A clone that your settings are linked from
+            already is used too, instead of a new one.
             A private GitHub repository needs ${c}gh${x}: when the plain clone fails,
             ${c}gh auth login${x} is started if needed and the clone is repeated."
-    [version]="1.1.0"
+    [version]="1.2.0"
     [created]="2026-11-07"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -128,6 +129,19 @@ _zdots_needs_gh() {
     gh auth status --hostname github.com &>/dev/null
 }
 
+# Find a clone of the wanted repository that the user's settings are linked from
+# Usage: _zdots_find_clone
+# Sets: REPLY to its folder
+# Returns: 0 found, 1 none
+_zdots_find_clone() {
+    [[ -n ${ZCONFDIR:-} && -L $ZCONFDIR && -d $ZCONFDIR && ${ZCONFDIR:A:t} == zconfig ]] || return 1
+    local clone=${ZCONFDIR:A:h} origin
+    is_git_repo $clone || return 1
+    origin=$(git -C $clone config --get remote.origin.url 2>/dev/null)
+    [[ -n $origin && "$(get_git_url_id $origin)" == "$(get_git_url_id $url)" ]] || return 1
+    REPLY=$clone
+}
+
 # Link the user's settings from the repository, with the questions of zconfig link
 # Usage: _zdots_settings
 # Returns: 0 linked, or there are none in the repository, 1 not linked
@@ -167,6 +181,12 @@ _zdots_settings() {
         printi "The repository is ready. Your settings are still linked, but not through ${c}~/.dotfiles${x}."
         return 0
     fi
+    if [[ -L $ZCONFDIR && -d $ZCONFDIR ]]; then
+        _zdots_label ${ZCONFDIR:A}
+        printw "Your settings still come from another copy, $REPLY, and not from $dots_label, which zupdate updates."
+        printi "To use those in $dots_label, run $link_cmd"
+        return 1
+    fi
     printw "The repository is ready, but your settings are not linked."
     printi "To link them later, run $link_cmd"
     return 1
@@ -175,13 +195,21 @@ _zdots_settings() {
 local url=${args[repo]} folder=${args[folder]:-}
 local target=$DOTSDIR dots_label target_label
 local -i present=0 linked=0 via_gh=0 failed=0
+# Read by zconfig link, which this command calls: it leaves the hint about a new
+# terminal to the end of this one, and with _zdots_found a link that only changes its
+# way to the same folder needs no question
+local -i _zdots_linking=1 _zdots_found=0
 _zdots_label $DOTSDIR
 dots_label=$REPLY
 
 # GitHub shorthand, but not a relative path or an scp-like address
 [[ $url =~ '^[^./:][^/:]*/[^/:]+$' ]] && url=https://github.com/${url%.git}.git
 
-[[ -n $folder ]] && target=${folder:a}
+if [[ -n $folder ]]; then
+    target=${folder:a}
+elif [[ ! -e $DOTSDIR && ! -L $DOTSDIR ]] && _zdots_find_clone; then
+    target=$REPLY _zdots_found=1
+fi
 _zdots_label $target
 target_label=$REPLY
 if [[ $target == $DOTSDIR/* ]]; then
@@ -210,7 +238,11 @@ if [[ $target != $DOTSDIR ]]; then
 fi
 
 if (( present )); then
-    printi "The repository is already in $target_label."
+    if (( _zdots_found )); then
+        printi "Your settings are linked from a clone of this repository in $target_label: using it instead of a new one."
+    else
+        printi "The repository is already in $target_label."
+    fi
     _zdots_needs_gh $target && via_gh=1
 else
     _zdots_clone $target || return 1

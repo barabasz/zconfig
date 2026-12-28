@@ -50,7 +50,7 @@ A directory without files shows `empty`, and a file or directory that does not e
 - **Names** are letters, digits, `_` and `-`, starting with a letter or digit, so a file can never land outside `$ZCONFDIR`. A command with a name that zconfig uses is still created, with a warning, because it would not be used (see [Extensions](#extensions)).
 - **`$ZCONFDIR` can be a symlink,** e.g. to a dotfiles repository: files are created in its target, and the link stays. `zconfig link` creates it.
 - **After an edit,** `zconfig` says how to apply it: `reload_zconfig` for `lib/` and `functions/`, `reload` for the others, and a new terminal for `zconfig.zsh`. `reload` is not enough there: the variables are exported, so the reloaded shell inherits the old values, and `${NAME:-value}` keeps them. For `zshenv.zsh`, `reload` works in the current terminal, but programs started before keep the values they have inherited.
-- `zcheck` reports the settings files and the conflicting names too, and suggests `zconfig init` when there are no settings files yet.
+- `zcheck` reports the settings files and the conflicting names too, warns when your settings are not those in `~/.dotfiles/zconfig`, which `zupdate` updates, and suggests `zconfig init` when there are no settings files yet.
 
 ### Linking to Your Dotfiles
 

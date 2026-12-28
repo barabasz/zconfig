@@ -27,7 +27,7 @@
 
 ## Configuration
 
-SCRIPT_VERSION="0.12.0"
+SCRIPT_VERSION="0.12.1"
 SCRIPT_DATE="2026-12-28"
 ZCONFIG_REPO="https://github.com/barabasz/zconfig.git"
 ZSHENV_LINK="$HOME/.zshenv"
@@ -1435,6 +1435,16 @@ user_config_state() {
     fi
 }
 
+# The kept link leads to zconfig/ in a clone, and there is no ~/.dotfiles yet: say
+# that zdotfiles will use that clone (as _zdots_find_clone there)
+hint_existing_clone() {
+    local target
+    [[ -e "$HOME/.dotfiles" || -L "$HOME/.dotfiles" ]] && return 0
+    target=$(cd "$ZCONFDIR" 2>/dev/null && pwd -P) || return 0
+    [[ "${target##*/}" == zconfig ]] && is_git_dir "${target%/*}" || return 0
+    print_info "${g}zdotfiles${x} with the same repository will use the clone in ${c}$(tilde_path "${target%/*}")${x} instead of downloading a new one"
+}
+
 # Ask what to do with the user's settings; the answer is carried out at the end
 # (apply_user_config). Without a terminal they stay.
 ask_user_config() {
@@ -1464,6 +1474,7 @@ ask_user_config() {
         dir:b|dir:backup) CONF_ACTION=backup ;;
         dir:d|dir:delete) CONF_ACTION=delete ;;
         link*:n|link*:no) CONF_ACTION=unlink ;;
+        link*) hint_existing_clone ;;
     esac
     print_log "User configuration: $label, action: $CONF_ACTION"
     return 0
