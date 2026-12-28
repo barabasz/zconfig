@@ -44,7 +44,7 @@ User configuration ~/.config/zconfig
   apps/        1 app config  0 loaded  (created after this shell started)
 ```
 
-A directory without files shows `none`, and one that does not exist `missing`. Without `$ZCONFDIR`, the header is followed by a hint to run `zconfig init`.
+A directory without files shows `none`, and a file or directory that does not exist `not created`: every one of them is optional, so this is the usual state, not an error. Without `$ZCONFDIR`, the header is followed by a hint to run `zconfig init`.
 
 - **A missing file is created when you edit it**, from a short template in `templates/user/` of the repository, which says when the file loads and links here. An existing file opens at once, and is never overwritten.
 - **A name you type is checked first**, so that a typo such as `zconfig function zpdate` creates nothing by mistake. For `function`, `app` and `lib`, `zconfig` validates the name, warns about a conflict with zconfig, and then asks, e.g. `Function 'zpdate' does not exist in ~/.config/zconfig/functions. Create it? [y/N]`. Only `y` creates the file; any other answer ends with status 1 and no change. Without a terminal, e.g. in a script, it does not ask: it reports that the file does not exist and returns 1. The settings files have fixed names, so they are created without a question, as is everything `init` creates.
@@ -61,10 +61,10 @@ A directory without files shows `none`, and one that does not exist `missing`. W
 | Section | Contents |
 |---------|----------|
 | zconfig | Version, commit, date, branch, the update state from the last fetch with its time (`never fetched` if there was none), and the startup time of this shell: the total of `zfiles`, the sum of the startup files (`.zshenv`, `.zshrc`, ...), which include the files they source |
-| System | System and its version, kernel, architecture, zsh, `SHELL`, `TERM`, the terminal program, login and interactive shell, `EDITOR`, `VISUAL`, Homebrew with its prefix, oh-my-posh |
+| System | System and its version, kernel, architecture (named as in `sysinfo`, e.g. `x64`), zsh, `SHELL`, `TERM`, the terminal program, login and interactive shell, `EDITOR`, `VISUAL`, Homebrew with its prefix, oh-my-posh |
 | Locale | `LANG`, `LC_ALL`, and each `LC_*` that differs from `LANG`; on a terminal, several `LC_*` with one value take a single `LC_*` line that names the exceptions, and `--raw` keeps one line each (`ZSH_LOCALE` is under Settings) |
-| Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link), `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |
-| Environment | `path` and `fpath`, one directory per line in their order, with `(missing)`, `(not a directory)` and `(duplicate)` marks; `SHLVL`; `tmux` and `ssh` (only `yes` or `no`, never the addresses of an ssh connection); `TMPDIR`; `umask`; `HOMEBREW_PREFIX` as `unset` when System has no such row |
+| Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link, or `(not created)`), other directories with `(missing)`: `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |
+| Environment | `path` and `fpath`, one directory per line in their order, with `(missing)`, `(not a directory)` and `(duplicate)` marks; on a terminal, three or more unmarked directories in a row with one parent take one line such as `/usr/share/zsh/functions/* (28 dirs)` (Debian splits the functions of zsh so), and `--raw` lists every directory; `SHLVL`; `tmux` and `ssh` (only `yes` or `no`, never the addresses of an ssh connection); `TMPDIR`; `umask`; `HOMEBREW_PREFIX` as `unset` when System has no such row |
 | Settings | Every [configuration variable](../README.md#configuration-variables), with `(default: X)` after a value that differs from the default |
 | User configuration | The rows of `zconfig status` |
 | Plugins | Each plugin with its version or commit, and whether it is loaded |

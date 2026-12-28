@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}info${x} describes this installation, e.g. to paste into a bug report, and
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="1.2.2"
+    [version]="1.2.3"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -149,6 +149,8 @@ _zconfig_rows() {
         file=$ZCONFDIR/$name.zsh
         get_user_load_state $file >/dev/null
         state=${reply[1]} detail=""
+        # Every file of the user is optional: "missing" would read as an error
+        [[ $state == missing ]] && state="not created"
         if [[ $state == loaded ]]; then
             printf -v detail "%.2f ms" ${ZFILES_TIME[$file]:-0}
         elif [[ ${reply[2]:-} == "loads on logout" ]]; then
@@ -168,7 +170,7 @@ _zconfig_rows() {
     for kind dir in lib lib function functions app apps; do
         detail="" extra=""
         if [[ ! -d $ZCONFDIR/$dir ]]; then
-            state=missing
+            state="not created"
         elif ! get_user_files $kind >/dev/null; then
             state=none
         else
@@ -215,10 +217,10 @@ _zconfig_table() {
     local color line
     for (( i = 1; i <= ${#names}; i++ )); do
         case ${states[i]} in
-            loaded)       color=$g ;;
-            "not loaded") color=$y ;;
-            missing|none) color=$w ;;
-            *)            color="" ;;
+            loaded)             color=$g ;;
+            "not loaded")       color=$y ;;
+            "not created"|none) color=$w ;;
+            *)                  color="" ;;
         esac
         line="  $c${(r:w_name:)names[i]}$x  "
         if [[ -z ${details[i]} && -z ${extras[i]} ]]; then
@@ -259,13 +261,16 @@ _zconfig_info_add() {
 }
 
 # Add a list of directories, such as path, to the output of info: one per line,
-# in order, marking those that do not exist and those listed before
+# in order, marking those that do not exist and those listed before. On a
+# terminal, a run of three or more unmarked directories in one parent, such as
+# the many subdirectories of /usr/share/zsh/functions on Debian, takes one line;
+# --raw (raw of the caller) keeps every directory, for diff.
 # Usage: _zconfig_info_dirs <key> [<dir>...]
 _zconfig_info_dirs() {
     local key=$1 dir
     shift
-    local -a lines seen notes
-    for dir; do
+    local -a dirs=("$@") marks lines seen notes
+    for dir in "${dirs[@]}"; do
         notes=()
         if [[ -z $dir ]]; then
             notes+=("empty: the current directory")
@@ -276,7 +281,23 @@ _zconfig_info_dirs() {
         fi
         (( ${seen[(Ie)$dir]} )) && notes+=(duplicate)
         seen+=("$dir")
-        lines+=("${dir}${notes:+ (${(j:, :)notes})}")
+        marks+=("${notes:+ (${(j:, :)notes})}")
+    done
+    integer i=1 j
+    while (( i <= ${#dirs} )); do
+        j=i
+        if (( ! raw )) && [[ -z ${marks[i]} && ${dirs[i]} == /* ]]; then
+            while (( j < ${#dirs} )) && [[ -z ${marks[j+1]} && ${dirs[j+1]:h} == ${dirs[i]:h} ]]; do
+                (( j++ ))
+            done
+        fi
+        if (( j - i >= 2 )); then
+            lines+=("${dirs[i]:h}/* ($(( j - i + 1 )) dirs)")
+        else
+            j=i
+            lines+=("${dirs[i]}${marks[i]}")
+        fi
+        i=$(( j + 1 ))
     done
     _zconfig_info_add $key "${(F)lines:-none}"
 }
@@ -339,7 +360,9 @@ _zconfig_info() {
     os_version >/dev/null && _zconfig_info_add os_version $REPLY
     get_kernel_version >/dev/null
     _zconfig_info_add kernel $REPLY
-    _zconfig_info_add arch ${CPUTYPE:-unknown}
+    # The same name as sysinfo, e.g. x64 for x86_64
+    get_cpu_arch >/dev/null
+    _zconfig_info_add arch ${REPLY:-unknown}
     _zconfig_info_add zsh $ZSH_VERSION
     _zconfig_info_add SHELL ${SHELL:-unset}
     _zconfig_info_add TERM ${TERM:-unset}
@@ -423,7 +446,8 @@ _zconfig_info() {
                 get_tilde_path ${entry:A} >/dev/null
                 value+=" -> $REPLY"
             elif [[ ! -e $entry ]]; then
-                value+=" (missing)"
+                # $ZCONFDIR is optional; the others exist once a shell has started
+                [[ $var == ZCONFDIR ]] && value+=" (not created)" || value+=" (missing)"
             fi
         fi
         _zconfig_info_add $var $value
@@ -469,7 +493,7 @@ _zconfig_info() {
             _zconfig_info_add ${names[i]} $value
         done
     else
-        _zconfig_info_add ZCONFDIR "missing (zconfig init creates it)"
+        _zconfig_info_add ZCONFDIR "not created (zconfig init creates it)"
     fi
 
     sec=plugins

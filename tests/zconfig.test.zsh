@@ -300,7 +300,7 @@ assert_eq "${lines[1]}" "User configuration ~/.config/zconfig" "status header"
 assert_eq "$(_zc_row "$out" zconfig.zsh)" " zconfig.zsh loaded 1.50 ms" "status: a loaded file and its time"
 assert_eq "$(_zc_row "$out" zshenv.zsh)" " zshenv.zsh not loaded (did not finish loading)" "status: a file that failed"
 assert_eq "$(_zc_row "$out" zshrc.zsh)" " zshrc.zsh not loaded (created after this shell started)" "status: a file newer than the shell"
-assert_eq "$(_zc_row "$out" zlogin.zsh)" " zlogin.zsh missing" "status: a missing file"
+assert_eq "$(_zc_row "$out" zlogin.zsh)" " zlogin.zsh not created" "status: a file not created, which is normal"
 assert_eq "$(_zc_row "$out" zlogout.zsh)" " zlogout.zsh exists (loads on logout)" "status: zlogout loads on logout"
 assert_eq "$(_zc_row "$out" lib/)" " lib/ 1 library 1 loaded 0.25 ms" "status: lib/ count and time"
 assert_eq "$(_zc_row "$out" functions/)" " functions/ 1 function 1 hidden by zconfig: zupdate" "status: hidden commands"
@@ -357,7 +357,7 @@ out=$(ZSH_LOAD_APPS=0 LC_ALL=C _zc)
 assert_eq "$(_zc_row "$out" apps/)" " apps/ 2 app configs 0 loaded (ZSH_LOAD_APPS=0)" "status: a flag that turns apps/ off"
 rm -rf $ZCONFDIR/apps
 out=$(LC_ALL=C _zc)
-assert_eq "$(_zc_row "$out" apps/)" " apps/ missing" "status: a missing directory"
+assert_eq "$(_zc_row "$out" apps/)" " apps/ not created" "status: a directory not created"
 
 ## Every setting in the table of README.md has its default read from inc/zconfig.zsh
 local row def
@@ -391,7 +391,7 @@ assert_fail _has "$out" s3cr3t
 assert_fail _has "$out" "Logged in as" "This is "
 assert_ok _has "$out" $'\nversion: ' $'\nupdate: ' $'\nzsh: ' $'\nLANG: ' "ZCONFDIR: ~/.config/zconfig"$'\n'
 assert_ok _has "$out" $'\nZSH_LOAD_KEYS: 1\n' $'\nZSH_LOAD_ALIASES: 0 (default: 1)\n'
-assert_ok _has "$out" $'\nzshrc.zsh: ' $'\nlib/: none\n' $'\nfunctions/: missing\n'
+assert_ok _has "$out" $'\nzshrc.zsh: ' $'\nlib/: none\n' $'\nfunctions/: not created\n'
 lines=(${(f)${${out#*\[settings\]$'\n'}%%$'\n\n'*}})
 get_zconfig_settings >/dev/null
 assert_eq "${(j: :)${lines%%:*}}" "${(j: :)${reply%%|*}}" "info --raw lists every setting"
@@ -456,6 +456,21 @@ assert_fail _has "$out" "${HOME:A}"
 out=$(HOMEBREW_PREFIX=/opt/brew zconfig info --raw 2>&1)
 lines=(${(M)${(f)out}:#HOMEBREW_PREFIX: *})
 assert_eq "$lines" "HOMEBREW_PREFIX: /opt/brew" "HOMEBREW_PREFIX only once, in system"
+# A run of three or more directories in one parent takes one line on a terminal;
+# --raw, and marked or other directories, keep their own lines
+mkdir -p $HOME/fn/{a,b,c,d} $HOME/two/{x,y}
+local -a fn_dirs=($HOME/fn/a $HOME/fn/b $HOME/fn/c $HOME/fn/d $HOME/two/x $HOME/two/y
+                  $HOME/fn/vendor $HOME/fn/a)
+# (zconfig itself must stay loadable: functions/ comes first)
+out=$(fpath=($REPO_DIR/functions $fn_dirs); zconfig info 2>&1)
+assert_ok _has "$out" $'\n          ~/fn/* (4 dirs)\n' $'\n          ~/two/x\n' $'\n          ~/two/y\n' $'\n          ~/fn/vendor (missing)\n' $'\n          ~/fn/a (duplicate)\n'
+out=$(fpath=($REPO_DIR/functions $fn_dirs); zconfig info --raw 2>&1)
+assert_ok _has "$out" $'/functions\n  ~/fn/a\n  ~/fn/b\n  ~/fn/c\n  ~/fn/d\n  ~/two/x\n'
+assert_fail _has "$out" "dirs)"
+# arch: the same name as sysinfo
+get_cpu_arch >/dev/null
+assert_ok _has "$(zconfig info --raw 2>&1)" $'\narch: '"$REPLY"$'\n'
+
 # No full home path in any mode, e.g. for a value with a path in the middle
 out=$(path=($HOME/bin $path) zconfig info 2>&1; path=($HOME/bin $path) zconfig info --raw 2>&1)
 assert_fail _has "$out" "$HOME"
@@ -508,7 +523,7 @@ out=$(zconfig info --raw 2>&1)
 assert_ok _has "$out" $'\nZCONFDIR: ~/.config/zconfig -> ~/real\n'
 rm -f $ZCONFDIR
 out=$(zconfig info --raw 2>&1)
-assert_ok _has "$out" $'\nZCONFDIR: ~/.config/zconfig (missing)\n' "missing (zconfig init creates it)"
+assert_ok _has "$out" $'\nZCONFDIR: ~/.config/zconfig (not created)\n' "not created (zconfig init creates it)"
 out=$(_zc info extra)
 assert_eq "${out##*$'\n'}" "rc=1" "info takes no name"
 out=$(_zc status --raw)
