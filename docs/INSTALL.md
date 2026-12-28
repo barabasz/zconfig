@@ -111,7 +111,8 @@ zdotfiles owner/repo
 The whole repository is in `~/.dotfiles` (`$DOTSDIR`, `~dots`), and `~/.config` holds links only to the programs you have connected:
 
 - **Your zconfig settings,** if the repository has them in `zconfig/`, are connected at once, as with [`zconfig link`](USER.md#linking-to-your-dotfiles). They are code that runs at every start of a shell, so the repository must be one you trust.
-- **Other programs** are never linked automatically. Link what you need with `zapp link <app>`, see [ZAPP.md](ZAPP.md).
+- **Programs of the installer** ([step 7](#quick-install-recommended)) are linked as with [`zapp link`](ZAPP.md#usage), when they are installed, and have a recipe and configuration in the repository. When something else is in the place of a link, one question lists all such places: files and directories are kept as `.bak`, and links are replaced; the default answer is no, and without a terminal they are skipped. This is done only by the run that connects the repository, so a program that you unlink stays so.
+- **Other programs** are never linked automatically. `zapp status` shows them, and `zapp link <app>` links one, see [ZAPP.md](ZAPP.md).
 
 To keep the repository elsewhere, or to use a clone you already have, add the folder. `~/.dotfiles` is then a link to it, and the only place that remembers it; when the repository moves, change that one link:
 

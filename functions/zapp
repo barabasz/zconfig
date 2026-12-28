@@ -11,7 +11,7 @@ local -A _fn=(
 
             remove and unlink never remove or modify real files: only a verified
             symlink to your dotfiles is removed."
-    [version]="0.3.0"
+    [version]="0.3.1"
     [created]="2026-10-04"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -97,7 +97,6 @@ if [[ $force_method == apt && $action == (install|upgrade|remove) ]] && (( ! tes
     return 2
 fi
 
-local confdir=${CONFDIR:-${XDG_CONFIG_HOME:-$HOME/.config}}
 local this_os=linux
 is_macos && this_os=macos
 
@@ -192,11 +191,6 @@ _zapp_not_found() {
         printi "To write a recipe: ${g}zconfig recipe $1${x}"
 }
 
-# Check whether the recipe is for this system
-_zapp_os_ok() {
-    [[ -z ${recipe[os]} || " ${recipe[os]} " == *" $this_os "* ]]
-}
-
 # Sets REPLY to the systems of the recipe, e.g. "macOS only"; empty for any
 _zapp_os_label() {
     case ${recipe[os]} in
@@ -268,39 +262,12 @@ _zapp_no_manager() {
 }
 
 _zapp_expand_path() {
-    local value=$1 name
-    local -A values=(
-        XDG_CONFIG_HOME "${XDG_CONFIG_HOME:-$confdir}"
-        XDG_DATA_HOME   "${XDG_DATA_HOME:-$HOME/.local/share}"
-        XDG_CACHE_HOME  "${XDG_CACHE_HOME:-$HOME/.cache}"
-        XDG_STATE_HOME  "${XDG_STATE_HOME:-$HOME/.local/state}"
-        VENVDIR         "${VENVDIR:-$HOME/.local/venv}"
-        CONFDIR         "$confdir"
-        DOTSDIR         "${DOTSDIR:-}"
-        HOME            "$HOME"
-    )
-    # An empty prefix would turn $DOTSDIR/x into /x
-    if [[ -z ${DOTSDIR:-} && $value == *\$(DOTSDIR|\{DOTSDIR\})* ]]; then
-        printe "Cannot use ${c}${1}${x}: DOTSDIR is not set. Open a new terminal."
-        return 1
-    fi
-    for name in ${(k)values}; do
-        value=${value//\$\{$name\}/${values[$name]}}
-        value=${value//\$$name/${values[$name]}}
-    done
-    REPLY=$value
+    expand_recipe_path "$1" >/dev/null && return 0
+    printe "Cannot use ${c}${1}${x}: DOTSDIR is not set. Open a new terminal."
+    return 1
 }
 
 ## Link helpers
-
-# Check whether a path is in DOTSDIR, without following its last component: if a
-# parent directory leads there, replacing or removing the path would change the
-# repository
-_zapp_is_inside_dots() {
-    [[ -n ${DOTSDIR:-} ]] || return 1
-    local dots_root=${DOTSDIR:A} candidate=${1:h:A}/${1:t}
-    [[ $candidate == $dots_root || $candidate == $dots_root/* ]]
-}
 
 # :a rather than :A for the source: it may be a symlink itself, but zapp never
 # removes or modifies it
@@ -310,7 +277,7 @@ _zapp_preflight_link() {
         printe "Unsafe recipe source outside DOTSDIR: ${c}$source${x}"
         return 1
     fi
-    if _zapp_is_inside_dots $link; then
+    if is_in_dotfiles $link; then
         printe "Refusing to manage a link path inside DOTSDIR: ${c}$link${x}"
         [[ -L ${link:h} ]] && printi "The folder ${c}${link:h}${x} is a link to your dotfiles itself."
         return 1
@@ -331,28 +298,18 @@ _zapp_unlink_expected() {
 # Set dots_state, and the links of the recipe: link_sources and link_paths
 # The automatic link, if any, is the first one
 _zapp_get_links() {
-    local -i i
-    local source target
+    local source link
     link_sources=() link_paths=()
     if [[ -z ${DOTSDIR:-} ]]; then
         dots_state="DOTSDIR is not set, open a new terminal"
-        return 0
-    elif [[ ! -d $DOTSDIR ]]; then
+    elif ! get_recipe_links >/dev/null; then
         dots_state="$DOTSDIR does not exist, clone your repository with zdotfiles"
-        return 0
+    else
+        dots_state=available
+        for link source in "${reply[@]}"; do
+            link_paths+=($link) link_sources+=($source)
+        done
     fi
-    dots_state=available
-    if (( recipe[config.auto] )); then
-        link_sources+=($DOTSDIR/${recipe[config.dir]})
-        link_paths+=($confdir/${recipe[config.dir]})
-    fi
-    for (( i = 1; i <= recipe[link.count]; i++ )); do
-        source=${recipe[link.$i.source]}
-        target=${recipe[link.$i.target]:-$confdir/$source}
-        _zapp_expand_path $target || return
-        link_sources+=($DOTSDIR/$source)
-        link_paths+=($REPLY)
-    done
 }
 
 ## Steps of a recipe
@@ -390,7 +347,7 @@ _zapp_nested() {
     _zapp_subkv "Type" "${recipe[type]}"
     [[ $origin == user ]] && _zapp_subkv "Origin" "$origin"
 
-    if ! _zapp_os_ok; then
+    if ! is_recipe_supported; then
         if [[ $role == dependency ]]; then
             _zapp_os_error
             return 1
@@ -461,7 +418,7 @@ _zapp_check_dependencies() {
             1) printe "Dependency not found: there is no recipe ${c}$id${x}."; return 1 ;;
             *) return 1 ;;
         esac
-        if ! _zapp_os_ok; then
+        if ! is_recipe_supported; then
             _zapp_os_error
             return 1
         fi
@@ -767,7 +724,7 @@ _zapp_recipe() {
     fi
 
     # Every managed path is checked before anything changes
-    _zapp_get_links || return
+    _zapp_get_links
     for (( i = 1; i <= ${#link_sources}; i++ )); do
         _zapp_preflight_link ${link_sources[i]} ${link_paths[i]} || return
     done
@@ -833,7 +790,7 @@ _zapp_process() {
         _zapp_show
         return
     fi
-    if ! _zapp_os_ok; then
+    if ! is_recipe_supported; then
         _zapp_os_error
         return 1
     fi
@@ -994,7 +951,7 @@ _zapp_status_add() {
         1) _zapp_not_found $id; return 1 ;;
         *) return 1 ;;
     esac
-    if ! _zapp_os_ok; then
+    if ! is_recipe_supported; then
         _zapp_os_label
         skipped+=("$id ($REPLY)")
         return 0
@@ -1023,7 +980,7 @@ _zapp_status_add() {
         fi
     fi
 
-    _zapp_get_links || rc=1
+    _zapp_get_links
     for (( i = 1; i <= ${#link_sources}; i++ )); do
         get_recipe_link_state ${link_sources[i]} ${link_paths[i]} >/dev/null
         local link_state=${reply[1]} current=${reply[2]:-}
@@ -1032,7 +989,7 @@ _zapp_status_add() {
         if [[ $link_state == "no source" ]]; then
             get_tilde_path ${link_sources[i]} >/dev/null
             links+=("not in dotfiles: $REPLY")
-        elif _zapp_is_inside_dots ${link_paths[i]}; then
+        elif is_in_dotfiles ${link_paths[i]}; then
             links+=("in dotfiles through a parent folder: $label")
         elif [[ $link_state == "other link" ]]; then
             get_tilde_path $current >/dev/null

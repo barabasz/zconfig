@@ -285,6 +285,38 @@ for setup in SHELL=/bin/bash NOBREW=1; do
     assert_ok _has "${out%%STEP update_system*}" "STEP init_sudo"
 done
 
+## get_installer_tools reads the same tools as the real functions install, on both systems
+local utils_code=$(sed -n '/^install_core_utils() {/,/^}/p; /^install_extra_utils() {/,/^}/p' $REPO_DIR/install.sh) system
+get_installer_tools >/dev/null
+assert_eq "$status" 0 "get_installer_tools"
+local -a parsed=($reply) real
+assert_eq "$(( ${#parsed} > 15 ))" 1 "the list has the tools"
+for system in macos debian; do
+    out=$(FUNCS=$utils_code OS_TYPE=$system bash -c '
+        eval "$FUNCS"
+        is_debian() { return 0; }
+        install_utils() { shift; for tool in "$@"; do printf "%s\n" "${tool%%:*}"; done; }
+        install_core_utils; install_extra_utils')
+    # The only name that depends on the system
+    real=(${${(f)out}:#(7z|7zz)})
+    assert_eq "$real" "$parsed" "get_installer_tools on $system"
+done
+# Another format, or a missing or empty array, is an error and not an empty list
+# Usage: _in_tools <sed command>   Reads a changed copy
+_in_tools() {
+    mkdir -p $sandbox/tools
+    sed "$1" $REPO_DIR/install.sh > $sandbox/tools/install.sh
+    ZDOTDIR=$sandbox/tools get_installer_tools
+}
+assert_ok _in_tools ''
+assert_fail _in_tools 's/^install_core_utils()/other()/'
+assert_fail _in_tools 's/local utils=(/local tools=(/'
+assert_fail _in_tools 's/"bat:bat:"/bat:bat:/'
+assert_fail _in_tools 's/"bat:bat:"/"bat"/'
+assert_fail _in_tools 's/"bat:bat:"/"bat:bat:" "cat::cat"/'
+assert_fail _in_tools '/"unzip::/d; /"realpath::/d'
+ZDOTDIR=$sandbox/none assert_fail get_installer_tools
+
 ## dasel reports its version through a subcommand only
 local stubs=$sandbox/stubs
 mkdir -p $stubs

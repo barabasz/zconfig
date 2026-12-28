@@ -6,10 +6,11 @@ zfile_track_start ${0:A}
 
 ##
 # Recipes of zapp (docs/ZAPP.md): finding, reading and validating the KDL files,
-# and the state of the links they manage. No messages for the user: zapp prints them.
+# and the links they manage. No messages for the user: zapp and zdotfiles print them.
 # A recipe of the user in $ZCONFDIR/recipes comes before the one of zconfig with
 # the same id, in every role. This file is the only place that knows it.
-# Depends on: strings.zsh (str_json_flatten), files.zsh (resolve_link), dasel
+# Depends on: strings.zsh (str_json_flatten), files.zsh (resolve_link),
+# system.zsh (is_macos), dasel
 ##
 
 ## Finding
@@ -302,7 +303,86 @@ read_recipe() {
     (( ! ${#errors} ))
 }
 
+# Check whether the recipe read by read_recipe is for this system
+# Usage: is_recipe_supported
+# Reads: recipe of the caller
+# Returns: 0 true, 1 false, 2 invalid usage
+is_recipe_supported() {
+    (( ARGC == 0 )) || return 2
+    [[ -z ${recipe[os]} ]] && return 0
+    local system=linux
+    is_macos && system=macos
+    [[ " ${recipe[os]} " == *" $system "* ]]
+}
+
 ## Links
+
+# Expand the variables allowed in the paths of a recipe (docs/ZAPP.md), as $NAME or ${NAME}
+# Usage: expand_recipe_path <text>
+# Output: the path; also sets REPLY
+# Returns: 0 success, 1 the text needs DOTSDIR, which is not set, 2 invalid usage
+expand_recipe_path() {
+    REPLY=""
+    (( ARGC == 1 )) || return 2
+    local value=$1 name
+    local -A values=(
+        CONFDIR         "${CONFDIR:-${XDG_CONFIG_HOME:-$HOME/.config}}"
+        XDG_CONFIG_HOME "${XDG_CONFIG_HOME:-${CONFDIR:-$HOME/.config}}"
+        XDG_DATA_HOME   "${XDG_DATA_HOME:-$HOME/.local/share}"
+        XDG_CACHE_HOME  "${XDG_CACHE_HOME:-$HOME/.cache}"
+        XDG_STATE_HOME  "${XDG_STATE_HOME:-$HOME/.local/state}"
+        VENVDIR         "${VENVDIR:-$HOME/.local/venv}"
+        DOTSDIR         "${DOTSDIR:-}"
+        HOME            "$HOME"
+    )
+    # An empty prefix would turn $DOTSDIR/x into /x
+    [[ -z ${DOTSDIR:-} && $value == *\$(DOTSDIR|\{DOTSDIR\})* ]] && return 1
+    for name in ${(k)values}; do
+        value=${value//\$\{$name\}/${values[$name]}}
+        value=${value//\$$name/${values[$name]}}
+    done
+    REPLY=$value
+    print -r -- $REPLY
+}
+
+# Get the links of the recipe read by read_recipe, whether they exist or not
+# Usage: get_recipe_links
+# Reads: recipe of the caller
+# Output: the path of a link and its source in DOTSDIR, one per line, the automatic
+# link first; also sets reply
+# Returns: 0 success (reply can be empty), 1 no dotfiles repository, 2 invalid usage
+get_recipe_links() {
+    reply=()
+    (( ARGC == 0 )) || return 2
+    [[ -n ${DOTSDIR:-} && -d $DOTSDIR ]] || return 1
+    local source
+    local -a links=()
+    local -i i
+    if (( recipe[config.auto] )); then
+        expand_recipe_path '$CONFDIR'/${recipe[config.dir]} >/dev/null
+        links+=($REPLY $DOTSDIR/${recipe[config.dir]})
+    fi
+    for (( i = 1; i <= recipe[link.count]; i++ )); do
+        source=${recipe[link.$i.source]}
+        expand_recipe_path "${recipe[link.$i.target]:-\$CONFDIR/$source}" >/dev/null
+        links+=($REPLY $DOTSDIR/$source)
+    done
+    reply=("${links[@]}")
+    (( ${#reply} )) && print -rl -- $reply
+    return 0
+}
+
+# Check whether a path is in DOTSDIR, without following its last component: if a
+# parent directory leads there, replacing or removing the path would change the
+# repository
+# Usage: is_in_dotfiles <path>
+# Returns: 0 true, 1 false, 2 invalid usage
+is_in_dotfiles() {
+    (( ARGC == 1 )) && [[ -n $1 ]] || return 2
+    [[ -n ${DOTSDIR:-} ]] || return 1
+    local dots_root=${DOTSDIR:A} candidate=${1:h:A}/${1:t}
+    [[ $candidate == $dots_root || $candidate == $dots_root/* ]]
+}
 
 # Get the state of a link managed by a recipe
 # Usage: get_recipe_link_state <source> <link>

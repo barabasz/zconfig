@@ -377,5 +377,179 @@ for address in https://github.com/Owner/Config git@github.com:owner/config.git \
     assert_fail _has "$out" s3cr3t
 done
 
-unset GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GH_CONFIG_DIR
+## Programs of the installer: linked by the run that connects the repository
+# Only the stubs are installed, recipes are JSON, and dasel only copies them
+local tools=$sandbox/tools recipes=$sandbox/recipes name
+mkdir -p $tools $recipes
+for name in bat fzf htop yazi tmux mc; do
+    print -r -- '#!/bin/sh' > $tools/$name
+done
+print -r -- '#!/bin/sh
+exec cat' > $tools/dasel
+cp $stubs/git $tools/git
+# The login writes the default files of gh, as the real one does
+print -r -- "#!/bin/sh
+case \"\$1 \$2\" in
+    'auth status') test -e \"\$HOME/.config/gh/hosts.yml\" ;;
+    'auth login')
+        mkdir -p \"\$HOME/.config/gh\"
+        printf 'login\\n' > \"\$HOME/.config/gh/hosts.yml\"
+        test -e \"\$HOME/.config/gh/config.yml\" || printf 'default\\n' > \"\$HOME/.config/gh/config.yml\" ;;
+    'repo clone')
+        $real_git clone -q $sandbox/tools.git \"\$4\" && $real_git -C \"\$4\" config remote.origin.url \"\$3\" ;;
+esac" > $tools/gh
+chmod +x $tools/*
+# Usage: _zd_recipe <id> [<JSON fields>]
+_zd_recipe() {
+    print -r -- "{\"recipe\": {\"id\": \"$1\", \"schema\": 1, \"name\": \"$1\"${2:+, $2}}}" > $recipes/$1.kdl
+}
+local other_os=macos
+is_macos && other_os=linux
+_zd_recipe bat '"install": {"package": "bat"}'
+_zd_recipe htop
+_zd_recipe yazi '"setup": {"run": {"command": "print ran >> $HOME/setup", "when": "linked"}}'
+_zd_recipe fzf                              # No configuration in the repository
+_zd_recipe eza                              # Not installed
+_zd_recipe mc                               # Not a program of the installer
+_zd_recipe zoxide "\"os\": \"$other_os\""
+_zd_recipe gh '"config": {"auto": false, "link": {"source": "gh/config.yml"}}, "setup": {"run": {"command": "print login >> $HOME/setup"}}'
+cp $tools/bat $tools/zoxide
+_zd_origin tools bat/config htop/htoprc yazi/yazi.toml eza/x mc/ini tmux/tmux.conf zoxide/x gh/config.yml
+local repo=$sandbox/tools.git
+export ZSH_RECIPES_DIR=$recipes
+unset CONFDIR XDG_CONFIG_HOME
+local old_path=$PATH
+path=($tools /usr/bin /bin)
+rehash
+# git of the stub refuses clones, so local ones use the real one
+_zd_real() { ( path=(${real_git:h} $path); path=($sandbox/first $path); rehash; _zd "$@" ) }
+mkdir -p $sandbox/first
+ln -s $real_git $sandbox/first/git
+
+# Usage: _zd_links   The links in ~/.config, without zconfig
+_zd_links() {
+    local file
+    local -a found=()
+    for file in $HOME/.config/*(N@) $HOME/.config/gh/*(N@); do
+        [[ $(readlink $file) == $dots/${file#$HOME/.config/} ]] && found+=(${file#$HOME/.config/})
+    done
+    print -r -- $found
+}
+_zd_home
+out=$(_zd_real $repo)
+assert_eq "${out##*$'\n'}" "rc=0" "first run"
+assert_eq "$(_zd_links)" "bat htop yazi gh/config.yml" "first run: links"
+assert_ok _has "$out" "Linked: bat, gh, htop, yazi" "zapp status"
+assert_fail _has "$out" fzf
+assert_fail _has "$out" tmux
+assert_fail _has "$out" zoxide
+assert_eq "$(cat $HOME/setup)" "ran" "only the setup of link runs, and no login"
+# Later runs leave an unlinked program alone
+rm $HOME/.config/htop
+out=$(_zd_real $repo)
+assert_eq "${out##*$'\n'}:$(_zd_links)" "rc=0:bat yazi gh/config.yml" "the second run links no programs"
+# An existing clone that becomes ~/.dotfiles is a first run too
+_zd_home
+$real_git clone -q $repo $HOME/config
+out=$(_zd_real $repo $HOME/config)
+assert_eq "$(_zd_links)" "bat htop yazi gh/config.yml" "a clone in another folder"
+# Without other configuration there is nothing to say
+_zd_home
+out=$(_zd_real $plain)
+assert_eq "${out##*$'\n'}" "rc=0" "a repository without programs"
+assert_fail _has "$out" "Linked:"
+
+## Something in the place of a link: one question for all
+# Usage: _zd_busy   A file, a directory and a foreign link in the places of links
+_zd_busy() {
+    _zd_home
+    mkdir -p $HOME/.config/{gh,htop} $HOME/elsewhere
+    print mine > $HOME/.config/htop/htoprc
+    print mine > $HOME/.config/gh/config.yml
+    print login > $HOME/.config/gh/hosts.yml
+    ln -s $HOME/elsewhere $HOME/.config/bat
+}
+_zd_busy
+out=$(_zd_real $repo)
+assert_eq "${out##*$'\n'}:$(_zd_links)" "rc=0:yazi" "busy places without a terminal"
+assert_ok _has "$out" "~/.config/bat (link to ~/elsewhere)" "~/.config/htop (directory)" \
+    "~/.config/gh/config.yml (file)" "Skipped: bat, gh, htop" "zapp link bat, zapp link gh, zapp link htop"
+assert_eq "$(readlink $HOME/.config/bat):$(cat $HOME/.config/htop/htoprc)" "$HOME/elsewhere:mine" "they stay"
+local answer
+for answer in n y; do
+    _zd_busy
+    out=$(path=($sandbox/first $path); _zd_tty $answer $repo)
+    assert_eq "${out##*rc=}" 0 "busy places: $answer"
+    assert_eq "${#${(@M)${(@f)out}:#*\[y/N\]*}}" 1 "one question"
+    assert_eq "$(cat $HOME/.config/gh/hosts.yml)" login "hosts.yml stays after $answer"
+    if [[ $answer == y ]]; then
+        assert_eq "$(_zd_links)" "bat htop yazi gh/config.yml" "links after yes"
+        assert_eq "$(cat $HOME/.config/htop.bak/htoprc $HOME/.config/gh/config.yml.bak)" $'mine\nmine' "backups after yes"
+        assert_ok test -d $HOME/elsewhere
+    else
+        assert_eq "$(_zd_links)" "yazi" "links after no"
+        assert_ok _has "$out" "Skipped: bat, gh, htop"
+    fi
+done
+
+## The login of this run makes gh/config.yml: a backup and a link, without a question
+_zd_home
+out=$(_zd owner/tools)
+assert_eq "${out##*$'\n'}:$(_zd_links)" "rc=0:bat htop yazi gh/config.yml" "config.yml made by the login"
+assert_eq "$(cat $HOME/.config/gh/config.yml.bak $HOME/.config/gh/hosts.yml)" $'default\nlogin' "backup, and hosts.yml untouched"
+assert_fail test -L $HOME/.config/gh
+# The one that was there before is the user's
+_zd_home
+mkdir -p $HOME/.config/gh
+print mine > $HOME/.config/gh/config.yml
+out=$(_zd owner/tools)
+assert_eq "$(_zd_links):$(cat $HOME/.config/gh/config.yml)" "bat htop yazi:mine" "an earlier config.yml"
+assert_ok _has "$out" "Skipped: gh"
+
+## A linked parent folder: in use already, and the repository is untouched
+_zd_home
+$real_git clone -q $repo $HOME/config
+ln -s $HOME/config/gh $HOME/.config/gh
+out=$(_zd_real $repo $HOME/config)
+assert_eq "${out##*$'\n'}" "rc=0" "a linked parent folder"
+assert_ok _has "$out" "In use from your dotfiles already: gh"
+assert_eq "$($real_git -C $HOME/config status --porcelain)" "" "a linked parent folder: the repository"
+
+## An error with one program does not stop the others
+_zd_recipe htop '"setup": {"run": {"command": "false", "when": "linked"}}'
+print '{"recipe": {"id": "bat"}}' > $recipes/bat.kdl
+_zd_home
+out=$(_zd_real $repo)
+assert_eq "${out##*$'\n'}" "rc=1" "errors"
+assert_ok _has "$out" "zapp verify bat" "Errors with: bat, htop" "zapp link htop" "Linked: gh, yazi"
+_zd_recipe bat
+_zd_recipe htop
+
+## Recipes of the user, from the settings linked by the same run
+$real_git clone -q $repo $sandbox/work-mine
+mkdir -p $sandbox/work-mine/zconfig/recipes
+print -r -- '{"recipe": {"id": "tmux", "schema": 1, "name": "tmux"}}' > $sandbox/work-mine/zconfig/recipes/tmux.kdl
+$real_git -C $sandbox/work-mine add -A
+$real_git -C $sandbox/work-mine -c user.name=t -c user.email=t@t commit -qm mine
+_zd_home
+out=$(_zd_real $sandbox/work-mine)
+assert_eq "${out##*$'\n'}:$(_zd_links)" "rc=0:bat htop tmux yazi zconfig gh/config.yml" "a recipe of the user"
+
+## Without dasel, or without the list, nothing is linked
+rm $tools/dasel
+rehash
+_zd_home
+out=$(_zd_real $repo)
+assert_eq "${out##*$'\n'}:$(_zd_links)" "rc=0:" "no dasel"
+assert_ok _has "$out" "dasel is not installed"
+cp $sandbox/tools/bat $tools/dasel
+rehash
+_zd_home
+out=$(ZDOTDIR=$sandbox _zd_real $repo)
+assert_eq "${out##*$'\n'}:$(_zd_links)" "rc=1:" "no install.sh"
+assert_ok _has "$out" "Cannot read the list of programs"
+
+PATH=$old_path
+rehash
+unset GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GH_CONFIG_DIR ZSH_RECIPES_DIR
 rm -rf $sandbox

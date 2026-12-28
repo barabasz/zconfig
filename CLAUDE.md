@@ -13,7 +13,7 @@ Targets: current macOS and Debian-based Linux (mainly Ubuntu Server).
 
 **zconfig is self-contained.** Once installed, it needs no other repository.
 
-**Dotfiles repository (optional):** configuration of other programs lives in a separate repo of the "dotfiles" kind, with one directory per program, as in `~/.config`. Any such repo works. `zdotfiles` clones it to `~/.dotfiles` (`$DOTSDIR`) after the installation and connects the user's `zconfig/` from it, `zupdate` downloads and synchronizes it, and `zapp` symlinks configuration of other programs. The author's own one is private, so never copy its content into this public repo.
+**Dotfiles repository (optional):** configuration of other programs lives in a separate repo of the "dotfiles" kind, with one directory per program, as in `~/.config`. Any such repo works. `zdotfiles` clones it to `~/.dotfiles` (`$DOTSDIR`) after the installation and connects the user's `zconfig/` and the configuration of the installer's tools from it, `zupdate` downloads and synchronizes it, and `zapp` symlinks configuration of other programs. The author's own one is private, so never copy its content into this public repo.
 
 ## Working Agreement
 

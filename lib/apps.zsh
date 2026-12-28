@@ -5,7 +5,7 @@
 zfile_track_start ${0:A}
 
 ##
-# Application package-manager helpers used by zapp
+# Application package-manager helpers used by zapp, and the list of the installer
 # These functions are intentionally non-interactive and do not provide user UX.
 # Configuration files and symlinks are outside their scope.
 # Supported managers: brew (formula or cask), apt, pipx
@@ -76,6 +76,44 @@ _app_brew() {
     [[ $3 == cask ]] && cmd+=(--cask)
     # Assignment prefix instead of `env`: no extra fork
     HOMEBREW_NO_ASK=1 HOMEBREW_AUTO_UPDATE_QUIET=1 $cmd "$2"
+}
+
+## Installer
+
+# Get the commands of the tools that install.sh installs
+# The arrays "utils" of install.sh are the only list of them. They are read as text,
+# and nothing in the file is run. Names with a variable ($sevenzip_cmd) are left out.
+# Usage: get_installer_tools
+# Output: commands, one per line; also sets reply
+# Returns: 0 success, 1 an array is missing, empty or has another format, 2 invalid usage
+get_installer_tools() {
+    reply=()
+    (( ARGC == 0 )) || return 2
+    local file=${ZDOTDIR:-}/install.sh line in_function="" in_array=""
+    local -a names=() match mbegin mend
+    local -A entries=()
+    [[ -r $file ]] || return 1
+    for line in "${(@f)$(<$file)}"; do
+        if [[ $line =~ '^(install_core_utils|install_extra_utils)\(\)' ]]; then
+            in_function=${match[1]}
+        elif [[ -n $in_array ]]; then
+            if [[ $line =~ '^[[:space:]]*"([^":]+):[^"]*"[[:space:]]*(#.*)?$' ]]; then
+                (( entries[$in_array]++ ))
+                [[ ${match[1]} == *\$* ]] || names+=(${match[1]})
+            elif [[ $line =~ '^[[:space:]]*\)' ]]; then
+                in_array=""
+            elif [[ ! $line =~ '^[[:space:]]*(#.*)?$' ]]; then
+                return 1
+            fi
+        elif [[ $line == '}' ]]; then
+            in_function=""
+        elif [[ -n $in_function && $line =~ '^[[:space:]]*local utils=\($' ]]; then
+            in_array=$in_function
+        fi
+    done
+    [[ -z $in_array ]] && (( ${#entries} == 2 )) || return 1
+    reply=($names)
+    print -rl -- $reply
 }
 
 ## Package manager operations

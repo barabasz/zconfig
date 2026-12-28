@@ -10,7 +10,7 @@ A recipe can manage a package, dependencies, configuration symlinks, setup actio
 | Component | Role |
 |-----------|------|
 | `functions/zapp` | User command: runs actions and prints all messages |
-| `lib/recipes.zsh` | Finds, reads and validates recipes, and checks the state of links |
+| `lib/recipes.zsh` | Finds, reads and validates recipes, and finds their links and the state of these; also for `zdotfiles` |
 | `recipes/<id>.kdl` | Recipes and bundles of zconfig ([KDL 2](https://kdl.dev/) files) |
 | `$ZCONFDIR/recipes/<id>.kdl` | [Your own ones](#your-own-recipes) |
 | `lib/apps.zsh` | Non-interactive package-manager layer (`app_install`, `app_upgrade`, `app_remove`, ...); no user output, no config handling |
@@ -51,6 +51,8 @@ These actions change nothing, and work on every system:
 | `verify [<app>]` | Mistakes in all recipes, or in one: KDL syntax, the schema with unknown fields, and dependencies or includes that do not exist |
 
 In `status`, `installed (not by brew)` means that the command exists, but the manager of the recipe does not have the package. Recipes for another system are skipped.
+
+The first run of [`zdotfiles`](INSTALL.md#dotfiles-repository) calls `link` for the programs of the installer. A recipe is used there when its ID is the name of the command in `install.sh`.
 
 `--test` shows what would be done and changes nothing.
 

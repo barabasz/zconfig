@@ -1193,6 +1193,8 @@ configure_locales() {
     return 0
 }
 
+# zdotfiles reads the "utils" arrays here and in install_extra_utils as text (see
+# get_installer_tools in lib/apps.zsh): keep one "command:brew:apt[:critical]" per line
 install_core_utils() {
     is_debian || return 0
 

@@ -151,7 +151,7 @@ The most important commands; `zman` lists all of them.
 | `zman` | List all functions from `lib/` and `functions/` |
 | `zalias` | List aliases, zconfig's and yours, with what they need |
 | `zapp` | Install applications and link their configuration |
-| `zdotfiles` | Clone your dotfiles repository and connect your zconfig settings from it ([INSTALL.md](docs/INSTALL.md#dotfiles-repository)) |
+| `zdotfiles` | Clone your dotfiles repository, and link your zconfig settings and the configuration of the installed tools from it ([INSTALL.md](docs/INSTALL.md#dotfiles-repository)) |
 | `zgit` | Git wrapper for bulk operations on repositories |
 | `zwhat` | Display version, path, and description of any command |
 | `zinfo` | Show the state of the zconfig installation ([INSTALL.md](docs/INSTALL.md#describing-the-installation)) |
