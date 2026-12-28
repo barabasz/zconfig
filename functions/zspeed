@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Measure zsh startup performance across different shell modes"
     [desc]="Performs measurement runs (alternating forward/reverse order) to minimize
             cache effects, then displays the average, min, and max time for each mode."
-    [version]="0.7.5"
+    [version]="0.7.6"
     [created]="2025"
-    [modified]="2026-02-02"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Modes tested:
@@ -143,4 +143,6 @@ for mode in $modes; do
 done
 
 print
-(( show_info )) && printf "Total time taken (%d cycles): ${y}%.3f$x ms\n\n" $cycles $total_time
+if (( show_info )); then
+    printf "Total time taken (%d cycles): ${y}%.3f$x ms\n\n" $cycles $total_time
+fi

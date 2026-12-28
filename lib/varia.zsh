@@ -133,7 +133,7 @@ etime() {
     "$@" >/dev/null 2>&1
     local -i exit_code=$status
 
-    printf -v REPLY "%.2f" $(( (EPOCHREALTIME - start) * 1000 ))
+    LC_ALL=C printf -v REPLY "%.2f" $(( (EPOCHREALTIME - start) * 1000 ))
     if (( ${#verbose} )); then
         printi "Command $y'$c$*$y'$x executed in $y$REPLY$x ms."
     else
@@ -162,9 +162,9 @@ bench() {
     done
 
     local avg_s min_s max_s
-    printf -v avg_s "%.2f" $(( total / count ))
-    printf -v min_s "%.2f" $min
-    printf -v max_s "%.2f" $max
+    LC_ALL=C printf -v avg_s "%.2f" $(( total / count ))
+    LC_ALL=C printf -v min_s "%.2f" $min
+    LC_ALL=C printf -v max_s "%.2f" $max
     reply=($avg_s $min_s $max_s)
     print -r -- "${count} runs: avg ${avg_s} ms, min ${min_s} ms, max ${max_s} ms"
     (( failed == 0 ))

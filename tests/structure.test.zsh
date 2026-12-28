@@ -134,3 +134,25 @@ for file in $REPO_DIR/docs/*.md(N.); do
     [[ $readme == *"(docs/${file:t})"* ]] || assert_eq "missing" "listed" "README.md lists ${file:t}"
     [[ $zdoc_src == *"\"docs/${file:t}:"* ]] || assert_eq "missing" "listed" "zdoc lists ${file:t}"
 done
+
+## functions/ and lib/ must not declare locals that shadow zsh special hashes
+## (zhelp had `local -A commands`, which hid $commands from is_installed/get_local_ip)
+# Usage: _shadowing <file>   Prints such lines; elements of an array are no names
+_shadowing() {
+    local line
+    for line in "${(@f)$(cat $1)}"; do
+        [[ ${line%%\(*} == [[:space:]]#(local|typeset)[[:space:]](|*[[:space:]])(commands|functions|aliases|options|parameters|builtins|modules)([[:space:]=]*|) ]] &&
+            print -r -- "${1:t}: $line"
+    done
+}
+local sample=$(mktemp)
+print -r -- 'local -A commands=(a b)' > $sample
+assert_eq "${$(_shadowing $sample)#*: }" "local -A commands=(a b)" "the check finds a shadowed hash"
+print -r -- 'local -A dirs=(function functions app apps)' > $sample
+assert_eq "$(_shadowing $sample)" "" "the check ignores elements of an array"
+rm -f $sample
+local -a shadow=()
+for file in $REPO_DIR/functions/*~*.zwc(.) $REPO_DIR/lib/*.zsh; do
+    shadow+=(${(f)"$(_shadowing $file)"})
+done
+assert_eq "${(j:|:)shadow}" "" "no local commands/functions/... in functions/ and lib/"

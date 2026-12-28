@@ -596,9 +596,12 @@ str_truncate() {
     if (( ${(m)#str} <= width )); then
         REPLY="$str"
     else
+        # An ellipsis wider than the text may be is cut as well
+        while (( ${(m)#ellipsis} > width )); do
+            ellipsis="${ellipsis[1,-2]}"
+        done
         # (m) = display width, so wide characters and emoji are handled correctly
         local -i room=$(( width - ${(m)#ellipsis} ))
-        (( room < 0 )) && room=0
         while (( ${(m)#str} > room )); do
             str="${str[1,-2]}"
         done
@@ -613,7 +616,7 @@ str_truncate() {
 # Returns: 0 success, 2 invalid usage
 str_wrap() {
     (( ARGC >= 1 && ARGC <= 2 )) || return 2
-    local -i width=${2:-${COLUMNS:-80}}
+    local -i width=${2:-$(( COLUMNS > 0 ? COLUMNS : 80 ))}
     (( width > 0 )) || return 2
     local word line=""
     reply=()

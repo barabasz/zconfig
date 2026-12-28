@@ -228,7 +228,7 @@ printr() {
     local text="$1"
     local label="[ $2 ]"
     local sc="${3:-$x}"
-    local cols=${COLUMNS:-80}
+    local -i cols=$(( COLUMNS > 0 ? COLUMNS : 80 ))
     # (m) counts display width (wide chars, emoji); dots fill the gap
     local -i fill=$(( cols - ${(m)#text} - ${(m)#label} - 2 ))
     (( fill < 1 )) && fill=1
@@ -307,7 +307,7 @@ printl() {
     local char="${2:-─}"
     local width_arg="${3:-100%}"
 
-    local -i max_cols=${COLUMNS:-80}
+    local -i max_cols=$(( COLUMNS > 0 ? COLUMNS : 80 ))
     local -i cols
 
     # Calculate width

@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The state of the whole installation is shown by ${g}zinfo${x}.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="2.3.0"
+    [version]="2.3.1"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -53,8 +53,8 @@ local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
 local cmd=${args[command]:-status} name=${args[name]:-}
-local -A aliases=(zconfig config zshenv env zshrc rc zlogin login zlogout logout)
-cmd=${aliases[$cmd]:-$cmd}
+local -A short_names=(zconfig config zshenv env zshrc rc zlogin login zlogout logout)
+cmd=${short_names[$cmd]:-$cmd}
 
 if [[ -z ${ZCONFDIR:-} ]]; then
     printe "ZCONFDIR is not set."

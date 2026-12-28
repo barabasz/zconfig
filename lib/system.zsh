@@ -10,7 +10,8 @@ zfile_track_start ${0:A}
 # /etc/os-release is parsed once at load time into ZSH_OS_RELEASE (assoc array)
 ##
 
-# Prefix of the system files read here and in settings.zsh: empty, except in tests
+# Prefix of the system files (/etc, /proc, /sys) that lib/ and functions/ read:
+# empty, except in tests, which have a directory with files of another system
 typeset -g _SYSTEM_ROOT=""
 
 ## os-release cache
@@ -23,9 +24,9 @@ typeset -gA ZSH_OS_RELEASE=()
 # Returns: 0 loaded, 1 file not available
 _os_release_load() {
     ZSH_OS_RELEASE=()
-    [[ -r /etc/os-release ]] || return 1
+    [[ -r $_SYSTEM_ROOT/etc/os-release ]] || return 1
     local line key val
-    for line in "${(@f)$(</etc/os-release)}"; do
+    for line in "${(@f)$(<$_SYSTEM_ROOT/etc/os-release)}"; do
         [[ $line == [A-Z_]*=* ]] || continue
         key=${line%%=*}
         val=${(Q)line#*=}     # (Q) removes surrounding quotes
@@ -42,7 +43,7 @@ _os_release_load
 # Returns: 0 true, 1 false, 2 invalid usage
 is_debian_based() {
     (( ARGC == 0 )) || return 2
-    [[ -f /etc/debian_version ]]
+    [[ -f $_SYSTEM_ROOT/etc/debian_version ]]
 }
 
 # Check if current OS is specifically Debian (not derivatives)
@@ -82,8 +83,8 @@ is_linux() {
 # Returns: 0 true, 1 false, 2 invalid usage
 is_wsl() {
     (( ARGC == 0 )) || return 2
-    [[ -r /proc/version ]] || return 1
-    local version=$(</proc/version)
+    [[ -r $_SYSTEM_ROOT/proc/version ]] || return 1
+    local version=$(<$_SYSTEM_ROOT/proc/version)
     [[ $version == *[Mm]icrosoft* || $version == *WSL* ]]
 }
 
@@ -92,9 +93,9 @@ is_wsl() {
 # Returns: 0 true, 1 false, 2 invalid usage
 is_container() {
     (( ARGC == 0 )) || return 2
-    [[ -f /.dockerenv || -f /run/.containerenv || -n $container ]] && return 0
-    if [[ -r /proc/1/cgroup ]]; then
-        local cgroup=$(</proc/1/cgroup)
+    [[ -f $_SYSTEM_ROOT/.dockerenv || -f $_SYSTEM_ROOT/run/.containerenv || -n $container ]] && return 0
+    if [[ -r $_SYSTEM_ROOT/proc/1/cgroup ]]; then
+        local cgroup=$(<$_SYSTEM_ROOT/proc/1/cgroup)
         [[ $cgroup == *docker* || $cgroup == *lxc* || $cgroup == *kubepods* || $cgroup == *containerd* ]] && return 0
     fi
     return 1
@@ -105,8 +106,8 @@ is_container() {
 # Returns: 0 true, 1 false, 2 invalid usage
 is_raspberry_pi() {
     (( ARGC == 0 )) || return 2
-    [[ -r /proc/device-tree/model ]] || return 1
-    local model=$(</proc/device-tree/model)
+    [[ -r $_SYSTEM_ROOT/proc/device-tree/model ]] || return 1
+    local model=$(<$_SYSTEM_ROOT/proc/device-tree/model)
     [[ $model == *"Raspberry Pi"* ]]
 }
 
@@ -225,8 +226,8 @@ get_system_timezone() {
 # Returns: 0 success, 2 invalid usage
 get_kernel_version() {
     (( ARGC == 0 )) || return 2
-    if [[ -r /proc/sys/kernel/osrelease ]]; then
-        REPLY=$(</proc/sys/kernel/osrelease)
+    if [[ -r $_SYSTEM_ROOT/proc/sys/kernel/osrelease ]]; then
+        REPLY=$(<$_SYSTEM_ROOT/proc/sys/kernel/osrelease)
     else
         REPLY=$(uname -r)
     fi
@@ -274,9 +275,9 @@ get_uptime() {
         raw=$(sysctl -n kern.boottime 2>/dev/null)
         boot_time=${${raw[(w)4]}//,}
         uptime_sec=$(( EPOCHSECONDS - boot_time ))
-    elif [[ -r /proc/uptime ]]; then
+    elif [[ -r $_SYSTEM_ROOT/proc/uptime ]]; then
         # First field of /proc/uptime is seconds (with decimals)
-        raw=$(</proc/uptime)
+        raw=$(<$_SYSTEM_ROOT/proc/uptime)
         uptime_sec=${raw%%.*}
     else
         return 1
@@ -301,8 +302,8 @@ get_load_average() {
         # sysctl returns "{ 1.50 1.20 1.00 }"
         load=$(sysctl -n vm.loadavg 2>/dev/null)
         REPLY=${load[(w)2]}
-    elif [[ -r /proc/loadavg ]]; then
-        load=$(</proc/loadavg)
+    elif [[ -r $_SYSTEM_ROOT/proc/loadavg ]]; then
+        load=$(<$_SYSTEM_ROOT/proc/loadavg)
         REPLY=${load[(w)1]}
     else
         return 1

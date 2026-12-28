@@ -2,7 +2,7 @@
 #
 # Tests for lib/strings.zsh
 
-## trim family keeps backslashes literally (audit bug #17)
+## trim family keeps backslashes literally
 assert_eq "$(trim '  a\tb  ')" 'a\tb' "trim raw"
 assert_eq "$(ltrim '  ab ')" 'ab ' "ltrim"
 assert_eq "$(rtrim ' ab  ')" ' ab' "rtrim"
@@ -16,7 +16,7 @@ assert_eq "$(to_kebab_case 'Hello World')" hello-world "kebab"
 assert_eq "$(to_camel_case 'hello big world')" helloBigWorld "camel"
 assert_eq "$(slugify 'Hello, World!')" hello-world "slugify"
 
-## edge cases that used to hang or crash (audit bugs #5, #6, #7)
+## edge cases that used to hang or crash
 assert_rc 2 str_split abc "" out
 assert_rc 2 str_count abc ""
 assert_eq "$(str_count banana an)" 2 "str_count"
@@ -50,7 +50,7 @@ assert_eq "$(str_replace_all a-b-c - +)" a+b+c "replace_all"
 assert_eq "$(get_version 'zsh 5.9 (x86_64)')" 5.9 "get_version"
 assert_eq "$(extract_url 'see https://example.com/x now')" https://example.com/x "extract_url"
 
-## unicode escape uses surrogate pairs outside BMP (audit bug #18)
+## unicode escape uses surrogate pairs outside BMP
 assert_eq "$(str_to_unicode 😀)" '\uD83D\uDE00' "surrogates"
 
 ## URL encoding
@@ -82,3 +82,42 @@ for key in '' '{' '{"a"}' '{"a": 1,}' '[1 2]' '1 2' '{"a": x}' '"a'; do
     assert_fail str_json_flatten "$key"
 done
 assert_rc 2 str_json_flatten
+
+## extraction and cleaning
+assert_out /usr/local/bin/script.sh extract_filepath "Error in /usr/local/bin/script.sh at line 5"
+assert_fail extract_filepath "no path"
+assert_out "hello world" clean_string $'  hello \t\n  world  '
+assert_out "a b" clean_ansi $'\e[1;31ma\e[0m b'
+assert_out "Nothing to Be Afraid Of" titlecase "nothing to be afraid of"
+assert_out 4 str_length żółw
+assert_out "hello world" str_unquote '"hello world"'
+assert_out "a:b c" str_replace "a*b c" "*" ":"
+assert_out 'a&\1' str_replace 'a*' '*' '&\1'
+
+## JSON strings, with escapes and surrogate pairs
+assert_out plain str_json_decode '"plain"'
+assert_out $'hello\nworld' str_json_decode '"hello\nworld"'
+assert_out '😀 ż/\"' str_json_decode '"\ud83d\ude00 \u017c\/\\\""'
+assert_fail str_json_decode plain
+
+## padding, cutting and wrapping by display width
+assert_out "Hi--------" str_pad_right Hi 10 -
+assert_out "----Hi----" str_pad_center Hi 10 -
+assert_out "Hello w…" str_truncate "Hello world" 8
+assert_out "Hello" str_truncate Hello 5
+assert_out "日…" str_truncate 日本語 4
+assert_out ".." str_truncate Hello 2 ...
+assert_out "" str_truncate Hello 0
+assert_out $'aa bb\ncc' str_wrap "aa bb cc" 5
+assert_eq "$(COLUMNS=0; str_wrap "aa bb")" "aa bb" "str_wrap without a terminal"
+local -a parts=(a "b c" d)
+assert_out "a:b c:d" str_join : parts
+
+## character classes
+assert_ok is_alphanumeric abc1
+assert_fail is_alphanumeric "a b"
+assert_fail is_alphanumeric ""
+assert_ok is_upper ABC1
+assert_fail is_upper aB
+assert_ok is_lower abc
+assert_fail is_lower 123

@@ -14,7 +14,7 @@ zfile_track_start ${0:A}
 ## State
 
 # Module version (plain global, so re-sourcing the file does not fail)
-typeset -g _CWG_VERSION="1.3.1"
+typeset -g _CWG_VERSION="1.3.2"
 
 # Generator state (global integers); keep the current state when re-sourced
 (( ${+_cwg_x} )) || typeset -gi _cwg_x=123456789  # Collatz state (seed)
@@ -37,7 +37,8 @@ cwg_seed() {
         # EPOCHREALTIME without the dot: microsecond resolution entropy
         (( _cwg_x = ${${EPOCHREALTIME/./}[1,16]} ))
     fi
-    (( _cwg_w = 0 ))
+    # Not (( )): its status would be 1 for 0
+    _cwg_w=0
 }
 
 # Get the next raw pseudo-random number
@@ -54,7 +55,8 @@ cwg_next() {
         (( _cwg_x = 3 * _cwg_x + _cwg_w ))
     fi
     # Mask to a positive 64-bit integer
-    (( REPLY = _cwg_x & 9223372036854775807 ))
+    # (an assignment inside (( )) would create REPLY as an integer)
+    REPLY=$(( _cwg_x & 9223372036854775807 ))
     return 0
 }
 

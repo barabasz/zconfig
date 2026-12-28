@@ -19,8 +19,8 @@ zfile_track_start ${0:A}
 # Returns: 0 success, 1 key or file not found
 _meminfo_kb() {
     REPLY=""
-    [[ -r /proc/meminfo ]] || return 1
-    local -a lines=("${(@f)$(</proc/meminfo)}")
+    [[ -r $_SYSTEM_ROOT/proc/meminfo ]] || return 1
+    local -a lines=("${(@f)$(<$_SYSTEM_ROOT/proc/meminfo)}")
     lines=(${(M)lines:#$1:*})
     local line=$lines[1]
     [[ -n $line ]] || return 1
@@ -100,14 +100,14 @@ get_cpu_model() {
     REPLY=""
     if is_macos; then
         REPLY=$(sysctl -n machdep.cpu.brand_string 2>/dev/null)
-    elif [[ -r /proc/cpuinfo ]]; then
-        local -a lines=("${(@f)$(</proc/cpuinfo)}")
+    elif [[ -r $_SYSTEM_ROOT/proc/cpuinfo ]]; then
+        local -a lines=("${(@f)$(<$_SYSTEM_ROOT/proc/cpuinfo)}")
         local line=${${(M)lines:#model name*:*}[1]}
         [[ -z $line ]] && line=${${(M)lines:#Model*:*}[1]}
         [[ -z $line ]] && line=${${(M)lines:#Hardware*:*}[1]}
         [[ -n $line ]] && REPLY=${${line#*:}## }
-        if [[ -z $REPLY && -r /proc/device-tree/model ]]; then
-            REPLY=${"$(</proc/device-tree/model)"//$'\0'/}
+        if [[ -z $REPLY && -r $_SYSTEM_ROOT/proc/device-tree/model ]]; then
+            REPLY=${"$(<$_SYSTEM_ROOT/proc/device-tree/model)"//$'\0'/}
         fi
     fi
     [[ -n $REPLY ]] || return 1
@@ -125,8 +125,8 @@ get_cpu_count() {
         REPLY=$(sysctl -n hw.ncpu 2>/dev/null)
     elif (( ${+commands[nproc]} )); then
         REPLY=$(nproc 2>/dev/null)
-    elif [[ -r /proc/cpuinfo ]]; then
-        local -a lines=("${(@f)$(</proc/cpuinfo)}")
+    elif [[ -r $_SYSTEM_ROOT/proc/cpuinfo ]]; then
+        local -a lines=("${(@f)$(<$_SYSTEM_ROOT/proc/cpuinfo)}")
         lines=(${(M)lines:#processor*})
         REPLY=${#lines}
     fi
@@ -323,7 +323,7 @@ get_battery_level() {
         raw=$(pmset -g batt 2>/dev/null)
         [[ $raw =~ '([0-9]+)%' ]] && REPLY=$match[1]
     else
-        local -a bats=(/sys/class/power_supply/BAT*/capacity(N))
+        local -a bats=($_SYSTEM_ROOT/sys/class/power_supply/BAT*/capacity(N))
         (( ${#bats} )) && REPLY=$(<$bats[1])
     fi
     [[ $REPLY == <-> ]] || { REPLY=""; return 1 }

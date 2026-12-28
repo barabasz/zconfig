@@ -2,7 +2,7 @@
 #
 # Tests for lib/date.zsh (runner sets TZ=UTC)
 
-## days_in_month handles leading zeros from strftime (audit bug #8)
+## days_in_month handles leading zeros from strftime
 assert_eq "$(days_in_month 04 2024)" 30 "April with leading zero"
 assert_eq "$(days_in_month 2 2024)" 29 "leap February"
 assert_eq "$(days_in_month 2 2023)" 28 "February"
@@ -41,3 +41,53 @@ iso2utime 2024-01-06T16:00:00Z >/dev/null
 assert_eq "${(t)REPLY}" scalar "iso2utime: REPLY is a scalar"
 LC_ALL=C date_to_timestamp "Jun  4 13:59:09 2027 GMT" "%b %d %H:%M:%S %Y GMT" >/dev/null
 assert_eq "$REPLY" 1812117549 "date_to_timestamp: openssl date, day with leading space"
+
+## Now: the same as date(1) says
+local field
+for field in "now_iso %Y-%m-%d" "current_year %Y" "current_weekday %A" "current_month_name %B"; do
+    assert_eq "$(LC_ALL=C; ${field%% *})" "$(LC_ALL=C date +${field#* })" "${field%% *}"
+done
+assert_out "$(( 10#$(date +%m) ))" current_month
+assert_out "$(( 10#$(date +%d) ))" current_day
+assert_out "$(date +%Y/%m)" now_format %Y/%m
+assert_ok eval '[[ $(now_timestamp) == <-> && $(now_iso_full) == <->-<->-<->T<->:<->:<-> ]]'
+assert_ok eval '(( $(current_hour) < 24 && $(current_minute) < 60 && $(current_second) < 61 ))'
+
+## Differences and sums
+local -i day0=1710460800
+assert_out 1709856000 sub_days 7 $day0
+assert_out 2 hours_between 0 7200
+assert_out 2 hours_between 7200 0
+assert_out 2 minutes_between 0 120
+assert_out 5 seconds_between 0 5
+assert_out 2024-01-06T16:00:00Z utime2iso 1704556800
+assert_rc 2 utime2iso x
+assert_out 0 days_until $(now_iso)
+assert_out 7 days_until $(strftime %Y-%m-%d $(( EPOCHSECONDS + 7 * 86400 )))
+assert_rc 2 days_until tomorrow
+assert_rc 2 days_until 2026-02-31
+assert_out 30 age_from_date $(( $(current_year) - 30 ))-01-01
+assert_rc 2 age_from_date 1990
+
+## Boundaries of a day, a week and a year; 2024-03-31 has 23 hours in Warsaw
+assert_out $day0 start_of_day $(( day0 + 5000 ))
+assert_out $(( day0 + 86399 )) end_of_day $day0
+assert_out 1710115200 start_of_week $day0
+assert_out 1704067200 start_of_year $day0
+assert_out 11 get_week_number $day0
+assert_out 75 get_day_of_year $day0
+assert_eq "$(TZ=Europe/Warsaw; start_of_day 1711900000; end_of_day 1711900000; start_of_week 1711900000)" \
+    $'1711839600\n1711922399\n1711321200' "a day with a change of time"
+
+## Relative to now
+assert_ok is_today $EPOCHSECONDS
+assert_fail is_today 0
+assert_ok is_past 0
+assert_ok is_future $(( EPOCHSECONDS + 99 ))
+assert_out "just now" relative_time $EPOCHSECONDS
+assert_out "2 hours ago" relative_time $(( EPOCHSECONDS - 7200 ))
+assert_out "1 minute ago" relative_time $(( EPOCHSECONDS - 61 ))
+assert_out "in 3 days" relative_time $(( EPOCHSECONDS + 3 * 86400 + 5 ))
+assert_out "500 μs" format_time 0.0005
+assert_out "50.0 ms" format_time 0.05
+assert_out "2.50 s" format_time 2.5

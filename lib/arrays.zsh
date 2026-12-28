@@ -35,8 +35,8 @@ array_contains() {
 array_count() {
     (( ARGC == 2 )) || return 2
     local -a _src=("${(@P)1}")
-    # (M) keeps only matching elements; ${(b)2} quotes pattern characters
-    local -a _hits=("${(@M)_src:#${(b)2}}")
+    # (M) keeps only matching elements; $2 is literal, because only ${~2} is a pattern
+    local -a _hits=("${(@M)_src:#$2}")
     REPLY=${#_hits}
     print -r -- "$REPLY"
 }
@@ -202,8 +202,8 @@ array_insert_at() {
 # Returns: 0 success, 2 invalid usage
 array_remove() {
     (( ARGC == 2 )) && _array_name_ok "$1" || return 2
-    # :# removes matching elements; ${(b)2} makes the element a literal pattern
-    set -A $1 "${(@)${(@P)1}:#${(b)2}}"
+    # :# removes matching elements; $2 is literal, because only ${~2} is a pattern
+    set -A $1 "${(@)${(@P)1}:#$2}"
 }
 
 # Remove element from array by index (1-based, negative counts from end)

@@ -1,7 +1,8 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# Tests for functions/zupdate: --check changes nothing, --repo updates zconfig
-# A throw-away clone of a local bare "remote" stands in for $ZDOTDIR
+# Tests for functions/zupdate: zconfig, plugins and package managers, and --check,
+# which changes nothing (dotfiles: zupdate-dots.test.zsh). A throw-away clone of a
+# local bare "remote" stands in for $ZDOTDIR, and stubs for the package managers.
 
 if ! (( $+commands[git] )); then
     print -r -- "SKIP [$T_FILE] git not installed"
@@ -159,6 +160,16 @@ assert_eq "${out##*$'\n'}" "rc=1" "-b without Homebrew"
 assert_ok eval '[[ $out == *"Homebrew is not installed"* ]]'
 PM_FAIL=brew _zu_pm linux-gnu 1 -s
 assert_eq "${out##*$'\n'}" "rc=1" "a failure of Homebrew on Linux"
+
+## zupdate -A fails when an apt step fails
+print -r -- '#!/bin/sh
+for word in "$@"; do test "$word" = "$APT_FAIL" && exit 100; done
+exit 0' > $tmp/bin/apt-get
+local step
+for step in none:0 update:1 upgrade:1 dist-upgrade:1; do
+    APT_FAIL=${step%:*} _zu_pm linux-gnu 0 -A
+    assert_eq "${out##*$'\n'}" "rc=${step#*:}" "apt-get ${step%:*} fails"
+done
 
 ## --repo updates zconfig; the old --config is gone
 out=$(_zu -r -n)

@@ -2,7 +2,7 @@
 #
 # Tests for lib/math.zsh
 
-## min / max (numeric, not lexical: audit bug #4)
+## min / max (numeric, not lexical)
 assert_eq "$(min -2 -10 3)" -10 "min negative"
 assert_eq "$(min 1.5 1.25)" 1.25 "min float"
 assert_eq "$(max 2 10 3)" 10 "max"
@@ -18,7 +18,7 @@ assert_eq "$(median 4 1 2 3)" 2.5 "median even"
 assert_eq "$(mod -7 3)" 2 "mod negative"
 assert_rc 1 mod 1 0
 
-## predicates validate input (audit bug #16)
+## predicates validate input
 assert_ok is_even 4
 assert_fail is_even 3
 assert_rc 2 is_even abc
@@ -27,7 +27,7 @@ assert_fail is_prime 91
 assert_ok is_number -1.5
 assert_fail is_number 1.2.3
 
-## base conversions (audit bug #15)
+## base conversions
 assert_eq "$(dec2bin 5)" 0b101 "dec2bin"
 assert_eq "$(dec2bin -5)" -0b101 "dec2bin negative"
 assert_eq "$(hex2dec FF)" 255 "hex2dec uppercase"
@@ -60,3 +60,59 @@ assert_eq $big 1 "random above 32768"
 
 ## format_bytes
 assert_eq "$(format_bytes 1536)" "1.50 KiB" "format_bytes"
+
+## averages, powers and signs
+assert_out 3 avg 1 2 3 4 5
+assert_out 2.50 avgf 1 2 3 4
+assert_out 5 abs -5
+assert_out 1.5 abs -1.5
+assert_out 256 pow 2 8
+assert_out 4 sqrt 16
+assert_out 1.414214 sqrt 2
+assert_fail sqrt -1
+assert_ok is_odd -3
+assert_fail is_odd 4
+assert_ok is_positive 0.1
+assert_fail is_positive 0
+assert_ok is_negative -1
+assert_ok is_zero 0.0
+assert_ok in_range 5 1 10
+assert_ok in_range 10 1 10
+assert_fail in_range 11 1 10
+assert_out 6 gcd 48 18
+assert_out 6 gcd -48 18
+assert_out 10 clamp 15 0 10
+assert_out 0 clamp -5 0 10
+assert_out 7 clamp 7 0 10
+
+## rounding down and up, also below zero
+assert_out 4 ceil 3.1
+assert_out -3 ceil -3.9
+assert_out 3 floor 3.9
+assert_out -4 floor -3.1
+
+## conversions
+assert_out 0xFF dec2hex 255
+assert_out -0xFF dec2hex -255
+assert_out 3.14159265 deg2rad 180
+assert_out 180.00000000 rad2deg 3.14159265359
+assert_out 0 fibonacci 0
+assert_out 55 fibonacci 10
+assert_out 7540113804746346429 fibonacci 92
+assert_fail fibonacci 93
+
+## units, also below zero
+assert_out "1.50 k" format_metric 1500
+assert_out "-1.50 k" format_metric -1500
+assert_out "999.00" format_metric 999
+assert_out "-1.46 KiB" format_bytes -1500
+
+## A decimal point in every locale: a comma would be an operator in arithmetic
+local comma_locale=${${(M)${(f)"$(locale -a 2>/dev/null)"}:#(pl_PL|de_DE).(utf8|UTF-8)}[1]:-}
+if [[ -n $comma_locale ]]; then
+    local call
+    for call in "avgf 1 2=1.50" "sqrt 2=1.414214" "format_bytes 1500=1.46 KiB" "format_metric 1500=1.50 k" "format_time 2.5=2.50 s"; do
+        assert_eq "$(LC_ALL=$comma_locale; ${=call%%=*})" "${call#*=}" "${call%%=*} with LC_ALL=$comma_locale"
+    done
+    assert_eq "$(LC_ALL=$comma_locale; etime true >/dev/null; [[ $REPLY == <->.<-> ]] && print ok)" ok "etime sets a number"
+fi

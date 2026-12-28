@@ -158,10 +158,10 @@ get_active_interface() {
         local -a parts=($(command ip -4 route show default 2>/dev/null))
         local -i idx=${parts[(i)dev]}
         (( idx < ${#parts} )) && REPLY=$parts[idx+1]
-    elif [[ -r /proc/net/route ]]; then
+    elif [[ -r $_SYSTEM_ROOT/proc/net/route ]]; then
         # Destination 00000000 marks the default route
         local line
-        for line in "${(@f)$(</proc/net/route)}"; do
+        for line in "${(@f)$(<$_SYSTEM_ROOT/proc/net/route)}"; do
             [[ ${line[(w)2]} == 00000000 ]] && { REPLY=${line[(w)1]}; break }
         done
     fi
@@ -175,8 +175,8 @@ get_active_interface() {
 # Returns: 0 success, 2 invalid usage
 get_interfaces() {
     (( ARGC == 0 )) || return 2
-    if [[ -d /sys/class/net ]]; then
-        reply=(/sys/class/net/*(N:t))
+    if [[ -d $_SYSTEM_ROOT/sys/class/net ]]; then
+        reply=($_SYSTEM_ROOT/sys/class/net/*(N:t))
     else
         reply=(${(s: :)"$(command ifconfig -l 2>/dev/null)"})
     fi
@@ -190,9 +190,9 @@ get_interfaces() {
 get_mac_address() {
     (( ARGC == 1 )) || return 2
     REPLY=""
-    if [[ -r /sys/class/net/$1/address ]]; then
+    if [[ -r $_SYSTEM_ROOT/sys/class/net/$1/address ]]; then
         # Linux: read sysfs directly (no fork)
-        REPLY=$(</sys/class/net/$1/address)
+        REPLY=$(<$_SYSTEM_ROOT/sys/class/net/$1/address)
     elif is_macos; then
         local -a words=(${=$(command ifconfig "$1" 2>/dev/null)})
         local -i idx=${words[(i)ether]}
@@ -370,10 +370,10 @@ get_gateway() {
         local -a parts=($(command ip -4 route show default 2>/dev/null))
         local -i idx=${parts[(i)via]}
         (( idx < ${#parts} )) && REPLY=$parts[idx+1]
-    elif [[ -r /proc/net/route ]]; then
+    elif [[ -r $_SYSTEM_ROOT/proc/net/route ]]; then
         # Gateway is a little-endian hex number, e.g. 0101A8C0 = 192.168.1.1
         local line hex
-        for line in "${(@f)$(</proc/net/route)}"; do
+        for line in "${(@f)$(<$_SYSTEM_ROOT/proc/net/route)}"; do
             [[ ${line[(w)2]} == 00000000 ]] || continue
             hex=${line[(w)3]}
             (( 16#$hex )) && REPLY="$(( 16#${hex[7,8]} )).$(( 16#${hex[5,6]} )).$(( 16#${hex[3,4]} )).$(( 16#${hex[1,2]} ))"
@@ -399,10 +399,10 @@ get_dns_servers() {
             [[ $line == *nameserver\[* ]] && reply+=("${line##* : }")
         done
     else
-        if [[ -r /etc/resolv.conf ]]; then
+        if [[ -r $_SYSTEM_ROOT/etc/resolv.conf ]]; then
             while read -r key value; do
                 [[ $key == nameserver ]] && reply+=("$value")
-            done < /etc/resolv.conf
+            done < $_SYSTEM_ROOT/etc/resolv.conf
         fi
         if [[ ${reply[*]} == 127.0.0.53 ]] && (( ${+commands[resolvectl]} )); then
             reply=()
@@ -462,6 +462,7 @@ get_open_ports() {
     if (( ${+commands[ss]} )); then
         # ss -ltnpH: State Recv-Q Send-Q Local:Port Peer:Port Process
         for line in "${(@f)$(command ss -ltnpH 2>/dev/null)}"; do
+            [[ -n $line ]] || continue
             fields=(${=line})
             addr=${fields[4]}
             port=${addr##*:}          # works for [::1]:8080 and 0.0.0.0:22
@@ -473,6 +474,7 @@ get_open_ports() {
         # lsof: COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME (LISTEN)
         local -a lines=("${(@f)$(command lsof -iTCP -sTCP:LISTEN -n -P 2>/dev/null)}")
         for line in "${(@)lines[2,-1]}"; do
+            [[ -n $line ]] || continue
             fields=(${=line})
             addr=${fields[-2]}
             reply+=("${addr##*:}: ${fields[1]} (${fields[2]})")
@@ -482,7 +484,8 @@ get_open_ports() {
     fi
     # (n) numeric sort, (u) unique
     reply=(${(nu)reply})
-    print -rl -- $reply
+    (( ${#reply} )) && print -rl -- $reply
+    return 0
 }
 
 ## Validation

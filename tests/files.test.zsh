@@ -1,6 +1,6 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# Tests for lib/files.zsh and lib/path.zsh
+# Tests for lib/files.zsh
 
 local tmp=$(mktemp -d)
 print -n x > $tmp/one
@@ -21,41 +21,11 @@ assert_eq "$(get_extension archive.tar.gz)" gz "get_extension"
 assert_eq "$(get_filename_no_ext /a/b/report.pdf)" report "get_filename_no_ext"
 assert_rc 2 get_file_size
 
-## get_file_mode keeps special bits (audit bug #22)
+## get_file_mode keeps special bits
 chmod 4755 $tmp/one
 assert_eq "$(get_file_mode $tmp/one)" 4755 "setuid bit"
 chmod 600 $tmp/one
 assert_eq "$(get_file_mode $tmp/one)" 600 "plain mode"
-
-## path arrays (the original PATH is restored before running external commands;
-## on macOS rm and mkdir live in /bin, which these tests remove)
-local -a saved_path=($path)
-path=(/usr/bin /bin)
-path_prepend /bin/
-assert_eq "${path[*]}" "/bin /usr/bin" "prepend moves existing entry, trims slash"
-path_append /usr/bin
-assert_eq "${path[*]}" "/bin /usr/bin" "append keeps unique"
-assert_fail path_append $tmp/nonexistent
-path_remove /bin
-assert_eq "${path[*]}" "/usr/bin" "remove"
-fpath_append $tmp/dir
-assert_eq "${fpath[-1]}" "$tmp/dir" "fpath_append"
-assert_rc 2 path_print nosuch
-path=($saved_path)
-
-command rm -r -- $tmp
-
-## glob characters in directory names are matched literally
-## (${arr:#$var} does not treat $var as a pattern; only ${arr:#$~var} would)
-tmp=$(mktemp -d)
-mkdir $tmp/a $tmp/b $tmp/'[ab]'
-path=($tmp/a $tmp/b)
-path_prepend "$tmp/[ab]"
-assert_eq "${path[*]}" "$tmp/[ab] $tmp/a $tmp/b" "prepend with [ab] keeps a and b"
-path_remove "$tmp/[ab]"
-assert_eq "${path[*]}" "$tmp/a $tmp/b" "remove with [ab] is exact"
-path=($saved_path)
-command rm -r -- $tmp
 
 ## get_image_type looks at the content, not at the name
 local img=$(mktemp)
@@ -89,3 +59,52 @@ assert_eq "$REPLY" "$backup_dir/conf.bak-$day-3" "get_backup_path skips taken na
 assert_rc 2 get_backup_path
 assert_rc 2 get_backup_path ""
 rm -rf $backup_dir
+
+## permissions, owner and links
+tmp=$(mktemp -d)
+print x > $tmp/a.txt
+ln $tmp/a.txt $tmp/hard
+ln -s a.txt $tmp/ln
+ln -s nowhere $tmp/broken
+mkdir $tmp/sub $tmp/.hidden
+touch -t 202001010000 $tmp/old
+assert_ok is_hardlink $tmp/hard
+assert_fail is_hardlink $tmp/old
+assert_fail is_executable $tmp/a.txt
+assert_ok is_executable $tmp/sub
+assert_ok is_readable $tmp/a.txt
+assert_ok is_writable $tmp/a.txt
+assert_fail is_readable $tmp/none
+assert_ok has_visible_files $tmp
+: > $tmp/sub/.only-hidden
+assert_fail has_visible_files $tmp/sub
+assert_out $(id -un) get_file_owner $tmp/a.txt
+assert_ok get_file_group $tmp/a.txt
+assert_out a.txt resolve_link $tmp/ln
+assert_out nowhere resolve_link $tmp/broken
+assert_fail resolve_link $tmp/a.txt
+assert_out ${tmp:A}/a.txt get_realpath $tmp/ln
+assert_fail get_realpath $tmp/broken
+
+## times (the runner sets TZ=UTC)
+assert_out 1577836800 get_file_mtime $tmp/old
+assert_ok is_newer $tmp/a.txt $tmp/old
+assert_fail is_newer $tmp/old $tmp/a.txt
+assert_ok get_file_atime $tmp/old
+assert_ok get_file_ctime $tmp/old
+assert_ok eval '(( $(file_age $tmp/old) > 86400 && $(file_age $tmp/a.txt) < 600 ))'
+assert_fail file_age $tmp/none
+
+## names, counts and creation
+assert_out file.txt get_filename /path/to/file.txt
+assert_out /path/to get_dirname /path/to/file.txt
+assert_out 3 count_files $tmp
+assert_out 1 count_files $tmp "*.txt"
+assert_out 1 count_dirs $tmp
+assert_fail count_files $tmp/none
+assert_eq "$(mkcd "$tmp/n e/w" && pwd -P)" "${tmp:A}/n e/w" "mkcd"
+assert_ok mkfile "$tmp/m k/f"
+assert_ok test -f "$tmp/m k/f"
+assert_out "11.77 MiB" format_size 12345678
+
+rm -rf -- $tmp

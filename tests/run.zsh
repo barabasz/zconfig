@@ -4,7 +4,7 @@
 # Minimal test runner for lib/ (no external framework)
 # Usage: zsh tests/run.zsh [pattern]   e.g. zsh tests/run.zsh math
 # Each tests/*.test.zsh file is sourced in a clean `zsh -f` with all lib/ files
-# loaded. Assertions: assert_eq, assert_ok, assert_fail, assert_rc.
+# loaded. Assertions: assert_eq, assert_out, assert_ok, assert_fail, assert_rc.
 
 typeset -g TESTS_DIR=${${(%):-%x}:A:h}
 typeset -g REPO_DIR=${TESTS_DIR:h}
@@ -40,6 +40,14 @@ assert_rc() {
         print -r -- "FAIL [$T_FILE] $*: expected rc=$expected, got rc=$rc"
     fi
     return 0
+}
+
+# Compare what a command prints on stdout
+# Usage: assert_out <expected> <command> [args...]
+assert_out() {
+    local expected=$1
+    shift
+    assert_eq "$("$@" 2>/dev/null)" "$expected" "$*"
 }
 
 # Shorthands for rc 0 and rc 1

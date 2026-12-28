@@ -168,3 +168,175 @@ assert_eq "$(_sudo_esc_run 'code --wait' 'sudo -e f')" "code --wait f" "back to 
 
 rm -rf $sandbox
 unfunction _editor_run _shell_run _sudo_esc_run
+
+## Startup modules (xdg, zconfig, env, path, history, zfiles)
+
+# XDG overrides propagate to directory aliases and zconfig directories;
+# XDG_RUNTIME_DIR stays unset
+local xdg_out
+xdg_out=$(env -u XDG_RUNTIME_DIR HOME=/t/home ZDOTDIR=/t/repo \
+    XDG_CONFIG_HOME=/t/cfg XDG_CACHE_HOME=/t/cache XDG_DATA_HOME=/t/data \
+    XDG_STATE_HOME=/t/state XDG_BIN_HOME=/t/bin INC=$REPO_DIR/inc zsh -fc '
+    source $INC/zfiles.zsh
+    source $INC/xdg.zsh
+    source $INC/dirs.zsh
+    source $INC/zconfig.zsh
+    source $INC/env.zsh
+    print -r -- "$CONFDIR|$CACHEDIR|$DATADIR|$STATEDIR|$BINDIR|${+XDG_RUNTIME_DIR}|${+TARGET_JAVA_HOME}"
+    print -r -- "$ZSH_LIB_DIR|$ZSH_PLUGINS_DIR|$ZCONFDIR|$ZSH_CACHE_DIR|$ZSH_STATE_DIR|$ZSH_PLUGINS_DATA_DIR"
+')
+assert_eq "$xdg_out" $'/t/cfg|/t/cache|/t/data|/t/state|/t/bin|0|0\n/t/repo/lib|/t/repo/plugins|/t/cfg/zconfig|/t/cache/zsh|/t/state/zsh|/t/data/zsh/plugins' "XDG overrides propagate to zconfig directories"
+
+# Default cache directory of the specification
+xdg_out=$(env -u XDG_CACHE_HOME HOME=/t/home INC=$REPO_DIR/inc zsh -fc '
+    source $INC/zfiles.zsh; source $INC/xdg.zsh; source $INC/env.zsh
+    print -r -- "$XDG_CACHE_HOME|$CACHEDIR"
+')
+assert_eq "$xdg_out" "/t/home/.cache|/t/home/.cache" "XDG_CACHE_HOME defaults to ~/.cache"
+
+# ZDOTDIR is the real directory of .zshenv, wherever the clone is, also with an
+# alien ZDOTDIR=$HOME (e.g. VS Code integration) and a custom XDG_CONFIG_HOME
+local zshenv_home=$(mktemp -d) zshenv_repo=${REPO_DIR:A}
+ln -s $REPO_DIR $zshenv_home/clone
+ln -s $zshenv_home/clone/.zshenv $zshenv_home/.zshenv
+local zshenv_out
+zshenv_out=$(env HOME=$zshenv_home ZDOTDIR=$zshenv_home XDG_CONFIG_HOME=/t/cfg \
+    zsh -c 'print -r -- "$ZDOTDIR|$ZSH_INC_DIR|$CONFDIR|$ZCONFDIR"' 2>&1)
+assert_eq "$zshenv_out" "$zshenv_repo|$zshenv_repo/inc|/t/cfg|/t/cfg/zconfig" ".zshenv with ZDOTDIR=\$HOME and custom XDG_CONFIG_HOME"
+zshenv_out=$(env -u ZDOTDIR HOME=$zshenv_home XDG_CONFIG_HOME=/t/cfg \
+    zsh -c 'print -r -- "$ZDOTDIR|$ZSH_INC_DIR|$CONFDIR|$ZCONFDIR"' 2>&1)
+assert_eq "$zshenv_out" "$zshenv_repo|$zshenv_repo/inc|/t/cfg|/t/cfg/zconfig" ".zshenv with unset ZDOTDIR and custom XDG_CONFIG_HOME"
+
+# A copy instead of a symlink is reported, not loaded from the home directory
+rm $zshenv_home/.zshenv
+cp $REPO_DIR/.zshenv $zshenv_home/.zshenv
+zshenv_out=$(env -i HOME=$zshenv_home PATH=$PATH zsh -c 'print -r -- "${+ZSH_INC_DIR}"' 2>&1)
+assert_eq "$zshenv_out" $'zconfig: '$zshenv_home:A$' is not a zconfig directory; ~/.zshenv must be a symlink to its .zshenv\n0' ".zshenv copied to the home directory"
+rm -rf $zshenv_home
+
+# inc/path.zsh does not leak temporaries and restores priority order on re-apply (after path_helper)
+local path_home=$(mktemp -d)
+mkdir -p $path_home/.local/venv/python/bin $path_home/.cargo/bin $path_home/.local/bin
+local path_out
+path_out=$(env HOME=$path_home XDG_BIN_HOME=$path_home/.local/bin INC=$REPO_DIR/inc zsh -fc '
+    source $INC/zfiles.zsh
+    source $INC/xdg.zsh
+    source $INC/zconfig.zsh
+    source $INC/env.zsh
+    source $INC/path.zsh
+    local first_path=$PATH
+    # Simulate /etc/zprofile (path_helper) pushing /usr/bin ahead of user paths
+    path=(/usr/bin /bin $path)
+    _zconfig_setup_path
+    local after_reapply=$PATH
+    _zconfig_setup_path
+    local after_second=$PATH
+    local -i i_venv=${path[(Ie)$VENVDIR/python/bin]}
+    local -i i_cargo=${path[(Ie)$HOME/.cargo/bin]}
+    local -i i_bin=${path[(Ie)$BINDIR]}
+    local -i i_usr=${path[(Ie)/usr/bin]}
+    local order_ok=0
+    (( i_venv > 0 && i_venv < i_cargo && i_cargo < i_bin && i_bin < i_usr )) && order_ok=1
+    local idemp=0
+    [[ $after_reapply == $after_second ]] && idemp=1
+    print -r -- "${+path_components}|$order_ok|$idemp|${+functions[_zconfig_setup_path]}"
+')
+assert_eq "$path_out" "0|1|1|1" "inc/path.zsh restores priority order cleanly without leaks"
+rm -rf $path_home
+
+# inc/history.zsh sets history variables and options
+local hist_out
+hist_out=$(INC=$REPO_DIR/inc ZSH_STATE_DIR=/t/state/zsh zsh -fc '
+    source $INC/zfiles.zsh
+    source $INC/history.zsh
+    print -r -- "$HISTFILE|$HISTSIZE|$SAVEHIST|${options[sharehistory]}|${options[banghist]}"
+')
+assert_eq "$hist_out" "/t/state/zsh/history|10000|10000|on|off" "inc/history.zsh configures history"
+
+# inc/zfiles.zsh skips zsh/datetime in non-interactive shells
+local dt_loaded
+dt_loaded=$(INC=$REPO_DIR/inc zsh -fc '
+    source $INC/zfiles.zsh
+    zmodload -e zsh/datetime && print loaded || print skipped
+')
+assert_eq "$dt_loaded" "skipped" "inc/zfiles.zsh skips zsh/datetime in non-interactive shells"
+
+## inc/completion.zsh refreshes dump after 24h and detects new fpath completions
+local comp_dir=$(mktemp -d)
+mkdir -p $comp_dir/cache $comp_dir/fpath
+local comp_out
+comp_out=$(env ZSH_CACHE_DIR=$comp_dir/cache FDIR=$comp_dir/fpath INC=$REPO_DIR/inc zsh -fc '
+    source $INC/zfiles.zsh
+    # Only the system dirs with compinit and _main_complete (separate on Debian/Ubuntu);
+    # skipping site-functions avoids insecure dirs aborting compinit without a terminal
+    typeset -U fpath
+    fpath=($FDIR $^fpath/(compinit|_main_complete)(N:h))
+    # 1. Cold run builds dump
+    source $INC/completion.zsh
+    [[ -s $ZSH_CACHE_DIR/zcompdump && -f $ZSH_CACHE_DIR/zcompdump.zwc ]] || { print "fail:cold"; exit 1 }
+    # 2. Age dump past 24h: next run must refresh its mtime so subsequent runs stay fast
+    touch -t 202001010000 $ZSH_CACHE_DIR/zcompdump
+    source $INC/completion.zsh
+    local -a refreshed=($ZSH_CACHE_DIR/zcompdump(N.mh-24L+0))
+    (( ${#refreshed} )) || { print "fail:refresh"; exit 1 }
+    # 3. Adding a new completion file to an fpath dir while dump is still fresh (<24h)
+    #    must still trigger full compinit via the fpath -nt dump check
+    sleep 1
+    print "#compdef _ztest_new_cmd\n_ztest_new_cmd() { :; }" > $FDIR/_ztest_new_cmd
+    source $INC/completion.zsh
+    (( ${+_comps[_ztest_new_cmd]} )) || { print "fail:newcomp"; exit 1 }
+    # 4. Completion caches (e.g. brew) stay out of the installation directory
+    local cache_path
+    zstyle -s ":completion::complete:brew::" cache-path cache_path
+    [[ $cache_path == $ZSH_CACHE_DIR/zcompcache ]] || { print "fail:cachepath"; exit 1 }
+    print "ok"
+')
+assert_eq "$comp_out" "ok" "inc/completion.zsh refreshes after 24h and picks up new fpath completions"
+rm -rf $comp_dir
+
+## apps/ssh.zsh keeps existing SSH_AUTH_SOCK and skips missing socket
+local ssh_home=$(mktemp -d)
+local ssh_out
+ssh_out=$(env CONFDIR=$ssh_home SSH_AUTH_SOCK=/tmp/agent.sock REPO=$REPO_DIR zsh -fc '
+    source $REPO/tests/run.zsh --lib-only
+    source $REPO/apps/ssh.zsh
+    print -r -- "$SSH_AUTH_SOCK"
+')
+assert_eq "$ssh_out" "/tmp/agent.sock" "apps/ssh.zsh preserves existing SSH_AUTH_SOCK"
+ssh_out=$(env -u SSH_AUTH_SOCK CONFDIR=$ssh_home REPO=$REPO_DIR zsh -fc '
+    source $REPO/tests/run.zsh --lib-only
+    source $REPO/apps/ssh.zsh
+    print -r -- "${+SSH_AUTH_SOCK}"
+')
+assert_eq "$ssh_out" "0" "apps/ssh.zsh does not export non-existent socket"
+rm -rf $ssh_home
+
+## apps/omp.zsh uses the oh-my-posh in PATH, whatever its own cached init names
+# oh-my-posh reuses its init script for the same version, even from another path
+local omp_tmp=$(mktemp -d)
+mkdir -p $omp_tmp/bin $omp_tmp/apps
+print -r -- '#!/bin/sh
+printf "%s\n" "_omp_executable=\$'"'"'/old/.local/bin/oh-my-posh'"'"'" "_omp_get() { print -r -- \$_omp_executable }"' \
+    > $omp_tmp/bin/oh-my-posh
+chmod +x $omp_tmp/bin/oh-my-posh
+local omp_out
+omp_out=$(env PATH=$omp_tmp/bin:$PATH ZSH_CACHE_DIR=$omp_tmp/cache ZSH_APPS_DIR=$omp_tmp/apps REPO=$REPO_DIR zsh -fc '
+    source $REPO/tests/run.zsh --lib-only
+    source $REPO/apps/omp.zsh; _omp_get
+    source $REPO/apps/omp.zsh; _omp_get
+' 2>&1)
+assert_eq "$omp_out" "$omp_tmp/bin/oh-my-posh"$'\n'"$omp_tmp/bin/oh-my-posh" "apps/omp.zsh: the prompt calls the oh-my-posh in PATH, also from the cache"
+rm -rf $omp_tmp
+
+## inc/path.zsh respects custom CARGO_HOME
+local cargo_home=$(mktemp -d)
+mkdir -p $cargo_home/bin
+local cargo_pos
+cargo_pos=$(env CARGO_HOME=$cargo_home INC=$REPO_DIR/inc zsh -fc '
+    source $INC/zfiles.zsh; source $INC/xdg.zsh; source $INC/zconfig.zsh; source $INC/env.zsh; source $INC/path.zsh
+    local -i ic=${path[(Ie)$CARGO_HOME/bin]} iu=${path[(Ie)/usr/bin]}
+    (( ic > 0 && ic < iu )) && print ok || print bad
+')
+assert_eq "$cargo_pos" "ok" "inc/path.zsh places custom CARGO_HOME/bin before /usr/bin"
+rm -rf $cargo_home
+

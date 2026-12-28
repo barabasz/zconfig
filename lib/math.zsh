@@ -124,7 +124,7 @@ avgf() {
         (( total += num ))
     done
     local out
-    LC_NUMERIC=C printf -v out "%.2f" $(( total / ARGC ))
+    LC_ALL=C printf -v out "%.2f" $(( total / ARGC ))
     _math_out "$out"
 }
 
@@ -151,7 +151,7 @@ median() {
     else
         local out
         # %g prints integers without a decimal part (2.0 -> 2, 2.5 -> 2.5)
-        LC_NUMERIC=C printf -v out "%g" $(( (sorted[n/2] + sorted[n/2+1]) / 2.0 ))
+        LC_ALL=C printf -v out "%g" $(( (sorted[n/2] + sorted[n/2+1]) / 2.0 ))
         _math_out "$out"
     fi
 }
@@ -189,7 +189,7 @@ sqrt() {
         _math_out $(( int(result) ))
     else
         local out
-        LC_NUMERIC=C printf -v out "%.6f" $result
+        LC_ALL=C printf -v out "%.6f" $result
         _math_out "$out"
     fi
 }
@@ -335,7 +335,7 @@ round() {
         _math_out $(( int(scaled) ))
     else
         local out
-        LC_NUMERIC=C printf -v out "%.${decimals}f" $(( scaled / factor ))
+        LC_ALL=C printf -v out "%.${decimals}f" $(( scaled / factor ))
         _math_out "$out"
     fi
 }
@@ -427,7 +427,7 @@ percent() {
     (( ARGC == 2 )) && _math_args_ok "$@" || return 2
     (( $2 != 0 )) || return 1
     local out
-    LC_NUMERIC=C printf -v out "%.2f" $(( $1 * 100.0 / $2 ))
+    LC_ALL=C printf -v out "%.2f" $(( $1 * 100.0 / $2 ))
     _math_out "$out"
 }
 
@@ -513,7 +513,7 @@ oct2dec() {
 deg2rad() {
     (( ARGC == 1 )) && _math_args_ok "$1" || return 2
     local out
-    LC_NUMERIC=C printf -v out "%.8f" $(( $1 * (4 * atan(1.0)) / 180.0 ))
+    LC_ALL=C printf -v out "%.8f" $(( $1 * (4 * atan(1.0)) / 180.0 ))
     _math_out "$out"
 }
 
@@ -525,7 +525,7 @@ deg2rad() {
 rad2deg() {
     (( ARGC == 1 )) && _math_args_ok "$1" || return 2
     local out
-    LC_NUMERIC=C printf -v out "%.8f" $(( $1 * 180.0 / (4 * atan(1.0)) ))
+    LC_ALL=C printf -v out "%.8f" $(( $1 * 180.0 / (4 * atan(1.0)) ))
     _math_out "$out"
 }
 
@@ -559,15 +559,15 @@ format_bytes() {
     local -i i=1
     local out
 
-    while (( bytes >= 1024 && i < ${#units} )); do
+    while (( abs(bytes) >= 1024 && i < ${#units} )); do
         (( bytes /= 1024.0 ))
         (( i++ ))
     done
 
     if (( i == 1 )); then
-        LC_NUMERIC=C printf -v out "%.0f %s" $bytes $units[i]
+        LC_ALL=C printf -v out "%.0f %s" $bytes $units[i]
     else
-        LC_NUMERIC=C printf -v out "%.2f %s" $bytes $units[i]
+        LC_ALL=C printf -v out "%.2f %s" $bytes $units[i]
     fi
     _math_out "$out"
 }
@@ -584,12 +584,12 @@ format_metric() {
     local -i i=1
     local out
 
-    while (( val >= 1000 && i < ${#units} )); do
+    while (( abs(val) >= 1000 && i < ${#units} )); do
         (( val /= 1000.0 ))
         (( i++ ))
     done
 
-    LC_NUMERIC=C printf -v out "%.2f %s" $val $units[i]
+    LC_ALL=C printf -v out "%.2f %s" $val $units[i]
     _math_out "${out% }"
 }
 

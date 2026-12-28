@@ -59,9 +59,9 @@ shell_level() {
 # Returns: 0 success, 1 unknown, 2 invalid usage
 parent_process() {
     (( ARGC == 0 )) || return 2
-    if [[ -r /proc/$PPID/comm ]]; then
+    if [[ -r $_SYSTEM_ROOT/proc/$PPID/comm ]]; then
         # Linux: read /proc directly (no fork)
-        REPLY=$(</proc/$PPID/comm)
+        REPLY=$(<$_SYSTEM_ROOT/proc/$PPID/comm)
     else
         # macOS/BSD: ps (comm= removes the header)
         REPLY=$(command ps -p $PPID -o comm= 2>/dev/null)
@@ -202,8 +202,8 @@ set_default_shell() {
 get_available_shells() {
     (( ARGC == 0 )) || return 2
     reply=()
-    [[ -r /etc/shells ]] || return 1
-    local -a lines=("${(@f)$(</etc/shells)}")
+    [[ -r $_SYSTEM_ROOT/etc/shells ]] || return 1
+    local -a lines=("${(@f)$(<$_SYSTEM_ROOT/etc/shells)}")
     # Drop comments and empty lines
     reply=(${${lines:#\#*}:#})
     print -rl -- $reply
@@ -420,7 +420,8 @@ is_color_terminal() {
 # Returns: 0 success, 2 invalid usage
 terminal_columns() {
     (( ARGC == 0 )) || return 2
-    REPLY=${COLUMNS:-80}
+    # 0 without a terminal
+    REPLY=$(( COLUMNS > 0 ? COLUMNS : 80 ))
     print -r -- "$REPLY"
 }
 
@@ -430,7 +431,7 @@ terminal_columns() {
 # Returns: 0 success, 2 invalid usage
 terminal_lines() {
     (( ARGC == 0 )) || return 2
-    REPLY=${LINES:-24}
+    REPLY=$(( LINES > 0 ? LINES : 24 ))
     print -r -- "$REPLY"
 }
 

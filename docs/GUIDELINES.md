@@ -89,7 +89,7 @@ Files in `functions/` are autoloaded, not sourced, so they must not use file tra
    Getters set `REPLY` (or `reply`) **and** print the value, so both
    `name x; v=$REPLY` (no subshell) and `v=$(name x)` work.
 
-5. **Add tests** in `tests/*.test.zsh` and run `zsh tests/run.zsh`.
+5. **Add tests** (see [Tests](#tests)).
 
 ### App Integrations (`apps/`)
 
@@ -202,6 +202,14 @@ compile_functions_dir <dir>  # Compile functions into <dir>.zwc digest
 clean_dir <dir>         # Clean single directory
 needs_compile <file>    # Check if a file needs recompilation
 ```
+
+## Tests
+
+Each file in `lib/` has its tests in `tests/<name>.test.zsh`, or in the file of the command built on it (`user.zsh` in `zconfig.test.zsh`), and so does each larger command. Smaller commands share `tests/commands.test.zsh`, which also checks `--help` and an unknown option of every command, so a new one is covered without any change. The assertions are described at the top of `tests/run.zsh`.
+
+- **A test changes nothing outside its own temporary directory** and needs no network, because it also runs on real machines. Put stubs of programs such as `sudo`, `brew` or `curl` first in `path`.
+- **Test both systems on either of them:** set `OSTYPE`, and read system files through `$_SYSTEM_ROOT` (`lib/system.zsh`), which a test points to a directory with files of the other system.
+- **A fixed bug gets a test** in the file of its topic.
 
 ## Debugging
 

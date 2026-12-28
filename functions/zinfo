@@ -12,7 +12,7 @@ local -A _fn=(
             same order. ${p}-r${x} gives plain ${c}key: value${x} lines for diff, of every
             section unless some are chosen. Only the data of zconfig is shown,
             never the whole environment, and paths under the home directory as ~."
-    [version]="1.2.0"
+    [version]="1.2.1"
     [created]="2026"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -470,7 +470,7 @@ for (( i = 1; i <= ${#keys}; i++ )); do
             print -r -- "${keys[i]}: $value"
         fi
     elif [[ ${secs[i]} == (options|modules) ]]; then
-        str_wrap "$value" $(( ${COLUMNS:-80} - 2 )) >/dev/null
+        str_wrap "$value" $(( (COLUMNS > 2 ? COLUMNS : 80) - 2 )) >/dev/null
         print -rl -- "  "${^reply}
     else
         # A list such as path: one entry per line, aligned under the first

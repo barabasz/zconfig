@@ -8,9 +8,9 @@ local -A _fn=(
     [desc]="Disables or enables the interactive restart prompt during apt operations.
             Modifies /etc/needrestart/needrestart.conf to control whether apt asks
             about restarting services after package updates."
-    [version]="0.5.0"
+    [version]="0.6.0"
     [created]="2025"
-    [modified]="2026-02-02"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Ubuntu only. Requires sudo for modifying the config file."
@@ -35,7 +35,7 @@ is_ubuntu || {
     return 1
 }
 
-local conf="/etc/needrestart/needrestart.conf"
+local conf="$_SYSTEM_ROOT/etc/needrestart/needrestart.conf"
 
 # Check if config exists
 [[ -f $conf ]] || {
@@ -43,14 +43,25 @@ local conf="/etc/needrestart/needrestart.conf"
     return 1
 }
 
+# Set the mode of restarts, whatever the line says now, also commented out
+# Usage: _needrestart_set <line>
+# Returns: 0 success, 1 the file could not be changed, or has no such line
+_needrestart_set() {
+    sudo sed -i -E "s/^[[:space:]]*#?[[:space:]]*[$]nrconf[{]restart[}] *=.*/$1/" "$conf" &&
+        grep -qxF -- "$1" "$conf" && return 0
+    printe "Could not change $conf"
+    return 1
+}
+
 if (( ${+opts[disable]} )); then
-    sudo sed -i -e "s/#\$nrconf{restart} = 'i';/\$nrconf{restart} = 'a';/g" "$conf"
+    _needrestart_set "\$nrconf{restart} = 'a';" || return 1
     printi "Interactive prompts disabled (auto-restart enabled)."
     return 0
 fi
 
 if (( ${+opts[enable]} )); then
-    sudo sed -i -e "s/\$nrconf{restart} = 'a';/#\$nrconf{restart} = 'i';/g" "$conf"
+    # The default of needrestart, so the line is a comment
+    _needrestart_set "#\$nrconf{restart} = 'i';" || return 1
     printi "Interactive prompts enabled."
     return 0
 fi

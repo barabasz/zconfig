@@ -161,7 +161,13 @@ path_clean() {
     # (N-/): nullglob, follow symlinks, directories only
     path=($^path(N-/))
     fpath=($^fpath(N-/))
-    manpath=($^manpath(N-/))
+    # An empty element of manpath stands for the default directories of man
+    local dir
+    local -a kept=()
+    for dir in "${manpath[@]}"; do
+        [[ -z $dir || -d $dir ]] && kept+=("$dir")
+    done
+    manpath=("${kept[@]}")
     cdpath=($^cdpath(N-/))
 }
 

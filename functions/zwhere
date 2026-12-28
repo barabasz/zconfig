@@ -7,7 +7,7 @@ local -A _fn=(
     [info]="Find where a command is defined"
     [desc]="Returns the path to a binary, function file, or type for aliases/builtins.
             This is a convenience wrapper for 'zwhat -p'."
-    [version]="1.0.2"
+    [version]="1.0.3"
     [created]="2025"
     [modified]="2026-12-28"
     [license]="MIT"
@@ -25,7 +25,7 @@ local -a _fn_opts=(
 
 local -a _fn_examples=(
     "zwhere git|Show: '/usr/bin/git'"
-    "zwhere appinfo|Show: '/Users/.../.local/share/zconfig/functions/appinfo'"
+    "zwhere zapp|Show: '/Users/.../.local/share/zconfig/functions/zapp'"
     "zwhere ls|Show path (resolves alias if needed)"
 )
 

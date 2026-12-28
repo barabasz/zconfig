@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Query multiple DNS servers and display results in a table"
     [desc]="Queries a domain against multiple DNS servers simultaneously and displays
             results sorted by response time with color-coded timing."
-    [version]="0.5.2"
+    [version]="0.5.3"
     [created]="2025"
-    [modified]="2026-12-14"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="dig"
@@ -60,7 +60,7 @@ echotc vi 2>/dev/null
 
 # Collect results with progress feedback
 local name ip output time_ms answer
-local -a results
+local -a results records
 local -i total=${#dns_servers}
 local -i current=0
 
@@ -78,8 +78,8 @@ for name ip in ${(kv)dns_servers}; do
     fi
 
     # Extract first A record
-    answer=${${(M)${(f)output}:#*[[:space:]]A[[:space:]]*}##*[[:space:]]}
-    [[ -z $answer ]] && answer="(no A record)"
+    records=(${${(M)${(f)output}:#*[[:space:]]A[[:space:]]*}##*[[:space:]]})
+    answer=${records[1]:-(no A record)}
 
     # Store: "time_ms:name:ip:answer"
     results+=("${time_ms}:${name}:${ip}:${answer}")

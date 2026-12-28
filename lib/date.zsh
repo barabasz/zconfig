@@ -340,7 +340,11 @@ seconds_between() {
 days_until() {
     (( ARGC == 1 )) || return 2
     local target today
-    strftime -r -s target "%Y-%m-%d" "$1" 2>/dev/null || return 2
+    _date_parse "%Y-%m-%d" "$1" || return 2
+    target=$REPLY
+    # A day that does not exist, such as February 31, is read as a later one
+    strftime -s today "%Y-%m-%d" $target
+    [[ $today == "$1" ]] || return 2
     _date_midnight $EPOCHSECONDS
     today=$REPLY
     # Round to whole days (DST days are 23 or 25 hours long)
@@ -587,11 +591,11 @@ format_time() {
     local out
 
     if (( val < 0.001 )); then
-        LC_NUMERIC=C printf -v out "%.0f μs" $(( val * 1000000 ))
+        LC_ALL=C printf -v out "%.0f μs" $(( val * 1000000 ))
     elif (( val < 1 )); then
-        LC_NUMERIC=C printf -v out "%.1f ms" $(( val * 1000 ))
+        LC_ALL=C printf -v out "%.1f ms" $(( val * 1000 ))
     else
-        LC_NUMERIC=C printf -v out "%.2f s" $val
+        LC_ALL=C printf -v out "%.2f s" $val
     fi
     _date_out "$out"
 }

@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Measure Time To First Byte (TTFB) for a URL"
     [desc]="Measures how long it takes to receive the first byte from a server.
             Useful for testing server response time and latency."
-    [version]="0.5.1"
+    [version]="0.5.2"
     [created]="2024-03-10"
-    [modified]="2026-02-08"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="curl"
@@ -31,7 +31,7 @@ _fn_init "$@" || return $REPLY
 local url="${args[url]}"
 
 # Add protocol if missing
-[[ $url != http* ]] && url="https://$url"
+[[ $url != http(|s)://* ]] && url="https://$url"
 
 local ttfb_s
 

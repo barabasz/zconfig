@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Convert YAML to JSON"
     [desc]="Converts YAML input to JSON format using yq. Input can be a file or stdin.
             Output goes to stdout by default, or to a specified file."
-    [version]="0.2.0"
+    [version]="0.2.1"
     [created]="2026-02-05"
-    [modified]="2026-02-08"
+    [modified]="2026-12-28"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="yq"
@@ -58,17 +58,14 @@ local -a yq_opts=(-oj)
 (( ! compact )) && yq_opts+=(-P)
 
 # Perform conversion
-if [[ -n $output ]]; then
-    if [[ $input == "-" ]]; then
-        yq "${yq_opts[@]}" < /dev/stdin > "$output"
-    else
-        yq "${yq_opts[@]}" "$input" > "$output"
-    fi
-    (( status == 0 )) && prints "Converted: ${c}$input${x} -> ${c}$output${x}"
-else
-    if [[ $input == "-" ]]; then
-        yq "${yq_opts[@]}" < /dev/stdin
-    else
-        yq "${yq_opts[@]}" "$input"
-    fi
+local -a source=()
+[[ $input != "-" ]] && source=("$input")
+if [[ -z $output ]]; then
+    yq "${yq_opts[@]}" $source
+    return
 fi
+# Written only after a successful conversion, also when both files are the same
+local converted
+converted=$(yq "${yq_opts[@]}" $source) || return 1
+print -r -- "$converted" >| "$output" || return 1
+prints "Converted: ${c}$input${x} -> ${c}$output${x}"
