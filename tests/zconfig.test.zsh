@@ -463,7 +463,11 @@ local -a fn_dirs=($HOME/fn/a $HOME/fn/b $HOME/fn/c $HOME/fn/d $HOME/two/x $HOME/
                   $HOME/fn/vendor $HOME/fn/a)
 # (zconfig itself must stay loadable: functions/ comes first)
 out=$(fpath=($REPO_DIR/functions $fn_dirs); zconfig info 2>&1)
-assert_ok _has "$out" $'\n          ~/fn/* (4 dirs)\n' $'\n          ~/two/x\n' $'\n          ~/two/y\n' $'\n          ~/fn/vendor (missing)\n' $'\n          ~/fn/a (duplicate)\n'
+# The indent follows the longest key of the section, which differs by system
+lines=(${${(f)out}##[[:space:]]##})
+for line in "~/fn/* (4 dirs)" "~/two/x" "~/two/y" "~/fn/vendor (missing)" "~/fn/a (duplicate)"; do
+    assert_eq "$(( ${lines[(Ie)$line]} > 0 ))" "1" "fpath on a terminal: $line"
+done
 out=$(fpath=($REPO_DIR/functions $fn_dirs); zconfig info --raw 2>&1)
 assert_ok _has "$out" $'/functions\n  ~/fn/a\n  ~/fn/b\n  ~/fn/c\n  ~/fn/d\n  ~/two/x\n'
 assert_fail _has "$out" "dirs)"
