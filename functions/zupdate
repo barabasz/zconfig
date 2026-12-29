@@ -15,7 +15,7 @@ local -A _fn=(
             After pulling zconfig changes, functions and lib are reloaded in the current shell.
             Startup files changed by an installer (e.g. conda init) stop the zconfig update.
             With ${p}-c${x}/${p}--check${x} it only checks the same choice for updates and changes nothing."
-    [version]="0.13.1"
+    [version]="0.14.0"
     [created]="2025"
     [modified]="2026-12-29"
     [license]="MIT"
@@ -410,6 +410,14 @@ _zupdate_dots_git_says() {
     (( ${#lines} )) && print -rlu2 -- "  "${^lines}
 }
 
+# Show which files a download changed, as git pull does for zconfig
+# Usage: _zupdate_dots_stat <old_head> <new_head>
+_zupdate_dots_stat() {
+    (( quiet )) || [[ $1 == "$2" ]] && return 0
+    git -C $DOTSDIR --no-pager diff --no-color --no-ext-diff --stat --summary $1 $2 2>/dev/null
+    return 0
+}
+
 # Remember which files of the user's settings a download changed, if
 # $ZCONFDIR leads to the repository
 # Usage: _zupdate_dots_note <old_head> <new_head>
@@ -448,6 +456,7 @@ _zupdate_dots_pull() {
     else
         str_plural $(git -C $DOTSDIR rev-list --count $old_head..$new_head 2>/dev/null) "new commit" >/dev/null
         prints "Your dotfiles are updated: $REPLY."
+        _zupdate_dots_stat $old_head $new_head
         _zupdate_dots_note $old_head $new_head
     fi
 }
@@ -531,6 +540,8 @@ _zupdate_dots_consent() {
             printe "git does not know who you are, so nothing was committed. Set your name and address:"
             print -r -- "  git config --global user.name \"Your Name\""
             print -r -- "  git config --global user.email \"you@example.com\""
+            [[ -e $DOTSDIR/git/config && ! -e ${XDG_CONFIG_HOME:-$HOME/.config}/git/config ]] &&
+                printi "Or link the settings of git from your dotfiles: ${g}zapp link git${x}"
             return 1
         fi
         if [[ ! -t 0 ]]; then
@@ -618,7 +629,13 @@ _zupdate_dots_sync() {
         printi "  then ${g}git rebase --continue${x} and ${g}git push${x}"
         return 1
     fi
-    _zupdate_dots_note $old_head $(git -C $DOTSDIR rev-parse HEAD 2>/dev/null)
+    # Only what came from other machines: the own commits are in both
+    local new_head=$(git -C $DOTSDIR rev-parse HEAD 2>/dev/null)
+    if [[ $old_head != "$new_head" ]]; then
+        (( quiet )) || printi "Downloaded from other machines:"
+        _zupdate_dots_stat $old_head $new_head
+        _zupdate_dots_note $old_head $new_head
+    fi
 
     # Where the branch comes from, whatever push.default or a push remote say
     local branch remote ref

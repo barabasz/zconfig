@@ -421,6 +421,7 @@ _zd_recipe zoxide "\"os\": \"$other_os\""
 _zd_recipe gh '"config": {"auto": false, "link": {"source": "gh/config.yml"}}, "setup": {"run": {"command": "print login >> $HOME/setup"}}'
 cp $tools/bat $tools/zoxide
 _zd_origin tools bat/config htop/htoprc yazi/yazi.toml eza/x mc/ini tmux/tmux.conf zoxide/x gh/config.yml
+_zd_origin withgit git/config
 local repo=$sandbox/tools.git
 export ZSH_RECIPES_DIR=$recipes
 unset CONFDIR XDG_CONFIG_HOME
@@ -459,6 +460,11 @@ _zd_home
 $real_git clone -q $repo $HOME/config
 out=$(_zd_real $repo $HOME/config)
 assert_eq "$(_zd_links)" "bat htop yazi gh/config.yml" "a clone in another folder"
+# git has its own step in the installer, and is linked too
+_zd_recipe git
+_zd_home
+out=$(_zd_real $sandbox/withgit.git)
+assert_eq "${out##*$'\n'}:$(_zd_links)" "rc=0:git" "git is linked"
 # Without other configuration there is nothing to say
 _zd_home
 out=$(_zd_real $plain)

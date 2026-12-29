@@ -10,9 +10,9 @@ local -A _fn=(
 
             Sets \$REPLY and \$reply array for scripting:
               reply[1]=version, reply[2]=path, reply[3]=description"
-    [version]="0.10.0"
+    [version]="0.11.0"
     [created]="2025"
-    [modified]="2026-12-28"
+    [modified]="2026-12-29"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Uses helpers: get_cmd_path, get_cmd_version, get_cmd_info, get_cmd_size, format_size"
@@ -170,23 +170,22 @@ elif (( show_all || show_info )); then
     # Default: alias + location info (with size)
     # With -i/--info: also description + help hint
     local line0="" line1="" line2="" line3=""
-    local zsh_dir="$ZDOTDIR"
-
     # Line 0: alias info
     if [[ "$cmd_type" == "alias" ]]; then
         line0="${g}${cmd}${x} is an alias for ${g}'${aliases[$cmd]}'${x}"
     fi
 
-    # Line 1 & 2: always for zconfig, or with -i/--info for external commands
-    if (( show_info )) || [[ "$desc_source" == "zconfig" ]]; then
+    # Line 1 & 2: always for zconfig and the user's functions, or with -i/--info
+    # for external commands
+    if (( show_info )) || [[ "$desc_source" == (zconfig|yours) ]]; then
         # Line 1: description
         if [[ -n "$desc" && "$desc" != "No description available" ]]; then
             line1="$desc"
         fi
 
-        # Line 2: help hint for zconfig functions
-        if [[ "$cmd_type" == "function" && -f "$zsh_dir/functions/$cmd" ]]; then
-            local content=$(<"$zsh_dir/functions/$cmd")
+        # Line 2: help hint for commands built on fn.zsh
+        if [[ "$cmd_type" == "function" ]] && _cmd_command_file "$cmd"; then
+            local content=$(<"$REPLY")
             [[ "$content" == *'_fn_init'* ]] && \
                 line2="Use: ${g}${cmd}${x} ${p}--help${x} for usage information."
         fi

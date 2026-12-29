@@ -40,6 +40,20 @@ _cmd_follow_wrapper() {
     fi
 }
 
+# Find the file of a command: one of zconfig or, after it, one of the user (internal)
+# Usage: _cmd_command_file <command>
+# Output: none; sets REPLY to the file path (empty if there is none)
+# Returns: 0 found, 1 not found
+_cmd_command_file() {
+    local dir
+    for dir in $ZDOTDIR/functions ${ZCONFDIR:+$ZCONFDIR/functions}; do
+        REPLY=$dir/$1
+        [[ -f $REPLY ]] && return 0
+    done
+    REPLY=""
+    return 1
+}
+
 # Find the file that defines a function (internal)
 # Uses $functions_source (zsh/parameter), with a lib/ scan as fallback.
 # Usage: _cmd_func_file <function>
@@ -61,7 +75,7 @@ _cmd_func_file() {
     done
     # Function defined in lib/: literal match on "name() {" or "name () {"
     local file line
-    for file in $zsh_dir/lib/*.zsh(N.); do
+    for file in $zsh_dir/lib/*.zsh(N.) ${ZCONFDIR:-/dev/null}/lib/*.zsh(N-.); do
         for line in "${(@f)$(<$file)}"; do
             # (b) escapes pattern characters, so names like g++ are safe
             [[ $line == ${(b)1}[[:space:]]#\(\)* ]] && { REPLY=$file; return 0 }
@@ -181,9 +195,8 @@ get_cmd_version() {
     local cmd_path=${commands[$real_cmd]}
 
     if [[ -z $cmd_path || ! -x $cmd_path ]]; then
-        # Maybe it is a zconfig function with _fn metadata
-        local func_file=$ZDOTDIR/functions/$cmd
-        if [[ -f $func_file && "$(<$func_file)" =~ '\[version\]="([^"]+)"' ]]; then
+        # Maybe it is a command of zconfig or of the user with _fn metadata
+        if _cmd_command_file "$cmd" && [[ "$(<$REPLY)" =~ '\[version\]="([^"]+)"' ]]; then
             REPLY=$match[1]
             print -r -- "$REPLY"
             return 0
@@ -221,25 +234,59 @@ get_cmd_version() {
 
 ## Description
 
+# Get the one-line description of a command file (functions/): [info] of its
+# metadata, or else the first comment that says something
+# Usage: get_command_file_info <file>
+# Output: description (stdout); also sets REPLY
+# Returns: 0 success, 1 no description or no such file, 2 invalid usage
+get_command_file_info() {
+    (( ARGC == 1 )) || return 2
+    REPLY=""
+    [[ -f $1 && -r $1 ]] || return 1
+    local content="$(<$1)" line
+    local -a match mbegin mend
+    if [[ $content =~ '\[info\]="([^"]+)"' ]]; then
+        REPLY=${match[1]}
+    else
+        for line in "${(@f)content}"; do
+            [[ $line == \#* ]] || break
+            [[ $line == \#!* ]] && continue
+            line=${${line#\#}# }
+            [[ -z $line || $line == ("Part of zconfig"|"Use '")* ]] && continue
+            # The template of the user's commands starts with "name: description"
+            REPLY=${line#${1:t}: }
+            break
+        done
+    fi
+    [[ -n $REPLY ]] || return 1
+    print -r -- "$REPLY"
+}
+
 # The _cmdinfo_try_* helpers below are called only from get_cmd_info and use
 # its local variables through dynamic scoping: cmd, real_cmd, cmd_path, zsh_dir
 # (read) and description, source_name (set on success).
 
-# Source 1: zconfig functions/ (_fn metadata) or lib/ (comment above definition) (internal)
+# Source 1: functions/ (_fn metadata or a comment) or lib/ (comment above definition),
+# of zconfig and of the user (internal)
 # Usage: _cmdinfo_try_zconfig
 # Returns: 0 found, 1 not found
 _cmdinfo_try_zconfig() {
-    local func_file=$zsh_dir/functions/$cmd
-    if [[ -f $func_file && "$(<$func_file)" =~ '\[info\]="([^"]+)"' ]]; then
-        description=$match[1]
-        source_name=zconfig
-        return 0
+    if _cmd_command_file "$cmd"; then
+        local func_file=$REPLY
+        if get_command_file_info "$func_file" >/dev/null; then
+            description=$REPLY
+            source_name=zconfig
+            [[ $func_file == $zsh_dir/* ]] || source_name=yours
+            return 0
+        fi
     fi
 
     # Only for loaded functions (skip binaries/aliases)
     (( ${+functions[$cmd]} )) || return 1
     _cmd_func_file "$cmd" || return 1
     [[ $REPLY == *.zsh ]] || return 1
+    local origin=zconfig
+    [[ -n ${ZCONFDIR:-} && $REPLY == $ZCONFDIR/* ]] && origin=yours
 
     # First line of the comment block directly above "name() {"
     setopt localoptions extendedglob
@@ -250,7 +297,7 @@ _cmdinfo_try_zconfig() {
             (( ${#block} )) || return 1
             description=${${block[1]#\#}# }
             [[ -n $description ]] || return 1
-            source_name=zconfig
+            source_name=$origin
             return 0
         elif [[ $line == \#* ]]; then
             block+=("$line")
@@ -323,8 +370,8 @@ _cmdinfo_try_tldr() {
 }
 
 # Get one-line description of a command
-# Sources in order: zconfig (local) → tldr (fast) → brew/apt (slow)
-# Usage: get_cmd_info <command> [all|local]   (local: zconfig lookup only)
+# Sources in order: zconfig and the user's files (local) → tldr (fast) → brew/apt (slow)
+# Usage: get_cmd_info <command> [all|local]   (local: no external commands)
 # Output: description or "No description available" (stdout);
 #         also sets REPLY (description) and reply[1] (source name)
 # Returns: 0 found, 1 not found, 2 invalid usage

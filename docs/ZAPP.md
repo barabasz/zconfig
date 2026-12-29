@@ -52,7 +52,7 @@ These actions change nothing, and work on every system:
 
 In `status`, `installed (not by brew)` means that the command exists, but the manager of the recipe does not have the package. Recipes for another system are skipped.
 
-The first run of [`zdotfiles`](INSTALL.md#dotfiles-repository) calls `link` for the programs of the installer. A recipe is used there when its ID is the name of the command in `install.sh`.
+The first run of [`zdotfiles`](INSTALL.md#dotfiles-repository) calls `link` for `git` and the utilities of the installer. A recipe is used there when its ID is the name of the command in `install.sh`.
 
 `--test` shows what would be done and changes nothing.
 
