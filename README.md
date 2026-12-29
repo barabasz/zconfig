@@ -9,6 +9,7 @@
   <a href="https://github.com/barabasz/zconfig/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/barabasz/zconfig/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/barabasz/zconfig/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/barabasz/zconfig"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/barabasz/zconfig"></a>
+  <a href="docs/INSTALL.md#requirements"><img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Ubuntu%20%7C%20Debian-blue"></a>
 </p>
 
 <p align="center">
