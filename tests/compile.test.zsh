@@ -84,6 +84,20 @@ assert_ok test -f $tmp/dir/a.zsh.zwc
 rm $tmp/dir/bad.zsh
 assert_ok compile_dir $tmp/dir 1
 
+## compile_functions_dir: a removed function leaves the digest
+mkdir $tmp/funcs
+print 'print one' > $tmp/funcs/one
+print 'print two' > $tmp/funcs/two
+assert_ok compile_functions_dir $tmp/funcs 1
+assert_ok zcompile -t $tmp/funcs.zwc two
+# The digest is newer than the files left, but older than the removal
+touch -t 202001010000 $tmp/funcs/one
+touch -t 202101010000 $tmp/funcs.zwc
+rm $tmp/funcs/two
+assert_ok compile_functions_dir $tmp/funcs 1
+assert_ok zcompile -t $tmp/funcs.zwc one
+assert_fail zcompile -t $tmp/funcs.zwc two
+
 ## The whole configuration: compiled, and then cleaned with every .zwc
 local zroot=$tmp/zroot
 mkdir -p $zroot/{lib,inc,apps,functions}

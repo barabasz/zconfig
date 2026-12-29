@@ -81,7 +81,8 @@ compile_dir() {
 
 # Compile all autoload functions of a directory into one digest file (<dir>.zwc)
 # zsh uses <dir>.zwc automatically for functions autoloaded from <dir>,
-# unless a function file is newer than the digest.
+# unless a function file is newer than the digest. A removed function would still
+# be loaded from it, so a change of the directory itself rebuilds it too.
 # Usage: compile_functions_dir <dir> [quiet]   (quiet: 1 suppresses output)
 # Returns: 0 success or up to date, 1 failure, 2 invalid usage
 compile_functions_dir() {
@@ -95,7 +96,8 @@ compile_functions_dir() {
     (( ${#files} )) || return 0
     local digest=$dir.zwc
     local -i stale=0
-    if [[ ! -f $digest ]]; then
+    # A directory changes when a file in it is added or removed
+    if [[ ! -f $digest || $dir -nt $digest ]]; then
         stale=1
     else
         for file in $files; do

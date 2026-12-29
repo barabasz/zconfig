@@ -186,7 +186,7 @@ Plugins are cloned to `$ZSH_PLUGINS_DATA_DIR/<name>/`, outside the repository; `
 
 Files in `lib/`, `inc/`, `apps/` and the startup files (`.zshrc`, `.zshenv`, ...) are automatically compiled to `.zwc` bytecode on shell startup (when `ZSH_AUTOCOMPILE=1`). All `functions/` are compiled into one digest, `functions.zwc`, which zsh uses for autoloading. Files of the user in `$ZCONFDIR` are never compiled.
 
-Only changed files are recompiled (timestamps are compared), and zsh uses a `.zwc` file only when it is newer than its source.
+Only changed files are recompiled (timestamps are compared), and zsh uses a `.zwc` file only when it is newer than its source. The digest is also rebuilt after a file is added to `functions/` or removed from it, because zsh would keep loading a removed command from it.
 
 **No manual action needed** - after editing any `.zsh` file:
 1. First shell startup uses the source file (newer) and recompiles

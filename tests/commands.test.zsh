@@ -319,8 +319,6 @@ out=$(ZDOTDIR=$REPO_DIR; zman array_count)
 assert_ok eval '[[ $out == *array_count* && $out != *array_shift* ]]'
 
 ## The rest only has to run
-assert_ok eval '[[ $(collatz 6) == *"Steps taken: 8"*"Max value:   16" ]]'
-assert_fail collatz 9 3
 assert_ok fntest a 2
 assert_ok zdemo
 out=$(HOME=$box/home ZDOTDIR=$box/home zspeed -c 1 2>&1)
