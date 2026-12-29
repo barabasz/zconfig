@@ -69,6 +69,11 @@ ulib() { print hi }" > $ZCONFDIR/lib/u.zsh
     assert_rc 2 get_command_file_info
     out=$(zwhat ucmd)
     assert_ok eval '[[ $out == "Mine with info"*"--help"*"4.5.6"*"is a function in"* ]]'
+    # Hidden by a function of lib/: the one that runs is described
+    print -r -- "# Not used" > $ZCONFDIR/functions/format_size
+    assert_eq "$(get_cmd_info format_size local; print $reply[1])" "$(ZCONFDIR=; get_cmd_info format_size local; print $reply[1])" "a hidden command"
+    assert_fail eval '[[ $(zwhat format_size) == *"Not used"* ]]'
+    rm $ZCONFDIR/functions/format_size
     # Its version is not that of zconfig
     ucmd --help >/dev/null
     assert_eq "$(ucmd --version)" "ucmd 4.5.6" "--version of a user command"

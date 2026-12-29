@@ -41,14 +41,17 @@ _cmd_follow_wrapper() {
 }
 
 # Find the file of a command: one of zconfig or, after it, one of the user (internal)
+# A file is skipped when the loaded function comes from another one, e.g. from lib/;
+# a command that is not loaded yet has no source.
 # Usage: _cmd_command_file <command>
 # Output: none; sets REPLY to the file path (empty if there is none)
 # Returns: 0 found, 1 not found
 _cmd_command_file() {
-    local dir
+    local dir src=${functions_source[$1]:-}
     for dir in $ZDOTDIR/functions ${ZCONFDIR:+$ZCONFDIR/functions}; do
         REPLY=$dir/$1
-        [[ -f $REPLY ]] && return 0
+        [[ -f $REPLY ]] || continue
+        [[ ! -f $src || $REPLY -ef $src ]] && return 0
     done
     REPLY=""
     return 1

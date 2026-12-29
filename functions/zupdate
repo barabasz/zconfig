@@ -540,7 +540,7 @@ _zupdate_dots_consent() {
             printe "git does not know who you are, so nothing was committed. Set your name and address:"
             print -r -- "  git config --global user.name \"Your Name\""
             print -r -- "  git config --global user.email \"you@example.com\""
-            [[ -e $DOTSDIR/git/config && ! -e ${XDG_CONFIG_HOME:-$HOME/.config}/git/config ]] &&
+            [[ -e $DOTSDIR/git/config && ! ${XDG_CONFIG_HOME:-$HOME/.config}/git/config -ef $DOTSDIR/git/config ]] &&
                 printi "Or link the settings of git from your dotfiles: ${g}zapp link git${x}"
             return 1
         fi

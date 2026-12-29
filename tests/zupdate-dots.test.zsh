@@ -17,7 +17,7 @@ zmodload zsh/zpty
 fpath=($REPO_DIR/functions $fpath)
 autoload -Uz zupdate
 
-export HOME=$sandbox/home
+export HOME=$sandbox/home XDG_CONFIG_HOME=$sandbox/home/.config
 export DOTSDIR=$HOME/.dotfiles ZCONFDIR=$HOME/.config/zconfig
 local dots=$DOTSDIR work=$sandbox/work remote=$sandbox/remote.git
 
@@ -377,7 +377,12 @@ _dz_unchanged "no identity" 1 "git config --global user.email" -S
 assert_fail _has "$out" "zapp link git"
 mkdir $dots/git; print x > $dots/git/config
 _dz_unchanged "no identity, git in the dotfiles" 1 "zapp link git" -S
-rm -r $dots/git
+mkdir $HOME/.config/git; print y > $HOME/.config/git/config
+_dz_unchanged "no identity, another git config" 1 "zapp link git" -S
+rm -r $HOME/.config/git; ln -s $dots/git $HOME/.config/git
+_dz_unchanged "no identity, git linked" 1 "git config --global user.email" -S
+assert_fail _has "$out" "zapp link git"
+rm -r $HOME/.config/git $dots/git
 cp $sandbox/gitconfig.saved $GIT_CONFIG_GLOBAL
 
 ## A failed push: the commit stays, and downloaded settings are applied
