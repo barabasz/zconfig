@@ -17,6 +17,8 @@
   <a href="#installation">Installation</a> ·
   <a href="#what-you-get">What you get</a> ·
   <a href="#your-applications-and-dotfiles">Applications and dotfiles</a> ·
+  <a href="#everyday-use">Everyday use</a> ·
+  <a href="#customization">Customization</a> ·
   <a href="#commands">Commands</a> ·
   <a href="#documentation">Documentation</a>
 </p>
@@ -27,13 +29,15 @@
 
 ## Installation
 
+> [!IMPORTANT]
+> The installer sets up a whole machine, not only the shell: it makes zsh your default shell and installs command-line tools, with Homebrew if it is missing. On Linux, it also updates the system packages.
+> You can [read the installer](install.sh) first, or [set up only the shell by hand](docs/INSTALL.md#manual-installation).
+
 ```bash
 /bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
 ```
 
-You need `curl` and a terminal with a [Nerd Font](https://www.nerdfonts.com/).
-
-The installer sets up a whole machine, not only the shell: it updates the system packages on Linux, installs Homebrew and a set of command-line tools (`bat`, `eza`, `fzf`, `gh`, `yazi`, `zoxide` and others), and makes zsh your default shell. It asks its questions at the start, then works on its own. [INSTALL.md](docs/INSTALL.md) lists every step. If you want only the shell, without the rest, [install it by hand](docs/INSTALL.md#manual-installation): a clone and one link.
+You need `curl` and a terminal with a [Nerd Font](https://www.nerdfonts.com/). The installer asks its questions at the start, then works on its own. [INSTALL.md](docs/INSTALL.md) lists every step and tool.
 
 ## What You Get
 
@@ -41,7 +45,7 @@ The installer sets up a whole machine, not only the shell: it updates the system
 
 - Suggestions from your history as you type, and syntax highlighting of the command line
 - Fuzzy search in the completion menu, the history and files
-- A prompt with the directory and the state of git, drawn by [Oh My Posh](https://ohmyposh.dev/)
+- A prompt with the current directory, the git branch and the state of the working tree, drawn by [Oh My Posh](https://ohmyposh.dev/)
 - `cd` that remembers your directories, `ls` with icons and `cat` with colors, while scripts and pipes still get the real `ls` and `cat`
 
 **Your applications and settings on every machine**
@@ -56,17 +60,21 @@ The installer sets up a whole machine, not only the shell: it updates the system
 
 **Speed you can check**
 
-- An interactive shell starts in under 100 ms on current hardware, with all plugins
-- `zspeed` measures it on yours, and `zfiles` shows the load time of every file
+- `zspeed` measures how fast the shell starts on your machine
+- `zfiles` shows how long each file takes to load
 
 **Tools for writing your own commands**
 
 - [`fn.zsh`](docs/FN.md) turns a short declaration into a command with `--help`, options, and checked arguments
 - Hundreds of helper functions for strings, dates, files, networks and more; `zman` lists them
 
+**Under the hood**
+
+zconfig is native zsh, without Oh My Zsh: it [loads](docs/STRUCTURE.md#startup-order) its own files and plugins such as `fzf-tab`, `zsh-autosuggestions` and `F-Sy-H`. Changed files are [compiled to bytecode](docs/GUIDELINES.md#bytecode-compilation) automatically.
+
 ## Your Applications and Dotfiles
 
-A new machine, from an empty system to your own tools with your own settings:
+Set up a new machine with your own tools and settings in three steps:
 
 ```zsh
 # 1. Install zconfig
@@ -81,7 +89,7 @@ zapp install nvim
 
 Step 2 is optional: zconfig works without a dotfiles repository. With one, it links your zconfig settings and the configuration of the tools that the installer has just installed.
 
-`zapp` reads recipes. This one installs Midnight Commander with Homebrew on macOS and with `apt` on Linux, and links `~/.config/mc` to your dotfiles, together with the skins, which belong elsewhere:
+`zapp` reads recipes. This one installs Midnight Commander with Homebrew on macOS and with `apt` on Linux. If your dotfiles have an `mc` directory, `zapp` links `~/.config/mc` to it without being told; the `config` block adds a second link, for the skins, which belong in `$XDG_DATA_HOME/mc/skins`:
 
 ```kdl
 recipe id="mc" schema=1 {
@@ -99,7 +107,7 @@ recipe id="mc" schema=1 {
 ```zsh
 zapp list                  # What is available
 zapp --test install mc     # What would be done, without doing it
-zapp install mc            # Install and link
+zapp install mc            # Install, and link the configuration if you have one
 zapp status                # What is installed and linked on this machine
 ```
 
@@ -110,20 +118,20 @@ If something is missing, `zconfig recipe <name>` starts a recipe of your own. Th
 | Press or type | To |
 |---------------|----|
 | <kbd>Ctrl</kbd>+<kbd>Space</kbd> | Accept the whole suggestion; <kbd>Ctrl</kbd>+<kbd>→</kbd> accepts one word |
-| <kbd>Tab</kbd> | Search in the completions |
+| <kbd>Tab</kbd> | Search the available completions |
 | <kbd>↑</kbd> <kbd>↓</kbd> | Go through the history entries that contain what you have typed |
 | <kbd>Ctrl</kbd>+<kbd>R</kbd> | Search the whole history |
 | <kbd>Esc</kbd> <kbd>Esc</kbd> | Add `sudo` to the command, or to the previous one if the line is empty |
 | `cd proj` | Go to the directory you use most that matches `proj` |
-| `extract file.tar.gz` | Unpack an archive, whatever its format |
-| `zget` | Download the URL from the clipboard |
+| `extract file.tar.gz` | Unpack an archive of any common format |
+| `zget` | Download the file whose URL is in the clipboard |
 | `zwhat <command>` | See what a command is, its version and where it comes from |
-| `zgit status` | See the state of all your repositories at once |
+| `zgit status` | Fetch and show the state of all repositories in `~/GitHub` (`$GHDIR`) |
 | `sslinfo`, `ttfb`, `mdig`, `myip` | Check a certificate, the response time of a server, DNS, your IP addresses |
 
 `zalias` lists the aliases.
 
-## Making It Yours
+## Customization
 
 ```zsh
 zconfig init               # Create your settings files, with short instructions inside
@@ -164,18 +172,23 @@ zconfig is a finished environment with its own opinions, not a plugin manager. I
 
 ## Documentation
 
-| | |
-|-|-|
-| **Using zconfig** | |
+### Using zconfig
+
+| Document | Description |
+|----------|-------------|
 | [INSTALL.md](docs/INSTALL.md) | Installing, dotfiles, updating, [troubleshooting](docs/INSTALL.md#troubleshooting), uninstalling |
 | [USER.md](docs/USER.md) | Your settings, configuration variables and extensions |
 | [ZAPP.md](docs/ZAPP.md) | Applications and the format of recipes |
-| **Extending and developing** | |
+
+### Extending and Developing
+
+| Document | Description |
+|----------|-------------|
 | [EXAMPLES.md](docs/EXAMPLES.md) | Common patterns with code |
 | [FN.md](docs/FN.md) | Writing commands with `fn.zsh` |
 | [STRUCTURE.md](docs/STRUCTURE.md) | Directories and the startup order |
-| [ZFILES.md](docs/ZFILES.md) | Tracking of loaded files |
-| [GUIDELINES.md](docs/GUIDELINES.md) | Rules of the project, tests |
+| [ZFILES.md](docs/ZFILES.md) | Tracking of loaded files and their load times |
+| [GUIDELINES.md](docs/GUIDELINES.md) | Development guidelines and tests |
 | [ZSH.md](docs/ZSH.md) | Coding style |
 | [NAMING.md](docs/NAMING.md) | Naming conventions |
 
