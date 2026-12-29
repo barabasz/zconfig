@@ -30,7 +30,7 @@
 ## Installation
 
 > [!IMPORTANT]
-> The installer sets up a whole machine, not only the shell: it makes zsh your default shell and installs command-line tools, with Homebrew if it is missing. On Linux, it also updates the system packages.
+> The installer sets up a whole machine, not only the shell: it sets Zsh as your default shell and installs command-line tools, with Homebrew if it is missing. On Linux, it also updates the system packages.
 > You can [read the installer](install.sh) first, or [set up only the shell by hand](docs/INSTALL.md#manual-installation).
 
 ```bash
@@ -45,7 +45,7 @@ You need `curl` and a terminal with a [Nerd Font](https://www.nerdfonts.com/). T
 
 - Suggestions from your history as you type, and syntax highlighting of the command line
 - Fuzzy search in the completion menu, the history and files
-- A prompt with the current directory, the git branch and the state of the working tree, drawn by [Oh My Posh](https://ohmyposh.dev/)
+- A prompt with the current directory, the Git branch and the state of the working tree, drawn by [Oh My Posh](https://ohmyposh.dev/)
 - `cd` that remembers your directories, `ls` with icons and `cat` with colors, while scripts and pipes still get the real `ls` and `cat`
 
 **Your applications and settings on every machine**
@@ -70,7 +70,7 @@ You need `curl` and a terminal with a [Nerd Font](https://www.nerdfonts.com/). T
 
 **Under the hood**
 
-zconfig is native zsh, without Oh My Zsh: it [loads](docs/STRUCTURE.md#startup-order) its own files and plugins such as `fzf-tab`, `zsh-autosuggestions` and `F-Sy-H`. Changed files are [compiled to bytecode](docs/GUIDELINES.md#bytecode-compilation) automatically.
+zconfig is written in Zsh and does not depend on Oh My Zsh: it [loads](docs/STRUCTURE.md#startup-order) its own files and plugins such as `fzf-tab`, `zsh-autosuggestions` and `F-Sy-H`. Changed files are [compiled to bytecode](docs/GUIDELINES.md#bytecode-compilation) automatically.
 
 ## Your Applications and Dotfiles
 
@@ -89,7 +89,7 @@ zapp install nvim
 
 Step 2 is optional: zconfig works without a dotfiles repository. With one, it links your zconfig settings and the configuration of the tools that the installer has just installed.
 
-`zapp` reads recipes. This one installs Midnight Commander with Homebrew on macOS and with `apt` on Linux. If your dotfiles have an `mc` directory, `zapp` links `~/.config/mc` to it without being told; the `config` block adds a second link, for the skins, which belong in `$XDG_DATA_HOME/mc/skins`:
+`zapp` reads recipes. This one installs Midnight Commander with Homebrew on macOS and with `apt` on Linux. If your dotfiles have an `mc` directory, `zapp` automatically links `~/.config/mc` to it; the `config` block adds a second link, for the skins, which belong in `$XDG_DATA_HOME/mc/skins`:
 
 ```kdl
 recipe id="mc" schema=1 {
@@ -123,7 +123,7 @@ If something is missing, `zconfig recipe <name>` starts a recipe of your own. Th
 | <kbd>Ctrl</kbd>+<kbd>R</kbd> | Search the whole history |
 | <kbd>Esc</kbd> <kbd>Esc</kbd> | Add `sudo` to the command, or to the previous one if the line is empty |
 | `cd proj` | Go to the directory you use most that matches `proj` |
-| `extract file.tar.gz` | Unpack an archive of any common format |
+| `extract file.tar.gz` | Extract an archive in any common format |
 | `zget` | Download the file whose URL is in the clipboard |
 | `zwhat <command>` | See what a command is, its version and where it comes from |
 | `zgit status` | Fetch and show the state of all repositories in `~/GitHub` (`$GHDIR`) |
@@ -187,7 +187,7 @@ zconfig is a finished environment with its own opinions, not a plugin manager. I
 | [EXAMPLES.md](docs/EXAMPLES.md) | Common patterns with code |
 | [FN.md](docs/FN.md) | Writing commands with `fn.zsh` |
 | [STRUCTURE.md](docs/STRUCTURE.md) | Directories and the startup order |
-| [ZFILES.md](docs/ZFILES.md) | Tracking of loaded files and their load times |
+| [ZFILES.md](docs/ZFILES.md) | File tracking and load times |
 | [GUIDELINES.md](docs/GUIDELINES.md) | Development guidelines and tests |
 | [ZSH.md](docs/ZSH.md) | Coding style |
 | [NAMING.md](docs/NAMING.md) | Naming conventions |
