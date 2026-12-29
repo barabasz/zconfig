@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="zconfig.png" width="720" alt="zapp shows what it would install and link; below, the prompt and the fuzzy completion menu of git">
+  <img src="zconfig.png" width="800" alt="Animation: a suggestion and the fuzzy completion menu for git, zapp installing Midnight Commander and linking its configuration, and zupdate">
 </p>
 
 ## Installation
