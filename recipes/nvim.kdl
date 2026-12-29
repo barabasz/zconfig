@@ -1,0 +1,11 @@
+/- kdl-version 2
+
+recipe id="nvim" schema=1 {
+    name "Neovim"
+    description "Vim-based text editor focused on extensibility"
+    homepage "https://neovim.io/"
+    command "nvim"
+
+    // Not from apt, where the version is too old for many plugins
+    install package="neovim"
+}

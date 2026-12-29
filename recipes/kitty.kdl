@@ -1,0 +1,11 @@
+/- kdl-version 2
+
+recipe id="kitty" schema=1 {
+    name "kitty"
+    description "GPU-based terminal emulator"
+    homepage "https://sw.kovidgoyal.net/kitty/"
+    command "kitty"
+
+    // On Linux the cask does not add kitty to the menu of applications
+    install package="kitty" type="cask" apt="kitty"
+}

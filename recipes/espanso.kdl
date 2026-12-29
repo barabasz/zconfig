@@ -1,0 +1,12 @@
+/- kdl-version 2
+
+recipe id="espanso" schema=1 {
+    name "Espanso"
+    description "Cross-platform text expander"
+    homepage "https://espanso.org/"
+
+    // No command: on Linux the cask is an AppImage, which adds none to PATH.
+    // It is the X11 version for x86_64. For Wayland, install the .deb package of
+    // the authors by hand, then use: zapp link espanso
+    install package="espanso" type="cask"
+}

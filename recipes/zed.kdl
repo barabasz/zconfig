@@ -1,0 +1,15 @@
+/- kdl-version 2
+
+recipe id="zed" schema=1 {
+    name "Zed"
+    description "High-performance multiplayer code editor"
+    homepage "https://zed.dev/"
+    command "zed"
+
+    install package="zed" type="cask"
+
+    // One file only: on macOS Zed keeps its database of prompts in the same folder
+    config auto=false {
+        link source="zed/settings.json"
+    }
+}

@@ -1,0 +1,11 @@
+/- kdl-version 2
+
+recipe id="thefuck" schema=1 {
+    name "The Fuck"
+    description "Corrects mistyped console commands"
+    homepage "https://github.com/nvbn/thefuck"
+    command "thefuck"
+
+    // An old ~/.thefuck folder, if there is one, is read instead of the linked one
+    install package="thefuck"
+}

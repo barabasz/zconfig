@@ -1,0 +1,10 @@
+/- kdl-version 2
+
+recipe id="tmux" schema=1 {
+    name "tmux"
+    description "Terminal multiplexer"
+    homepage "https://tmux.github.io/"
+    command "tmux"
+
+    install package="tmux" apt="tmux"
+}

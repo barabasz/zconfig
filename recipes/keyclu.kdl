@@ -1,0 +1,14 @@
+/- kdl-version 2
+
+recipe id="keyclu" schema=1 {
+    name "KeyClu"
+    description "Overview of the keyboard shortcuts of applications"
+    homepage "https://sergii.tatarenkov.name/apps/keyclu/"
+    os "macos"
+
+    install package="keyclu" type="cask"
+
+    // Nothing to link: shortcuts are imported from .keyclu files in the
+    // settings of the application
+    config auto=false
+}

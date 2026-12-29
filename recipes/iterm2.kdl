@@ -1,0 +1,27 @@
+/- kdl-version 2
+
+recipe id="iterm2" schema=1 {
+    name "iTerm2"
+    description "Terminal emulator for macOS"
+    homepage "https://iterm2.com/"
+    os "macos"
+
+    install package="iterm2" type="cask"
+
+    // Nothing is linked: macOS replaces a link in ~/Library/Preferences with a file,
+    // and iTerm2 keeps its own working files in ~/.config/iterm2
+    config auto=false
+
+    setup {
+        run label="Read the iTerm2 settings from the dotfiles" command=#"""
+            () {
+                local domain=com.googlecode.iterm2 folder=${DOTSDIR:-}/iterm2
+                [[ -f $folder/$domain.plist ]] || return 0
+                [[ "$(defaults read $domain PrefsCustomFolder 2>/dev/null)" == $folder ]] ||
+                    defaults write $domain PrefsCustomFolder -string $folder || return
+                [[ "$(defaults read $domain LoadPrefsFromCustomFolder 2>/dev/null)" == 1 ]] ||
+                    defaults write $domain LoadPrefsFromCustomFolder -bool true
+            }
+            """#
+    }
+}

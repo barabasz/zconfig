@@ -1,0 +1,17 @@
+/- kdl-version 2
+
+recipe id="fish" schema=1 {
+    name "fish"
+    description "User-friendly command-line shell"
+    homepage "https://fishshell.com/"
+    command "fish"
+
+    install package="fish"
+
+    // Not the whole folder: fish keeps its universal variables there, in
+    // fish_variables, which is the state of this machine
+    config auto=false {
+        link source="fish/config.fish"
+        link source="fish/conf.d"
+    }
+}

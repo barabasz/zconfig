@@ -1,0 +1,11 @@
+/- kdl-version 2
+
+recipe id="git" schema=1 {
+    name "Git"
+    description "Distributed version control system"
+    homepage "https://git-scm.com/"
+    command "git"
+
+    // The values of ~/.gitconfig, if there is one, win over those of the linked config
+    install package="git" apt="git"
+}

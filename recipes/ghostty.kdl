@@ -1,0 +1,11 @@
+/- kdl-version 2
+
+recipe id="ghostty" schema=1 {
+    name "Ghostty"
+    description "GPU-accelerated terminal emulator with a native interface"
+    homepage "https://ghostty.org/"
+
+    // No command: the cask adds none to PATH. The package is in Ubuntu since
+    // 26.04; without it, install Ghostty by hand, then use: zapp link ghostty
+    install package="ghostty" type="cask" apt="ghostty"
+}
