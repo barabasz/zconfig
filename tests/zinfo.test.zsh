@@ -324,6 +324,19 @@ out=$(ZSH_PLUGINS_DATA_DIR=$sandbox/plugins; typeset -gA ZPLUGINS_LOADED=(alpha 
 assert_ok _has "$out" "  plugins  2 loaded, not loaded: beta"$'\n'
 out=$(ZSH_PLUGINS_DATA_DIR=$sandbox/plugins; typeset -gA ZPLUGINS_LOADED=(alpha x beta y); zinfo 2>&1)
 assert_ok _has "$out" "  plugins  2 loaded"$'\n'
+# Versions are read only for the section that shows them
+get_git_version() {
+    print -r -- ${1:t} >> $sandbox/versions
+    REPLY=v1
+    [[ ${1:t} != beta ]]
+}
+: > $sandbox/versions
+out=$(ZSH_PLUGINS_DATA_DIR=$sandbox/plugins; typeset -gA ZPLUGINS_LOADED=(alpha x solo y); zinfo 2>&1)
+lines=(${(M)${(f)"$(cat $sandbox/versions)"}:#(alpha|beta|solo)})
+assert_eq "${lines[*]}" "" "zinfo: no versions of plugins in the summary"
+out=$(ZSH_PLUGINS_DATA_DIR=$sandbox/plugins; typeset -gA ZPLUGINS_LOADED=(alpha x solo y); zinfo -rp 2>&1)
+assert_eq "$out" $'[plugins]\nalpha: v1, loaded\nbeta: no version, not loaded\nsolo: file, loaded' "zinfo -rp: versions of plugins"
+source $REPO_DIR/lib/git.zsh
 # On a terminal, it starts with sysinfo and logininfo
 out=$(_zi_tty)
 assert_eq "${${(f)out}[1]%% *}" "This" "zinfo starts with sysinfo"

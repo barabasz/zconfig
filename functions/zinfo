@@ -12,9 +12,9 @@ local -A _fn=(
             same order. ${p}-r${x} gives plain ${c}key: value${x} lines for diff, of every
             section unless some are chosen. Only the data of zconfig is shown,
             never the whole environment, and paths under the home directory as ~."
-    [version]="1.2.2"
+    [version]="1.2.3"
     [created]="2026"
-    [modified]="2026-12-28"
+    [modified]="2026-12-29"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="See also: zcheck (health), zupdate -c (the current update state)."
@@ -321,14 +321,15 @@ _zinfo_user() {
     done
 }
 
-# The plugins as name|version|loaded (1 or 0), into the array plugin_rows of the caller
+# The plugins as name|kind|loaded (1 or 0), into the array plugin_rows of the caller
+# kind: repo for a clone, file for a standalone plugin. No versions here: git is slow,
+# and the summary does not show them
 # Usage: _zinfo_plugin_rows
 _zinfo_plugin_rows() {
-    local entry name value
+    local entry name
     for entry in ${ZSH_PLUGINS_DATA_DIR:+$ZSH_PLUGINS_DATA_DIR/*(N/)}; do
         name=${entry:t}
-        get_git_version $entry >/dev/null && value=$REPLY || value="no version"
-        is_plugin_loaded $name && plugin_rows+=("$name|$value|1") || plugin_rows+=("$name|$value|0")
+        is_plugin_loaded $name && plugin_rows+=("$name|repo|1") || plugin_rows+=("$name|repo|0")
     done
     # Standalone plugins are known only from the registry
     for name in ${(ko)ZPLUGINS_LOADED}; do
@@ -337,13 +338,17 @@ _zinfo_plugin_rows() {
 }
 
 _zinfo_plugins() {
-    local row
+    local row value
     local -a plugin_rows=() fields
     _zinfo_plugin_rows
     for row in $plugin_rows; do
         fields=("${(@s:|:)row}")
-        (( ${fields[3]} )) && fields[2]+=", loaded" || fields[2]+=", not loaded"
-        _zinfo_add ${fields[1]} ${fields[2]}
+        value=file
+        if [[ ${fields[2]} == repo ]]; then
+            get_git_version $ZSH_PLUGINS_DATA_DIR/${fields[1]} >/dev/null && value=$REPLY || value="no version"
+        fi
+        (( ${fields[3]} )) && value+=", loaded" || value+=", not loaded"
+        _zinfo_add ${fields[1]} $value
     done
     (( ${#plugin_rows} )) || _zinfo_add plugins none
 }
