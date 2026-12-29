@@ -247,7 +247,7 @@ The sections always come in the order of the table below, whatever the order of 
 | Locale | `LANG`, `LC_ALL`, and each `LC_*` that differs from `LANG`; with `-f`, several `LC_*` with one value take a single `LC_*` line that names the exceptions, while `-l` and `-r` keep one line each (`ZSH_LOCALE` is under Settings) |
 | Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link, or `(not created)`), `DOTSDIR` (with the target of a link, or `(missing)`), other directories with `(missing)`: `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |
 | Environment | `path` and `fpath`, one directory per line in their order, with `(missing)`, `(not a directory)` and `(duplicate)` marks; with `-f`, three or more unmarked directories of `fpath` in a row under the parent of the first, with subdirectories, take one line such as `/usr/share/zsh/functions/** (28 dirs)` (Debian splits the functions of zsh so; `/*` when there are no subdirectories), while `path`, whose order matters most, `-e` and `-r` list every directory; `SHLVL`; `tmux` and `ssh` (only `yes` or `no`, never the addresses of an ssh connection); `TMPDIR`; `umask`; `HOMEBREW_PREFIX` when System is not shown or has no such row (then `unset`) |
-| Settings | Every [configuration variable](../README.md#configuration-variables), with `(default: X)` after a value that differs from the default |
+| Settings | Every [configuration variable](USER.md#configuration-variables), with `(default: X)` after a value that differs from the default |
 | User configuration | The rows of [`zconfig status`](USER.md#managing-with-zconfig) |
 | Plugins | Each plugin with its version or commit, and whether it is loaded |
 | Options | The shell options that differ from the zsh defaults, as `setopt` lists them (an option that is on by default and now off as `no<name>`), sorted; those of the shell that runs `zinfo`, not its own local ones |
@@ -313,6 +313,34 @@ The first two lines show the icons of a [Nerd Font](https://www.nerdfonts.com) b
 - **`-r`** prints plain `key: value` lines, grouped in sections under headers such as `[system]`, without colors or other decoration, and numbers with a decimal point in every locale (otherwise they follow `LC_NUMERIC`, as in `zfiles` and `zconfig status`). A list such as `path` is a `path:` line followed by one indented line per directory, so that `diff` shows an added or removed directory as a single line. Use it to paste, or to compare two machines: `diff <(zinfo -r) other-machine.txt`, or one section of them: `diff <(zinfo -rs) other-system.txt`.
 - **On a terminal,** the summary and `-f` start with the summary of `sysinfo` and `logininfo` (as after a login with `ZSH_SYS_INFO` and `ZSH_LOGIN_INFO`); chosen sections do not, and end without a hint.
 - Without a terminal, e.g. in a pipe or redirected to a file, the output has no colors and no such summary even without `-r`, because the summary names the user, host and IP.
+
+## Troubleshooting
+
+### Shell Starts Slowly
+
+1. Run `zspeed` to benchmark startup time across shell modes
+2. Run `zfiles` to identify slow files (> 10ms is suspicious)
+3. Use `zwhat -i <command>` to inspect specific tools and their load cost
+4. Consider lazy loading heavy apps (see [EXAMPLES.md](EXAMPLES.md#lazy-loading-pattern))
+5. Check for unnecessary external commands — prefer zsh builtins
+
+### Function Not Found
+
+1. Run `zman` to list all available functions
+2. Run `zwhat <name>` to check if the command exists and where it's defined
+3. For `functions/`: verify the file exists and has correct permissions
+4. Reload the shell: `reload` or `exec zsh`
+
+### Changes Not Applied
+
+1. Run `reload` to restart the shell with the new configuration; after editing `zconfig.zsh`, open a new terminal instead (see [USER.md](USER.md#managing-with-zconfig))
+2. After editing `functions/` or `lib/`: `reload_zconfig` reloads them in the current shell
+   (`zupdate` does this automatically after pulling changes)
+
+### Check Installation
+
+Run `zcheck` to verify zconfig installation, the core tools (git, Homebrew, oh-my-posh), directory structure, and loaded components.
+`zinfo` shows the state of the installation, and for a bug report `zinfo -r` describes it as plain text ([Describing the Installation](#describing-the-installation)).
 
 ## Uninstalling
 

@@ -378,16 +378,16 @@ rm -rf $ZCONFDIR/apps
 out=$(LC_ALL=C _zc)
 assert_eq "$(_zc_row "$out" apps/)" " apps/ not created" "status: a directory not created"
 
-## Every setting in the table of README.md has its default read from inc/zconfig.zsh
+## Every setting in the table of docs/USER.md has its default read from inc/zconfig.zsh
 local row def
-local -a cols readme_rows=(${(M)${(f)"$(cat $REPO_DIR/README.md)"}:#\| \`ZSH_*})
+local -a cols doc_rows=(${(M)${(f)"$(cat $REPO_DIR/docs/USER.md)"}:#\| \`ZSH_*})
 local -A defaults=()
 get_zconfig_settings >/dev/null
 for row in $reply; do
     defaults[${row%%|*}]=${row#*|}
 done
-assert_eq "${#reply}" "${#readme_rows}" "get_zconfig_settings reads as many settings as README.md lists"
-for row in $readme_rows; do
+assert_eq "${#reply}" "${#doc_rows}" "get_zconfig_settings reads as many settings as docs/USER.md lists"
+for row in $doc_rows; do
     cols=("${(@s:|:)row}")
     name=${${${cols[2]## #}%% #}//\`/}
     def=${${${cols[3]## #}%% #}//\`/}

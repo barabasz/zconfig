@@ -71,7 +71,7 @@ A new file in `lib/`, `apps/` or `functions/` loads automatically: `source_zsh_d
 | File tracking | [docs/ZFILES.md](docs/ZFILES.md) |
 | Examples | [docs/EXAMPLES.md](docs/EXAMPLES.md) |
 | Installation, updating | [docs/INSTALL.md](docs/INSTALL.md) |
-| Configuration variables | [README.md](README.md#configuration-variables) |
+| Configuration variables | [docs/USER.md](docs/USER.md#configuration-variables) |
 
 Read the relevant file before working in that area, especially `ZSH.md` and `GUIDELINES.md` before writing code.
 

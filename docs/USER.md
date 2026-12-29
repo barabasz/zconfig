@@ -71,7 +71,7 @@ After the change, open a new terminal: `reload` would keep the old values of `zc
 
 | File | Loaded | Use it for |
 |------|--------|------------|
-| `zconfig.zsh` | Every shell, in `.zshenv`, before the defaults of `inc/zconfig.zsh` | [Configuration variables](../README.md#configuration-variables): `ZSH_*` |
+| `zconfig.zsh` | Every shell, in `.zshenv`, before the defaults of `inc/zconfig.zsh` | [Configuration variables](#configuration-variables): `ZSH_*` |
 | `zshenv.zsh` | Every shell, at the end of `.zshenv` | `export` and `path`, which scripts need too, e.g. `EDITOR` |
 | `zshrc.zsh` | Interactive shells, at the end of `.zshrc` | Aliases, `setopt`, `bindkey`, `hash -d`; they take precedence over zconfig's |
 | `zlogin.zsh` | Login shells, at the end of `.zlogin` | Actions after login |
@@ -121,9 +121,50 @@ An alias in `zshrc.zsh` replaces one of zconfig with the same name, and `unalias
 alias_if code vsc='code' # Visual Studio Code
 ```
 
+## Configuration Variables
+
+All configuration variables are defined in `inc/zconfig.zsh` with sensible defaults. Set your own values in [`zconfig.zsh`](#settings-files), or for one shell before it starts (e.g., `ZSH_DEBUG=0 zsh`).
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ZSH_DEBUG` | 1 | Enable debug messages |
+| `ZSH_ZFILE_DEBUG` | 0 | Enable file tracking debug messages |
+| `ZSH_LOGIN_INFO` | 0 | Show login info on startup |
+| `ZSH_SYS_INFO` | 0 | Show system info on startup |
+| `ZSH_AUTOCOMPILE` | 1 | Auto-compile `.zsh` to `.zwc` bytecode |
+| `ZSH_LOCALE` | `en_US.UTF-8` | Regional formats, see [Locale and Timezone](#locale-and-timezone) |
+| `ZSH_TIMEZONE` |  | Timezone of the system on Debian and Ubuntu; empty keeps the present one, see [Locale and Timezone](#locale-and-timezone) |
+| `ZSH_LOAD_LIB` | 1 | Load library files from `lib/` (also yours in `~/.config/zconfig`); `0` also turns off everything built on them: `functions/`, aliases, `apps/`, `plugins/` and auto-compilation |
+| `ZSH_LOAD_USER_FUNCS` | 1 | Load commands from `functions/` (also yours in `~/.config/zconfig`) |
+| `ZSH_LOAD_SHELL_FUNCS` | 1 | Autoload shell functions (zargs, zmv, etc.) |
+| `ZSH_LOAD_APPS` | 1 | Load app configurations from `apps/` (also yours in `~/.config/zconfig`) |
+| `ZSH_LOAD_PLUGINS` | 1 | Load plugins from `plugins/` |
+| `ZSH_PLUGINS_AUTOINSTALL` | 1 | Auto-install missing plugins |
+| `ZSH_LOAD_KEYS` | 1 | Load key bindings from `keys.zsh` |
+| `ZSH_LOAD_ALIASES` | 1 | Load aliases (listed by `zalias`) |
+| `ZSH_LOAD_COLORS` | 1 | Load colors from `colors.zsh` |
+| `ZSH_LOAD_COMPLETION` | 1 | Load completion config from `completion.zsh` |
+| `ZSH_LOAD_HASHDIRS` | 1 | Load directory hashes from `hashdirs.zsh` |
+| `ZSH_LOAD_OPTIONS` | 1 | Load shell options from `options.zsh` |
+
+`EDITOR` and `VISUAL` are chosen from the installed programs: the first of `nvim`, `vim`, `nano`, `vi`, and VS Code as `VISUAL` outside SSH sessions. To use another editor, export these variables in `zshenv.zsh`.
+
+Examples:
+
+```zsh
+# Minimal shell (no apps, no plugins)
+ZSH_LOAD_APPS=0 ZSH_LOAD_PLUGINS=0 zsh
+
+# Debug a plugin issue
+ZSH_LOAD_PLUGINS=0 zsh
+
+# Quiet mode (no debug output)
+ZSH_DEBUG=0 zsh
+```
+
 ## Extensions
 
-Each directory is loaded right after the matching directory of zconfig, and follows the same flags (see [README.md](../README.md#configuration-variables)):
+Each directory is loaded right after the matching directory of zconfig, and follows the same flags (see [Configuration Variables](#configuration-variables)):
 
 | Directory | Loaded | Flags |
 |-----------|--------|-------|

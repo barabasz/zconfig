@@ -1,169 +1,182 @@
-# zconfig
+<h1 align="center">zconfig</h1>
 
-**zconfig** is a modern, modular, and performance-optimized Zsh framework architected for maintainability and near-instant startup. It eschews the overhead of bloated frameworks in favor of a lightweight, custom-tailored architecture that prioritizes speed without sacrificing power.
+<p align="center">
+  A complete Zsh environment for macOS and Debian-based Linux:<br>
+  one command to install it, the same shell on every machine.
+</p>
 
-Its purpose is simple: to set up a complete Zsh working environment on a new machine in minutes, and to keep commands and workflow identical across all machines you use.
+<p align="center">
+  <a href="https://github.com/barabasz/zconfig/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/barabasz/zconfig/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/barabasz/zconfig/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/barabasz/zconfig"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/barabasz/zconfig"></a>
+</p>
 
-Whether you are a Zsh power user or just taking your first steps in the terminal, zconfig is built for you. It provides beginners with a stable, "batteries-included" environment out of the box, while offering veterans the modular flexibility needed to deeply customize and refine their workflow.
+<p align="center">
+  <a href="#installation">Installation</a> ·
+  <a href="#what-you-get">What you get</a> ·
+  <a href="#your-applications-and-dotfiles">Applications and dotfiles</a> ·
+  <a href="#commands">Commands</a> ·
+  <a href="#documentation">Documentation</a>
+</p>
+
+<p align="center">
+  <img src="zconfig.png" width="720" alt="zapp shows what it would install and link; below, the prompt and the fuzzy completion menu of git">
+</p>
 
 ## Installation
 
-```
+```bash
 /bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
 ```
 
-👉 For detailed installation instructions, see [INSTALL.md](docs/INSTALL.md).
+You need `curl` and a terminal with a [Nerd Font](https://www.nerdfonts.com/).
 
-![zconfig](zconfig.png)
+The installer sets up a whole machine, not only the shell: it updates the system packages on Linux, installs Homebrew and a set of command-line tools (`bat`, `eza`, `fzf`, `gh`, `yazi`, `zoxide` and others), and makes zsh your default shell. It asks its questions at the start, then works on its own. [INSTALL.md](docs/INSTALL.md) lists every step. If you want only the shell, without the rest, [install it by hand](docs/INSTALL.md#manual-installation): a clone and one link.
 
-## Key Technical Pillars
+## What You Get
 
-- **Modular Architecture:** The configuration is organized into specialized files and directories with a strict separation of concerns, making it easy to navigate, debug, and extend.
-- **Robust Function Framework**: Includes `fn.zsh`, a dedicated library for building professional Zsh functions. It provides standardized metadata handling, automated help generation, robust option parsing, and strict argument validation/type checking.
-- **Automatic Bytecode Compilation:** To ensure maximum responsiveness, `zconfig` automatically handles `zcompile` for all configuration scripts, leveraging `.zwc` files for faster execution.
-- **Modern Prompt Engine:** Leverages [oh-my-posh](https://ohmyposh.dev/) as its prompt engine for a highly customizable, themeable, and cross-shell experience. Like git and Homebrew, it is part of the core: the installer installs it with Homebrew.
-- **Advanced Syntax Highlighting:** Integrates [F-Sy-H](https://github.com/z-shell/F-Sy-H) (Fast-Syntax-Highlighting), providing a more feature-rich and performant alternative to standard highlighting plugins.
-- **Lightweight Plugin System:** Built with zero Oh-My-Zsh dependencies, it features a streamlined management system to add and update plugins without sacrificing performance.
-- **Intelligent Completions:** Combines [zsh-autosuggestions](https://github.com/zsh-users/zsh-autosuggestions) for fluid, fish-like command suggestions with [fzf-tab](https://github.com/Aloxaf/fzf-tab) to replace the standard completion menu with a high-performance fuzzy-search interface.
-- **File Tracking System:** Includes the `zfiles` command to track all sourced files with their respective load times and status, making it easy to identify bottlenecks and optimize startup performance.
+**A shell that is ready to use**
 
-## Documentation
+- Suggestions from your history as you type, and syntax highlighting of the command line
+- Fuzzy search in the completion menu, the history and files
+- A prompt with the directory and the state of git, drawn by [Oh My Posh](https://ohmyposh.dev/)
+- `cd` that remembers your directories, `ls` with icons and `cat` with colors, while scripts and pipes still get the real `ls` and `cat`
 
-| File | Description |
-|------|-------------|
-| [EXAMPLES.md](docs/EXAMPLES.md) | Examples and use cases |
-| [FN.md](docs/FN.md) | Function library for building standardized functions |
-| [GUIDELINES.md](docs/GUIDELINES.md) | Development guidelines |
-| [INSTALL.md](docs/INSTALL.md) | Installation instructions |
-| [NAMING.md](docs/NAMING.md) | Naming conventions |
-| [STRUCTURE.md](docs/STRUCTURE.md) | Directory structure |
-| [USER.md](docs/USER.md) | Your settings and extensions (`~/.config/zconfig`) |
-| [ZAPP.md](docs/ZAPP.md) | Application recipes (`zapp`) |
-| [ZFILES.md](docs/ZFILES.md) | File tracking system |
-| [ZSH.md](docs/ZSH.md) | Zsh coding style |
+**Your applications and settings on every machine**
 
-## Philosophy
+- `zapp` installs applications and links their configuration, from one short recipe each
+- `zdotfiles` connects your dotfiles repository, and `zupdate` keeps it up to date
 
-1. **Performance First** - Track loading times, lazy load heavy apps, minimize startup
-2. **Modularity** - Each component in separate file with single responsibility
-3. **Zsh-Native** - No bash compatibility, use zsh-specific features exclusively
-4. **Explicit Over Implicit** - Clear naming conventions, documented behavior
+**A clean home directory**
 
-## Components
+- One link, `~/.zshenv`, is the only zconfig file directly in your home directory
+- Your settings are in `~/.config/zconfig`, apart from the code, so an update never overwrites them
 
-| Location | Purpose | Details |
-|----------|---------|---------|
-| `.zshenv`, `.zshrc`, ... | Startup files | [STRUCTURE.md](docs/STRUCTURE.md#startup-order) |
-| `inc/` | Core configuration modules, one concern per file | [STRUCTURE.md](docs/STRUCTURE.md) |
-| `lib/` | Helper function library | `zman` |
-| `functions/` | Autoloaded user commands | `zman`, [FN.md](docs/FN.md) |
-| `apps/` | Integrations with external tools | [GUIDELINES.md](docs/GUIDELINES.md#app-integrations-apps) |
-| `recipes/` | Application recipes for `zapp` | [ZAPP.md](docs/ZAPP.md) |
-| `plugins/` | Lightweight plugin system, without Oh-My-Zsh | [GUIDELINES.md](docs/GUIDELINES.md#plugins-plugins) |
-| `~/.config/zconfig/` | Your settings and extensions, outside the repository | [USER.md](docs/USER.md) |
+**Speed you can check**
 
-## Configuration Variables
+- An interactive shell starts in under 100 ms on current hardware, with all plugins
+- `zspeed` measures it on yours, and `zfiles` shows the load time of every file
 
-All configuration variables are defined in `inc/zconfig.zsh` with sensible defaults. Set your own values in `~/.config/zconfig/zconfig.zsh` (see [USER.md](docs/USER.md)), or for one shell before it starts (e.g., `ZSH_DEBUG=0 zsh`).
+**Tools for writing your own commands**
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `ZSH_DEBUG` | 1 | Enable debug messages |
-| `ZSH_ZFILE_DEBUG` | 0 | Enable file tracking debug messages |
-| `ZSH_LOGIN_INFO` | 0 | Show login info on startup |
-| `ZSH_SYS_INFO` | 0 | Show system info on startup |
-| `ZSH_AUTOCOMPILE` | 1 | Auto-compile `.zsh` to `.zwc` bytecode |
-| `ZSH_LOCALE` | `en_US.UTF-8` | Regional formats, see [USER.md](docs/USER.md#locale-and-timezone) |
-| `ZSH_TIMEZONE` |  | Timezone of the system on Debian and Ubuntu; empty keeps the present one, see [USER.md](docs/USER.md#locale-and-timezone) |
-| `ZSH_LOAD_LIB` | 1 | Load library files from `lib/` (also yours in `~/.config/zconfig`); `0` also turns off everything built on them: `functions/`, aliases, `apps/`, `plugins/` and auto-compilation |
-| `ZSH_LOAD_USER_FUNCS` | 1 | Load commands from `functions/` (also yours in `~/.config/zconfig`) |
-| `ZSH_LOAD_SHELL_FUNCS` | 1 | Autoload shell functions (zargs, zmv, etc.) |
-| `ZSH_LOAD_APPS` | 1 | Load app configurations from `apps/` (also yours in `~/.config/zconfig`) |
-| `ZSH_LOAD_PLUGINS` | 1 | Load plugins from `plugins/` |
-| `ZSH_PLUGINS_AUTOINSTALL` | 1 | Auto-install missing plugins |
-| `ZSH_LOAD_KEYS` | 1 | Load key bindings from `keys.zsh` |
-| `ZSH_LOAD_ALIASES` | 1 | Load aliases (listed by `zalias`) |
-| `ZSH_LOAD_COLORS` | 1 | Load colors from `colors.zsh` |
-| `ZSH_LOAD_COMPLETION` | 1 | Load completion config from `completion.zsh` |
-| `ZSH_LOAD_HASHDIRS` | 1 | Load directory hashes from `hashdirs.zsh` |
-| `ZSH_LOAD_OPTIONS` | 1 | Load shell options from `options.zsh` |
+- [`fn.zsh`](docs/FN.md) turns a short declaration into a command with `--help`, options, and checked arguments
+- Hundreds of helper functions for strings, dates, files, networks and more; `zman` lists them
 
-`EDITOR` and `VISUAL` are chosen from the installed programs: the first of `nvim`, `vim`, `nano`, `vi`, and VS Code as `VISUAL` outside SSH sessions. To use another editor, export these variables in `~/.config/zconfig/zshenv.zsh`.
+## Your Applications and Dotfiles
 
-**Examples:**
+A new machine, from an empty system to your own tools with your own settings:
+
 ```zsh
-# Minimal shell (no apps, no plugins)
-ZSH_LOAD_APPS=0 ZSH_LOAD_PLUGINS=0 zsh
+# 1. Install zconfig
+/bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
 
-# Debug a plugin issue
-ZSH_LOAD_PLUGINS=0 zsh
+# 2. Connect your dotfiles: any repository with one directory per program, as in ~/.config
+zdotfiles owner/repo
 
-# Quiet mode (no debug output)
-ZSH_DEBUG=0 zsh
+# 3. Add the applications you want
+zapp install nvim
 ```
 
-## Bytecode Compilation
+Step 2 is optional: zconfig works without a dotfiles repository. With one, it links your zconfig settings and the configuration of the tools that the installer has just installed.
 
-Zsh files are automatically compiled to `.zwc` bytecode for faster loading (~10% speedup). See [GUIDELINES.md](docs/GUIDELINES.md#bytecode-compilation).
+`zapp` reads recipes. This one installs Midnight Commander with Homebrew on macOS and with `apt` on Linux, and links `~/.config/mc` to your dotfiles, together with the skins, which belong elsewhere:
 
-## Best Practices
+```kdl
+recipe id="mc" schema=1 {
+    name "Midnight Commander"
+    command "mc"
 
-See [GUIDELINES.md](docs/GUIDELINES.md) for project rules, file types, and performance tips, and [ZSH.md](docs/ZSH.md) for coding style.
+    install package="midnight-commander" apt="mc"
 
-## Troubleshooting
+    config {
+        link source="mc/skins" target="$XDG_DATA_HOME/mc/skins"
+    }
+}
+```
 
-### Shell Starts Slowly
+```zsh
+zapp list                  # What is available
+zapp --test install mc     # What would be done, without doing it
+zapp install mc            # Install and link
+zapp status                # What is installed and linked on this machine
+```
 
-1. Run `zspeed` to benchmark startup time across shell modes
-2. Run `zfiles` to identify slow files (> 10ms is suspicious)
-3. Use `zwhat -i <command>` to inspect specific tools and their load cost
-4. Consider lazy loading heavy apps (see [EXAMPLES.md](docs/EXAMPLES.md#lazy-loading-pattern))
-5. Check for unnecessary external commands — prefer zsh builtins
+If something is missing, `zconfig recipe <name>` starts a recipe of your own. The format is described in [ZAPP.md](docs/ZAPP.md).
 
-### Function Not Found
+## Everyday Use
 
-1. Run `zman` to list all available functions
-2. Run `zwhat <name>` to check if the command exists and where it's defined
-3. For `functions/`: verify the file exists and has correct permissions
-4. Reload the shell: `reload` or `exec zsh`
+| Press or type | To |
+|---------------|----|
+| <kbd>Ctrl</kbd>+<kbd>Space</kbd> | Accept the whole suggestion; <kbd>Ctrl</kbd>+<kbd>→</kbd> accepts one word |
+| <kbd>Tab</kbd> | Search in the completions |
+| <kbd>↑</kbd> <kbd>↓</kbd> | Go through the history entries that contain what you have typed |
+| <kbd>Ctrl</kbd>+<kbd>R</kbd> | Search the whole history |
+| <kbd>Esc</kbd> <kbd>Esc</kbd> | Add `sudo` to the command, or to the previous one if the line is empty |
+| `cd proj` | Go to the directory you use most that matches `proj` |
+| `extract file.tar.gz` | Unpack an archive, whatever its format |
+| `zget` | Download the URL from the clipboard |
+| `zwhat <command>` | See what a command is, its version and where it comes from |
+| `zgit status` | See the state of all your repositories at once |
+| `sslinfo`, `ttfb`, `mdig`, `myip` | Check a certificate, the response time of a server, DNS, your IP addresses |
 
-### Changes Not Applied
+`zalias` lists the aliases.
 
-1. Run `reload` to restart the shell with the new configuration; after editing `zconfig.zsh`, open a new terminal instead (see [USER.md](docs/USER.md#managing-with-zconfig))
-2. After editing `functions/` or `lib/`: `reload_zconfig` reloads them in the current shell
-   (`zupdate` does this automatically after pulling changes)
+## Making It Yours
 
-### Check Installation
+```zsh
+zconfig init               # Create your settings files, with short instructions inside
+zconfig rc                 # Edit your aliases, options and key bindings
+zconfig function <name>    # Write a command of your own
+zconfig                    # Show your files, and whether each one has loaded
+```
 
-Run `zcheck` to verify zconfig installation, the core tools (git, Homebrew, oh-my-posh), directory structure, and loaded components.
-`zinfo` shows the state of the installation, and for a bug report `zinfo -r` describes it as plain text ([INSTALL.md](docs/INSTALL.md#describing-the-installation)).
+Your `zshrc.zsh` loads last, so your aliases and key bindings win. The parts of zconfig (plugins, aliases, keys, integrations and others) can be turned off with [configuration variables](docs/USER.md#configuration-variables), also for a single shell:
 
-## References
+```zsh
+ZSH_LOAD_PLUGINS=0 zsh
+```
 
-### zconfig Tools
+[USER.md](docs/USER.md) describes all the files and settings.
 
-The most important commands; `zman` lists all of them.
+## Commands
+
+`zhelp` shows this list in the terminal, and every command has `--help`.
 
 | Command | Description |
 |---------|-------------|
-| `zhelp` | Display helpful commands of zconfig |
-| `zdoc` | Browse and view documentation files |
-| `zman` | List all functions from `lib/` and `functions/` |
-| `zalias` | List aliases, zconfig's and yours, with what they need |
-| `zapp` | Install applications and link their configuration |
-| `zdotfiles` | Clone your dotfiles repository, and link your zconfig settings and the configuration of the installed tools from it ([INSTALL.md](docs/INSTALL.md#dotfiles-repository)) |
-| `zgit` | Git wrapper for bulk operations on repositories |
-| `zwhat` | Display version, path, and description of any command |
-| `zinfo` | Show the state of the zconfig installation ([INSTALL.md](docs/INSTALL.md#describing-the-installation)) |
-| `zfiles` | Show loaded shell files with status and load time |
-| `zspeed` | Measure zsh startup performance |
-| `zcheck` | Check zconfig installation and configuration |
-| `zconfig` | Manage your settings and extensions in `~/.config/zconfig`, link them to your dotfiles ([USER.md](docs/USER.md#managing-with-zconfig)) |
-| `zupdate` | Update zconfig, your dotfiles, plugins, and system packages, or only check for updates ([INSTALL.md](docs/INSTALL.md#updating)) |
+| `zapp` | Install applications and link their configuration ([ZAPP.md](docs/ZAPP.md)) |
+| `zdotfiles` | Connect your dotfiles repository ([INSTALL.md](docs/INSTALL.md#dotfiles-repository)) |
+| `zconfig` | Manage your settings and extensions ([USER.md](docs/USER.md#managing-with-zconfig)) |
+| `zupdate` | Update zconfig, dotfiles, plugins and system packages, or only check for updates ([INSTALL.md](docs/INSTALL.md#updating)) |
+| `zcheck` | Check the installation and report problems |
+| `zinfo` | Show the state of the installation, also as plain text for a bug report ([INSTALL.md](docs/INSTALL.md#describing-the-installation)) |
+| `zman`, `zalias` | List all functions, all aliases |
+| `zdoc` | Read this documentation in the terminal |
+| `zwhat`, `zwhere` | Describe a command, find where it is defined |
+| `zfiles`, `zspeed` | Show the load time of each file, measure the startup |
+| `zgit` | Fetch, pull and push many repositories at once |
 
-### Zsh Documentation
+## Is It for You?
 
-- `man zshall` — complete zsh manual
-- `man zshexpn` — parameter expansion
-- `man zshbuiltins` — builtin commands
-- `man zshcompsys` — completion system
+zconfig is a finished environment with its own opinions, not a plugin manager. It is a good choice if you use several machines, or if you want a good shell without assembling one. It is not if you need bash compatibility, use Linux from outside the Debian family, or prefer to choose every part of the configuration yourself: then a plugin manager such as [antidote](https://github.com/mattmc3/antidote) fits better.
+
+## Documentation
+
+| | |
+|-|-|
+| **Using zconfig** | |
+| [INSTALL.md](docs/INSTALL.md) | Installing, dotfiles, updating, [troubleshooting](docs/INSTALL.md#troubleshooting), uninstalling |
+| [USER.md](docs/USER.md) | Your settings, configuration variables and extensions |
+| [ZAPP.md](docs/ZAPP.md) | Applications and the format of recipes |
+| **Extending and developing** | |
+| [EXAMPLES.md](docs/EXAMPLES.md) | Common patterns with code |
+| [FN.md](docs/FN.md) | Writing commands with `fn.zsh` |
+| [STRUCTURE.md](docs/STRUCTURE.md) | Directories and the startup order |
+| [ZFILES.md](docs/ZFILES.md) | Tracking of loaded files |
+| [GUIDELINES.md](docs/GUIDELINES.md) | Rules of the project, tests |
+| [ZSH.md](docs/ZSH.md) | Coding style |
+| [NAMING.md](docs/NAMING.md) | Naming conventions |
+
+## License
+
+[MIT](LICENSE)

@@ -127,7 +127,7 @@ On macOS, `SHELL_SESSIONS_DISABLE=1` (in `inc/env.zsh`) stops Terminal from keep
 8. Auto-compilation of changed files
 9. The user's `zshrc.zsh`
 
-The files and directories of the user are in `$ZCONFDIR`, and all of them are optional ([USER.md](USER.md)). Most steps can be turned off with `ZSH_LOAD_*` variables (see [README.md](../README.md#configuration-variables)); they turn off the matching directories of the user too.
+The files and directories of the user are in `$ZCONFDIR`, and all of them are optional ([USER.md](USER.md)). Most steps can be turned off with `ZSH_LOAD_*` variables (see [USER.md](USER.md#configuration-variables)); they turn off the matching directories of the user too.
 
 ## Loading Mechanisms
 

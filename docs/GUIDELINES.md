@@ -213,7 +213,7 @@ Each file in `lib/` has its tests in `tests/<name>.test.zsh`, or in the file of 
 
 ## Debugging
 
-Configuration variables can disable parts of the shell, which helps to isolate a problem (see [README.md](../README.md#configuration-variables)).
+Configuration variables can disable parts of the shell, which helps to isolate a problem (see [USER.md](USER.md#configuration-variables)).
 
 ```zsh
 # Show the load time of each file
