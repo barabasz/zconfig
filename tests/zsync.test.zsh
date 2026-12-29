@@ -167,6 +167,9 @@ assert_eq "${out##*$'\n'}" "rc=0" "nothing waits"
 assert_ok _has "$out" "zconfig is already up to date"
 assert_fail _has "${(L)out}" dotfiles
 print two > $work/mc/ini; _dz_push second
+# Only what is known here: zupdate does not connect to the remote of the dotfiles
+assert_fail _has "$(_du)" "Dotfiles:"
+git -C $dots fetch -q
 head=$(_dz_state)
 out=$(_du)
 assert_eq "${out##*$'\n'}" "rc=0" "a notice is no error"
@@ -184,13 +187,6 @@ out=$(_du -c -r)
 assert_eq "${out##*$'\n'}" "rc=0" "zupdate -cr: only zconfig"
 assert_fail _has "${(L)out}" dotfiles
 assert_eq "$(_dz_state)" "$head" "zupdate changes no dotfiles"
-# An unreachable remote is no error of zupdate
-git -C $dots remote set-url origin $sandbox/gone.git
-out=$(_du)
-assert_eq "${out##*$'\n'}" "rc=0" "a notice without the remote"
-assert_fail _has "$out" "Dotfiles:"
-git -C $dots remote set-url origin $remote
-
 ## Download
 out=$(_dz -c)
 assert_eq "${out##*$'\n'}" "rc=1" "check: an update"

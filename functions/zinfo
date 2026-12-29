@@ -12,9 +12,9 @@ local -A _fn=(
             same order. ${p}-r${x} gives plain ${c}key: value${x} lines for diff, of every
             section unless some are chosen. Only the data of zconfig is shown,
             never the whole environment, and paths under the home directory as ~."
-    [version]="1.2.3"
+    [version]="1.2.4"
     [created]="2026"
-    [modified]="2026-12-29"
+    [modified]="2026-12-30"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="See also: zcheck (health), zupdate -c (the current update state)."
@@ -126,6 +126,24 @@ _zinfo_dirs() {
 
 ## Sections: each adds its rows with _zinfo_add
 
+# How often an automatic check runs, and when it, or a command, last succeeded
+# Usage: _zinfo_autocheck <name of the check>
+# Sets: REPLY
+_zinfo_autocheck() {
+    local value when
+    local -A state
+    _autocheck_interval $1
+    (( REPLY )) && value="every $REPLY h" || value=off
+    _autocheck_read $1
+    if (( state[last_success] )); then
+        strftime -s when "%Y-%m-%d %H:%M" ${state[last_success]}
+        value+=", last $when"
+    else
+        value+=", never checked"
+    fi
+    REPLY=$value
+}
+
 _zinfo_zconfig() {
     local zdir=${ZDOTDIR:A} value when
     if get_git_version $zdir >/dev/null; then
@@ -151,6 +169,10 @@ _zinfo_zconfig() {
         value+=", never fetched"
     fi
     _zinfo_add update $value
+    _zinfo_autocheck zconfig
+    value=$REPLY
+    _autocheck_repo dotfiles && _zinfo_autocheck dotfiles && value+="; dotfiles: $REPLY"
+    _zinfo_add check $value
     if get_startup_time >/dev/null; then
         printf -v value "%.2f ms" $REPLY
     else

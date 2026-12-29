@@ -41,6 +41,10 @@ export ZSH_ZFILE_DEBUG=${ZSH_ZFILE_DEBUG:-0}                 # Print load time o
 export ZSH_LOGIN_INFO=${ZSH_LOGIN_INFO:-0}                   # Print login info on login shells
 export ZSH_SYS_INFO=${ZSH_SYS_INFO:-0}                       # Print system info on login shells
 
+## Automatic check for updates: hours between two checks, 0 = never (see lib/autocheck.zsh)
+export ZSH_UPDATE_CHECK_INTERVAL=${ZSH_UPDATE_CHECK_INTERVAL:-24}     # New commits of zconfig
+export ZSH_DOTFILES_CHECK_INTERVAL=${ZSH_DOTFILES_CHECK_INTERVAL:-24} # Your dotfiles, both sides
+
 ## Tool settings
 export ZDOC_MAX_WIDTH=${ZDOC_MAX_WIDTH:-120}                 # Max line width for zdoc viewer
 export ZDOC_MIN_WIDTH=${ZDOC_MIN_WIDTH:-60}                  # Min line width for zdoc viewer

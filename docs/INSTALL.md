@@ -130,7 +130,8 @@ A program whose whole folder is linked writes its files straight to the reposito
 
 Two commands keep a machine up to date: `zupdate` for zconfig and programs, which only come from outside, and
 [`zsync`](#synchronizing-dotfiles) for your [dotfiles](#dotfiles-repository), which also go back to your repository.
-Each says in one line when something waits for the other one.
+Each says in one line when something waits for the other one, as far as the last download or
+[check](#automatic-check) knows.
 
 ```zsh
 zupdate       # Update zconfig
@@ -232,6 +233,31 @@ Homebrew and apt are checked against the package lists of their last update
 (`brew update`, `apt update`), without `sudo`: apt lists older than 24 hours do not
 confirm anything, and the output suggests `sudo apt update`.
 
+### Automatic Check
+
+Once a day zconfig checks by itself whether something waits for `zupdate` or `zsync`. It only checks:
+nothing is ever updated, committed or pushed without a command. The check runs in the background, so
+it does not slow down the start of the shell, and the next new shell says in one line what it found:
+
+```
+zconfig: 3 new commits (zupdate) · dotfiles: 1 new commit, 2 files not committed (zsync)
+```
+
+The line appears once for each check, in one terminal only, and leaves out what you have done in the
+meantime. A check that fails, for example without a network, says nothing and is repeated after an hour.
+`zupdate` and `zsync` count as a check of what they download. `zinfo` shows when the last one succeeded.
+
+For the check, `git fetch` connects to the server of the zconfig repository (GitHub) and to that of your
+dotfiles, if you have them, with the access that `git` already has: it never asks for a password. To change
+how often it runs, or to turn it off, set the number of hours in your [`zconfig.zsh`](USER.md#settings-files):
+
+```zsh
+ZSH_UPDATE_CHECK_INTERVAL=${ZSH_UPDATE_CHECK_INTERVAL:-0}         # 0 = never
+ZSH_DOTFILES_CHECK_INTERVAL=${ZSH_DOTFILES_CHECK_INTERVAL:-168}   # Once a week
+```
+
+It needs a prompt, so scripts, `zsh -c` and `zsh -ic` never start it.
+
 ## Describing the Installation
 
 `zinfo` shows what is useful to know about this installation, for example to paste into a bug report or to an AI assistant. Without options it is a summary; the options choose what else to show:
@@ -247,7 +273,7 @@ The sections always come in the order of the table below, whatever the order of 
 
 | Section | Contents |
 |---------|----------|
-| zconfig | Version, commit, date, branch, the update state from the last fetch with its time (before any fetch, the time of the clone; `never fetched` if neither is known), and the startup time of this shell: the total of `zfiles`, the sum of the startup files (`.zshenv`, `.zshrc`, ...), which include the files they source |
+| zconfig | Version, commit, date, branch, the update state from the last fetch with its time (before any fetch, the time of the clone; `never fetched` if neither is known), how often the [automatic check](#automatic-check) runs and when it last succeeded (`check`), and the startup time of this shell: the total of `zfiles`, the sum of the startup files (`.zshenv`, `.zshrc`, ...), which include the files they source |
 | System | System and its version, kernel, architecture (named as in `sysinfo`, e.g. `x64`), the timezone of the system (whatever `TZ` says; `ZSH_TIMEZONE` is under Settings), zsh, `SHELL`, `TERM`, the terminal program, login and interactive shell, `EDITOR`, `VISUAL`, Homebrew with its prefix, oh-my-posh |
 | Locale | `LANG`, `LC_ALL`, and each `LC_*` that differs from `LANG`; with `-f`, several `LC_*` with one value take a single `LC_*` line that names the exceptions, while `-l` and `-r` keep one line each (`ZSH_LOCALE` is under Settings) |
 | Directories | `ZDOTDIR`, `ZCONFDIR` (with the target of a link, or `(not created)`), `DOTSDIR` (with the target of a link, or `(missing)`), other directories with `(missing)`: `XDG_*`, `ZSH_STATE_DIR`, `ZSH_CACHE_DIR`, `ZSH_PLUGINS_DATA_DIR`, `HISTFILE` |

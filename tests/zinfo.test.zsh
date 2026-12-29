@@ -309,7 +309,7 @@ out=$(zinfo 2>&1)
 assert_eq "$status" 0 "zinfo succeeds"
 assert_eq "$(_zi_sections "$out")" "zconfig|zinfo -f for everything, zcheck for health." "zinfo: only the zconfig section, then the hint"
 lines=(${${(M)${(f)out}:#  [a-z]*}##  })
-assert_eq "${(j: :)${(@)lines%% *}}" "version date commit branch update startup user plugins" "zinfo: the rows of the summary"
+assert_eq "${(j: :)${(@)lines%% *}}" "version date commit branch update check startup user plugins" "zinfo: the rows of the summary"
 # Not tracked here, so not loaded: named, as plugins not loaded are
 assert_ok _has "$out" "  user     0 files and 0 directories loaded, not loaded: zshrc.zsh"$'\n'
 assert_ok _has "$out" "  plugins  none"$'\n'

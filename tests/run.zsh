@@ -70,6 +70,8 @@ _tests_load_lib() {
     export DOTSDIR=/nonexistent/dotfiles
     # Nor the real Python environment, which zupdate would rebuild
     export VENVDIR=/nonexistent/venv
+    # Nor the real history of update checks (an inaccessible place: nothing is written)
+    export ZSH_STATE_DIR=/nonexistent/state
     # Color variables used by print.zsh are empty, so output is plain text;
     # explicit assignment, because a bare typeset keeps values inherited from
     # the environment (inc/colors.zsh exports them)

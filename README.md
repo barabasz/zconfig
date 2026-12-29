@@ -52,6 +52,7 @@ You need `curl` and a terminal with a [Nerd Font](https://www.nerdfonts.com/). T
 
 - `zapp` installs applications and links their configuration, from one short recipe each
 - `zdotfiles` connects your dotfiles repository, and `zsync` keeps it the same on every machine
+- Once a day, a new shell says in one line when an update or your dotfiles wait ([how it works, and how to turn it off](docs/INSTALL.md#automatic-check))
 
 **A clean home directory**
 

@@ -134,6 +134,8 @@ All configuration variables are defined in `inc/zconfig.zsh` with sensible defau
 | `ZSH_AUTOCOMPILE` | 1 | Auto-compile `.zsh` to `.zwc` bytecode |
 | `ZSH_LOCALE` | `en_US.UTF-8` | Regional formats, see [Locale and Timezone](#locale-and-timezone) |
 | `ZSH_TIMEZONE` |  | Timezone of the system on Debian and Ubuntu; empty keeps the present one, see [Locale and Timezone](#locale-and-timezone) |
+| `ZSH_UPDATE_CHECK_INTERVAL` | 24 | Hours between two [automatic checks](INSTALL.md#automatic-check) for new commits of zconfig; `0` turns them off |
+| `ZSH_DOTFILES_CHECK_INTERVAL` | 24 | The same for your dotfiles |
 | `ZSH_LOAD_LIB` | 1 | Load library files from `lib/` (also yours in `~/.config/zconfig`); `0` also turns off everything built on them: `functions/`, aliases, `apps/`, `plugins/` and auto-compilation |
 | `ZSH_LOAD_USER_FUNCS` | 1 | Load commands from `functions/` (also yours in `~/.config/zconfig`) |
 | `ZSH_LOAD_SHELL_FUNCS` | 1 | Autoload shell functions (zargs, zmv, etc.) |

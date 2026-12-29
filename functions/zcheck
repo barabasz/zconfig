@@ -13,9 +13,9 @@ local -A _fn=(
 
             By default shows section summaries with errors and warnings.
             Use -v/--verbose for detailed per-item output."
-    [version]="0.6.1"
+    [version]="0.6.2"
     [created]="2026-02-08"
-    [modified]="2026-12-29"
+    [modified]="2026-12-30"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -221,6 +221,15 @@ else
     printi "No user configuration ($REPLY does not exist)"
     printi "Create it with ${g}zconfig init${x} (see ${g}zdoc user${x})"
 fi
+fi
+
+# Settings of the automatic check for updates
+if (( show_all )); then
+    local _check
+    for _check in zconfig:ZSH_UPDATE_CHECK_INTERVAL dotfiles:ZSH_DOTFILES_CHECK_INTERVAL; do
+        _autocheck_interval ${_check%:*} ||
+            _warn "${_check#*:} is not a number of hours: $REPLY is used"
+    done
 fi
 
 # The timezone and locale of the settings; zsync and zconfig put them in place

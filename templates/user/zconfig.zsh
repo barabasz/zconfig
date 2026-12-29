@@ -8,3 +8,7 @@
 # Regional formats, and the timezone of the system (set on Debian/Ubuntu only)
 # ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}
 # ZSH_TIMEZONE=${ZSH_TIMEZONE:-Europe/Berlin}
+
+# Hours between two automatic checks for updates (0 = never)
+# ZSH_UPDATE_CHECK_INTERVAL=${ZSH_UPDATE_CHECK_INTERVAL:-0}
+# ZSH_DOTFILES_CHECK_INTERVAL=${ZSH_DOTFILES_CHECK_INTERVAL:-0}

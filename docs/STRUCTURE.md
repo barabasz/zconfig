@@ -44,6 +44,7 @@ $ZDOTDIR/
 │   ├── apps.zsh            # Package-manager helpers for zapp, Python environment
 │   ├── archive.zsh         # Archive extraction/compression
 │   ├── arrays.zsh          # Array utilities
+│   ├── autocheck.zsh       # The automatic check for updates, before the first prompt
 │   ├── clipboard.zsh       # Clipboard operations
 │   ├── cmdinfo.zsh         # Command information (zwhat, zwhere, zver)
 │   ├── compile.zsh         # Bytecode compilation
@@ -95,7 +96,7 @@ Code, user configuration, data, state and cache are kept apart, following the [X
 | `~/.config/zconfig` | `ZCONFDIR` | Settings and extensions of the user ([USER.md](USER.md)) | The user, also with the `zconfig` and `zdotfiles` commands; the installer only moves or removes it at the user's wish |
 | `~/.dotfiles` | `DOTSDIR` | Optional: the [dotfiles repository](INSTALL.md#dotfiles-repository), or a link to it; `~dots` for short | `zdotfiles`, `zsync`, `zupdate -a` |
 | `~/.local/share/zsh/plugins` | `ZSH_PLUGINS_DATA_DIR` | Plugin clones (`<name>/`) | Plugin functions |
-| `~/.local/state/zsh` | `ZSH_STATE_DIR` | Command history (`history`) | zsh |
+| `~/.local/state/zsh` | `ZSH_STATE_DIR` | Command history (`history`); the state of the [automatic check](INSTALL.md#automatic-check) (`updates/`) | zsh, zconfig |
 | `~/.cache/zsh` | `ZSH_CACHE_DIR` | Completion dump and cache, cached init scripts | zconfig, completion |
 
 Temporary files go to `~/.local/tmp`: `inc/env.zsh` sets `TMPDIR`, `TMP` and `TEMP` to it when it exists and can be written to. Otherwise they keep the inherited `TMPDIR`, or get `/tmp`.
@@ -126,7 +127,8 @@ On macOS, `SHELL_SESSIONS_DISABLE=1` (in `inc/env.zsh`) stops Terminal from keep
 6. `apps/`, then the user's `apps/`
 7. `inc/`: `hashdirs`, `plugins`
 8. Auto-compilation of changed files
-9. The user's `zshrc.zsh`
+9. Registration of the [automatic check](INSTALL.md#automatic-check), which runs before the first prompt
+10. The user's `zshrc.zsh`
 
 The files and directories of the user are in `$ZCONFDIR`, and all of them are optional ([USER.md](USER.md)). Most steps can be turned off with `ZSH_LOAD_*` variables (see [USER.md](USER.md#configuration-variables)); they turn off the matching directories of the user too.
 

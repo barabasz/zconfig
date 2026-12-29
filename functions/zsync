@@ -10,7 +10,7 @@ local -A _fn=(
             on top of the downloaded ones, and pushes. With ${p}-d${x}/${p}--download${x} it only
             downloads, and with ${p}-c${x}/${p}--check${x} it changes nothing.
             Changes of your zconfig settings are applied to the current shell."
-    [version]="0.1.0"
+    [version]="0.1.1"
     [created]="2026-12-30"
     [modified]="2026-12-30"
     [license]="MIT"
@@ -47,8 +47,10 @@ if (( ${+opts[check]} && ${+opts[download]} )); then
     return 2
 fi
 
-# A shell started before an update that added this file
-(( ${+functions[_dots_ready]} )) || source $ZSH_LIB_DIR/update.zsh || return 1
+# A shell started before an update that added these files
+if (( ! ${+functions[_autocheck_record]} )); then
+    source $ZSH_LIB_DIR/autocheck.zsh && source $ZSH_LIB_DIR/update.zsh || return 1
+fi
 
 # Read by the functions of lib/update.zsh
 local quiet=$(( ${+opts[quiet]} )) dots_asked=1
@@ -119,6 +121,7 @@ _zsync_run() {
         _dots_git_says "$output"
         return 1
     fi
+    _autocheck_record dotfiles
 
     _dots_changes
     if (( ${#reply} )); then

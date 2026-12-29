@@ -65,6 +65,9 @@ source "$ZSH_INC_DIR/zle.zsh"
 # Clean up bootstrap helper defined in inc/path.zsh
 unset -f _zconfig_setup_path 2>/dev/null
 
+# Automatic check for updates, before the first prompt (removes itself from the list)
+(( ZSH_LOAD_LIB )) && precmd_functions+=(_autocheck_precmd)
+
 # User interactive settings, last so that they take precedence
 if [[ -r $ZCONFDIR/zshrc.zsh ]]; then
     zfile_track_start "$ZCONFDIR/zshrc.zsh"

@@ -7,14 +7,15 @@ local -A _fn=(
     [info]="Update zconfig, plugins, and system packages"
     [desc]="Updates zconfig repository, installed plugins, and system packages.
             By default updates zconfig, and says when something waits in your dotfiles
-            (${c}~/.dotfiles${x}), which ${g}zsync${x} synchronizes. Use ${p}-a${x}/${p}--all${x} to update
+            (${c}~/.dotfiles${x}; without a connection to their remote), which ${g}zsync${x}
+            synchronizes. Use ${p}-a${x}/${p}--all${x} to update
             everything: it also downloads your dotfiles, but never commits or pushes them.
             After system packages, the Python environment of ${g}zapp install python${x} is rebuilt
             if it no longer fits the current Python.
             After pulling zconfig changes, functions and lib are reloaded in the current shell.
             Startup files changed by an installer (e.g. conda init) stop the zconfig update.
             With ${p}-c${x}/${p}--check${x} it only checks the same choice for updates and changes nothing."
-    [version]="0.15.0"
+    [version]="0.16.0"
     [created]="2025"
     [modified]="2026-12-30"
     [license]="MIT"
@@ -79,8 +80,10 @@ if (( ! update_all && ! update_config && ! update_plugins && ! update_brew && ! 
     update_config=1 update_default=1
 fi
 
-# A shell started before an update that added this file
-(( ${+functions[_dots_ready]} )) || source $ZSH_LIB_DIR/update.zsh || return 1
+# A shell started before an update that added these files
+if (( ! ${+functions[_autocheck_record]} )); then
+    source $ZSH_LIB_DIR/autocheck.zsh && source $ZSH_LIB_DIR/update.zsh || return 1
+fi
 
 # Read by the functions of lib/update.zsh: the dotfiles may be missing, and what the
 # updates changed
@@ -135,6 +138,7 @@ _zupdate_check_config() {
     fi
     get_git_update -f "$zdir" >/dev/null
     local -a state=("${reply[@]}")
+    [[ ${state[1]} == unknown ]] || _autocheck_record zconfig
     _zupdate_version "$zdir"
     local ver_suffix=$REPLY
     case ${state[1]} in
@@ -253,6 +257,7 @@ _zupdate_config() {
         (( quiet )) || print "$output"
         return 1
     fi
+    _autocheck_record zconfig
     new_head=$(git -C "$zdir" rev-parse HEAD 2>/dev/null)
     _zupdate_version "$zdir"
     local ver_suffix=$REPLY

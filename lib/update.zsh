@@ -16,7 +16,7 @@ zfile_track_start ${0:A}
 #   dots_label   set by _dots_ready: the path of the repository for messages
 #   dots_changed the user's files changed by a download, for _update_apply
 #   config_old, config_new  the commits of zconfig before and after its update
-# Depends on: git.zsh, files.zsh, strings.zsh, print.zsh, shell.zsh (reload_zconfig)
+# Depends on: autocheck.zsh, git.zsh, files.zsh, strings.zsh, print.zsh, shell.zsh (reload_zconfig)
 ##
 
 ## Changes in this shell
@@ -139,19 +139,31 @@ _dots_unpushed() {
     REPLY=${REPLY:-0}
 }
 
+# Count what waits in the dotfiles repository, as the last fetch knows it, with one
+# run of git, because it is also used before the first prompt of a shell
+# Usage: _dots_count
+# Sets: reply to (new commits, commits not pushed, files not committed)
+_dots_count() {
+    local -a lines words
+    # The same files as in _dots_changes
+    lines=(${(0)"$(git --no-optional-locks -C $DOTSDIR status --porcelain=v2 --branch -z \
+        --untracked-files=all --no-renames --ignore-submodules=dirty 2>/dev/null)"})
+    words=(${=${(M)lines:#\# branch.ab *}})
+    reply=(${${words[4]:-0}#-} ${${words[3]:-0}#+} ${#lines:#\# *})
+}
+
 # Say how many files are not committed and how many commits are not pushed
 # Usage: _dots_local
-# Sets: REPLY, empty when there are none
+# Sets: REPLY, empty when there are none; reply as _dots_count
 _dots_local() {
     local -a parts=()
-    _dots_changes
-    if (( ${#reply} )); then
-        str_plural ${#reply} "file" >/dev/null
+    _dots_count
+    if (( reply[3] )); then
+        str_plural ${reply[3]} "file" >/dev/null
         parts+=("$REPLY not committed")
     fi
-    _dots_unpushed
-    if (( REPLY )); then
-        str_plural $REPLY "commit" >/dev/null
+    if (( reply[2] )); then
+        str_plural ${reply[2]} "commit" >/dev/null
         parts+=("$REPLY not pushed")
     fi
     REPLY=${(j:, :)parts}
@@ -207,6 +219,7 @@ _dots_pull() {
         fi
         return 1
     fi
+    _autocheck_record dotfiles
     new_head=$(git -C $DOTSDIR rev-parse HEAD 2>/dev/null)
     if [[ $old_head == "$new_head" ]]; then
         (( quiet )) || prints "Your dotfiles are already up to date."
@@ -237,27 +250,35 @@ _dots_download() {
 
 ## State
 
-# Say what waits in the dotfiles repository, here or in the remote
-# Usage: _dots_state
-# Sets: REPLY, empty when nothing waits; reply to (command reason): the command that
-#       does what is needed, and why the remote is not known
-# Returns: 0 success, 1 the remote could not be checked
+# Say what waits in the dotfiles repository, here or in the remote; without -f only
+# the last fetch is used, so there is no connection
+# Usage: _dots_state [-f]
+# Sets: REPLY, empty when nothing waits; reply to the command that does what is needed
+# Returns: 0 success, 1 the fetch failed
 _dots_state() {
-    get_git_update -f $DOTSDIR >/dev/null
-    local -a state=("${reply[@]}") parts=()
-    local run="zsync -d"
-    if (( state[3] )); then
-        str_plural ${state[3]} "new commit" >/dev/null
-        parts+=($REPLY)
+    local -i rc=0
+    if [[ ${1:-} == -f ]]; then
+        _git_fetch $DOTSDIR && _autocheck_record dotfiles || rc=1
     fi
+    local run="zsync -d"
     _dots_local
-    if [[ -n $REPLY ]]; then
-        parts+=($REPLY)
-        run=zsync
+    [[ -n $REPLY ]] && run=zsync
+    local -a parts=($REPLY)
+    if (( reply[1] )); then
+        str_plural ${reply[1]} "new commit" >/dev/null
+        parts=($REPLY $parts)
     fi
     REPLY=${(j:, :)parts}
-    reply=("$run" "${state[5]}")
-    [[ ${state[1]} != unknown ]]
+    reply=("$run")
+    return $rc
+}
+
+# Count the new commits of zconfig, as the last fetch knows it
+# Usage: _zconfig_state
+# Sets: REPLY, 0 also when it is not known
+_zconfig_state() {
+    REPLY=$(git -C ${ZDOTDIR:A} rev-list --count 'HEAD..@{upstream}' 2>/dev/null)
+    REPLY=${REPLY:-0}
 }
 
 # Check the dotfiles
@@ -272,8 +293,8 @@ _dots_check() {
     esac
     printi "Checking dotfiles..."
     local -i rc=0
-    if ! _dots_state; then
-        printw "Your dotfiles could not be checked: ${reply[2]:-unknown state}."
+    if ! _dots_state -f; then
+        printw "Your dotfiles could not be checked: fetch failed."
         rc=1
     fi
     if [[ -n $REPLY ]]; then
@@ -286,6 +307,7 @@ _dots_check() {
 
 ## Notices: one line about the other repository, only when something waits there
 
+# As the last fetch knows it, so without a connection
 # Usage: _dots_notice
 # Returns: 0 always: it is no part of the result of a command
 _dots_notice() {
@@ -296,13 +318,12 @@ _dots_notice() {
     return 0
 }
 
-# As the last fetch knows it, so without a connection
 # Usage: _zconfig_notice
 # Returns: 0 always
 _zconfig_notice() {
-    get_git_update ${ZDOTDIR:A} >/dev/null
-    (( reply[3] )) || return 0
-    str_plural ${reply[3]} "new commit" >/dev/null
+    _zconfig_state
+    (( REPLY )) || return 0
+    str_plural $REPLY "new commit" >/dev/null
     printi "zconfig: $REPLY. Run ${g}zupdate${x}."
     return 0
 }
