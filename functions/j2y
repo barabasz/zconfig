@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Convert JSON to YAML"
     [desc]="Converts JSON input to YAML format using yq. Input can be a file or stdin.
             Output goes to stdout by default, or to a specified file."
-    [version]="0.2.2"
+    [version]="0.2.3"
     [created]="2026-02-05"
-    [modified]="2026-12-28"
+    [modified]="2026-12-29"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="yq"
@@ -34,33 +34,4 @@ local -a _fn_examples=(
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
-local input=${args[input]:-"-"}
-local output=${args[output]:-""}
-local force=$(( ${+opts[force]} ))
-
-# Validate input file (if not stdin)
-if [[ $input != "-" && ! -f $input ]]; then
-    printe "Input file not found: ${c}$input${x}"
-    return 1
-fi
-
-# Check output file
-if [[ -n $output && -f $output ]] && (( ! force )); then
-    if ! confirm "File ${c}$output${x} exists. Overwrite?"; then
-        return 1
-    fi
-fi
-
-# Perform conversion
-local -a source=()
-[[ $input != "-" ]] && source=("$input")
-if [[ -z $output ]]; then
-    yq -P -oy $source
-    return
-fi
-# Written only after a successful conversion, also when both files are the same
-# The dot keeps the newlines at the end, which $(...) would remove
-local converted
-converted=$(yq -P -oy $source && print -n .) || return 1
-print -rn -- "${converted%.}" >| "$output" || return 1
-prints "Converted: ${c}$input${x} -> ${c}$output${x}"
+_yq_convert "${args[input]:--}" "${args[output]:-}" ${+opts[force]} -P -oy

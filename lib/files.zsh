@@ -6,7 +6,8 @@ zfile_track_start ${0:A}
 
 ##
 # Filesystem helper functions
-# Depends on: zsh/stat (zstat), zsh/system (sysread), zsh/datetime (strftime), math.zsh (format_bytes, used by format_size)
+# Depends on: zsh/stat (zstat), zsh/system (sysread), zsh/datetime (strftime), math.zsh (format_bytes, used by format_size),
+#             print.zsh and varia.zsh (output and confirm, used by _yq_convert)
 # Getters print the result and also set REPLY (use REPLY to avoid subshells)
 ##
 
@@ -441,6 +442,36 @@ mkfile() {
 format_size() {
     (( ARGC == 1 )) || return 2
     format_bytes "$1"
+}
+
+# Convert a file or stdin with yq, for j2y and y2j (internal)
+# Asks before it overwrites a file, unless <force> is 1. The file is written only after
+# a successful conversion, also when it is the input too.
+# Usage: _yq_convert <input> <output> <force> <yq option>...   (input - is stdin, output "" is stdout)
+# Returns: 0 success, 1 no input, not confirmed, or a failed conversion or write; to stdout, that of yq
+_yq_convert() {
+    local input=$1 output=$2 converted
+    local -i force=$3
+    shift 3
+    local -a source=()
+    if [[ $input != - ]]; then
+        if [[ ! -f $input ]]; then
+            printe "Input file not found: ${c}$input${x}"
+            return 1
+        fi
+        source=("$input")
+    fi
+    if [[ -f $output ]] && (( ! force )); then
+        confirm "File ${c}$output${x} exists. Overwrite?" || return 1
+    fi
+    if [[ -z $output ]]; then
+        yq "$@" $source
+        return
+    fi
+    # The dot keeps the newlines at the end, which $(...) would remove
+    converted=$(yq "$@" $source && print -n .) || return 1
+    print -rn -- "${converted%.}" >| "$output" || return 1
+    prints "Converted: ${c}$input${x} -> ${c}$output${x}"
 }
 
 # Shell files tracking - keep at the end

@@ -146,6 +146,11 @@ for name in j2y y2j; do
     assert_eq "$status:$(cat $box/out)" "1:old" "$name: a failure keeps the file"
     assert_ok $name -f $box/in $box/out
     assert_ok eval '[[ $(cat $box/out) == *"|data" ]]'
+    rm $box/out
+    $name - $box/out < $box/in &>/dev/null
+    assert_ok eval '[[ $(cat $box/out) == *"|data" ]]'
+    out=$($name $box/in $box/none/out 2>/dev/null)
+    assert_eq "$status:$out" "1:" "$name: a failed write"
 done
 # The same file as input and output
 cp $box/in $box/same
