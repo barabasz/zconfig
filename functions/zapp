@@ -11,9 +11,9 @@ local -A _fn=(
 
             remove and unlink never remove or modify real files: only a verified
             symlink to your dotfiles is removed."
-    [version]="0.3.3"
+    [version]="0.4.0"
     [created]="2026-10-04"
-    [modified]="2026-12-28"
+    [modified]="2026-12-29"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="dasel"
@@ -233,19 +233,21 @@ _zapp_select_manager() {
     # pipx has other packages, so --brew and --apt are only passed on to dependencies
     if [[ $method != pipx && -n $force_method ]]; then
         method=$force_method
-        if [[ $method == apt && -n $cask ]]; then
+        if [[ $method == apt && -n $cask && -z ${recipe[apt]} ]]; then
             printe "Cannot override Homebrew cask recipe '${c}${recipe[id]}${x}' with ${c}--apt${x}."
             return 2
         fi
-        [[ $method == apt && -n ${recipe[apt]} ]] && package=${recipe[apt]}
+        [[ $method == apt && -n ${recipe[apt]} ]] && package=${recipe[apt]} cask=""
     elif [[ $this_os == linux && -n ${recipe[apt]} ]]; then
-        method=apt package=${recipe[apt]}
-        if app_manager_available apt && _zapp_has apt $package ""; then
+        if app_manager_available apt && _zapp_has apt ${recipe[apt]} ""; then
             installed=1
         # Installed by the other manager: no second copy
-        elif app_manager_available brew && _zapp_has brew ${recipe[package]} ""; then
-            method=brew package=${recipe[package]} installed=1
+        elif app_manager_available brew && _zapp_has brew $package $cask; then
+            installed=1
+            return 0
         fi
+        # Only Homebrew has casks
+        method=apt package=${recipe[apt]} cask=""
         return 0
     fi
     app_manager_available $method && _zapp_has $method $package $cask && installed=1
@@ -869,8 +871,8 @@ _zapp_show() {
         _zapp_heading "Install"
         _zapp_kv "Method" "${recipe[method]}"
         _zapp_kv "Package" "${recipe[package]}"
-        [[ -n ${recipe[apt]} ]] && _zapp_kv "Linux" "apt: ${recipe[apt]}"
         (( recipe[cask] )) && _zapp_kv "Type" "cask"
+        [[ -n ${recipe[apt]} ]] && _zapp_kv "Linux" "apt: ${recipe[apt]}"
     fi
     _zapp_heading "Config"
     if (( recipe[config.auto] )); then

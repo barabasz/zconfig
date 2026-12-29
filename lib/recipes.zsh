@@ -269,9 +269,8 @@ read_recipe() {
             [[ $value == cask ]] || errors+=("Unsupported recipe.install.type: '$value' (cask)")
             [[ ${recipe[method]} == brew ]] || errors+=("recipe.install.type works only with method brew")
         fi
-        if [[ -n ${recipe[apt]} ]] && { [[ ${recipe[method]} != brew || -n $value ]] }; then
-            errors+=("recipe.install.apt cannot be used with method ${recipe[method]}${value:+ and type $value}")
-        fi
+        [[ -n ${recipe[apt]} && ${recipe[method]} != brew ]] &&
+            errors+=("recipe.install.apt cannot be used with method ${recipe[method]}")
     fi
 
     ## Configuration

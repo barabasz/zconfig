@@ -371,7 +371,36 @@ assert_eq "$(_za_log)" "brew install formula two-brew" "macOS: always brew"
 out=$(_za --apt install two)
 assert_eq "${out##*$'\n'}" "rc=2" "macOS: --apt"
 out=$(_za -t --apt install app1)
-assert_eq "${out##*$'\n'}" "rc=2" "a cask cannot use apt"
+assert_eq "${out##*$'\n'}" "rc=2" "a cask without an apt name cannot use apt"
+
+## A cask on macOS that is an apt package on Linux
+_za_recipe gui '"install": {"package": "gui-cask", "type": "cask", "apt": "gui-apt"}'
+out=$(_za install gui; _za upgrade gui; _za remove gui)
+assert_eq "$(_za_log)" "brew install cask gui-cask; brew upgrade cask gui-cask; brew uninstall cask gui-cask" "macOS: the cask"
+out=$(_za show gui)
+assert_ok _has "$out" "Method: brew" "Package: gui-cask" "Type: cask" "Linux: apt: gui-apt"
+test_os=linux
+out=$(_za -t install gui)
+assert_ok _has "$out" "would install with apt: gui-apt"
+assert_fail _has "$out" "Type: cask"
+out=$(_za install gui; _za install gui; _za upgrade gui)
+assert_eq "$(_za_log)" "apt install gui-apt; apt install gui-apt" "Linux: apt, with no second installation"
+assert_ok _has "$(_za status gui)" "installed (apt)"
+out=$(_za remove gui)
+assert_eq "${out##*$'\n'}:$(_za_log)" "rc=0:apt remove gui-apt" "Linux: remove with apt"
+assert_ok _has "$(_za status gui)" "not installed"
+out=$(_za --apt install gui; _za --apt remove gui)
+assert_eq "$(_za_log)" "apt install gui-apt; apt remove gui-apt" "Linux: --apt with an apt name"
+out=$(_za --brew install gui)
+assert_eq "${out##*$'\n'}:$(_za_log)" "rc=0:brew install cask gui-cask" "Linux: --brew installs the cask"
+assert_ok _has "$(_za status gui)" "installed (brew)"
+out=$(_za install gui)
+assert_eq "${out##*$'\n'}:$(_za_log)" "rc=0:" "Linux: no second copy next to the cask"
+out=$(_za upgrade gui; _za remove gui)
+assert_eq "$(_za_log)" "brew upgrade cask gui-cask; brew uninstall cask gui-cask" "Linux: the installed cask"
+out=$(_za --apt install app1)
+assert_eq "${out##*$'\n'}:$(_za_log)" "rc=2:" "Linux: --apt with a cask without an apt name"
+test_os=macos
 
 ## Recipes of the user come first, in every role
 _za_recipe dep '"install": {"package": "dep-own"}'
@@ -570,7 +599,10 @@ _za_wrong '"install": [{"package": "x"}, {"package": "y"}]' "Given more than onc
 _za_wrong '"install": {"package": "x", "method": "npm"}' "Unsupported recipe.install.method: 'npm'"
 _za_wrong '"install": {"package": "x", "apt": "y", "method": "apt"}' "recipe.install.apt cannot be used"
 _za_wrong '"install": {"package": "x", "apt": "y", "method": "pipx"}' "recipe.install.apt cannot be used"
-_za_wrong '"install": {"package": "x", "apt": "y", "type": "cask"}' "recipe.install.apt cannot be used"
+_za_wrong '"install": {"package": "x", "type": "cask", "method": "apt"}' "recipe.install.type works only with method brew"
+_za_wrong '"install": {"package": "x", "apt": "y", "type": "cask", "method": "pipx"}' "recipe.install.apt cannot be used"
+_za_recipe wrong '"install": {"package": "x", "apt": "y", "type": "cask"}'
+assert_ok _has "$(_za verify wrong)" "rc=0"
 _za_wrong '"os": "windows"' "Unsupported recipe.os: 'windows'"
 _za_wrong '"os": {"$args": ["macos", "bsd"]}' "Unsupported recipe.os: 'bsd'"
 _za_wrong '"os": null' "Unsupported recipe.os"

@@ -111,7 +111,7 @@ recipe id="example" schema=1 {
 | `os` | No | `"macos"`, `"linux"` or both; without it, every system. Also in a bundle. See [Platforms](#platforms) |
 | `install package` | No | Package to manage. A recipe without it manages configuration or setup only |
 | `install method` | No | `brew` (default), `apt` or `pipx` |
-| `install apt` | No | Name of the package in `apt`, for Linux; only with method `brew` and without `type` |
+| `install apt` | No | Name of the package in `apt`, for Linux; only with method `brew`, also for a `cask` |
 | `install type` | No | `cask`; Homebrew recipes only |
 | `dependencies { install id }` | No | Recipes or bundles installed before the package; each must exist |
 | `extras { install id }` | No | Installed after the package: as a recipe if there is one with this ID, otherwise as a package of that name |
@@ -139,9 +139,10 @@ On a system that is not in `os`, `install`, `upgrade`, `remove`, `link` and `unl
 
 - The default method is `brew` on every platform. With the `apt` attribute, Linux uses `apt`, as the installer does for its [utilities](INSTALL.md#quick-install-recommended).
 - With the `apt` attribute, a package that Linux already has from the other manager counts as installed, and `upgrade` and `remove` use that manager.
-- `--brew` and `--apt` override all this for system-package recipes, and are passed on to nested recipes. `--apt` uses the name in `apt`, or in `package` without it.
+- `type="cask"` with the `apt` attribute is for an application that is a cask on macOS and an `apt` package on Linux. The type is used only with Homebrew: also on Linux, for a cask installed there.
+- `--brew` and `--apt` override all this for system-package recipes, and are passed on to nested recipes. `--apt` uses the name in `apt`, or in `package` without it. `--brew` keeps the type, so it installs the cask.
 - `pipx` recipes are not overridden; they still pass the option on to their dependencies.
-- A `cask` recipe cannot be forced to `--apt`.
+- A `cask` recipe without the `apt` attribute cannot be forced to `--apt`.
 
 ### Configuration Links
 
