@@ -12,9 +12,9 @@ local -A _fn=(
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The state of the whole installation is shown by ${g}zinfo${x}.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="2.3.1"
+    [version]="2.3.2"
     [created]="2025"
-    [modified]="2026-12-28"
+    [modified]="2026-12-29"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -53,8 +53,9 @@ local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
 local cmd=${args[command]:-status} name=${args[name]:-}
-local -A short_names=(zconfig config zshenv env zshrc rc zlogin login zlogout logout)
-cmd=${short_names[$cmd]:-$cmd}
+# The name of a settings file works too, e.g. zshrc for rc
+local -A settings=($_USER_SETTINGS)
+cmd=${${(k)settings[(re)$cmd]}:-$cmd}
 
 if [[ -z ${ZCONFDIR:-} ]]; then
     printe "ZCONFDIR is not set."
@@ -127,7 +128,7 @@ _zconfig_edit() {
 
 # Usage: _zconfig_list <kind>
 _zconfig_list() {
-    local -A dirs=(function functions app apps lib lib recipe recipes)
+    local -A dirs=($_USER_DIRS)
     if get_user_files $1 >/dev/null; then
         print -rl -- ${reply:t}
     else
@@ -282,9 +283,9 @@ _zconfig_system() {
 }
 
 _zconfig_init() {
-    local kind
+    local kind name dir
     integer created=0
-    for kind in config env rc login logout; do
+    for kind name in $_USER_SETTINGS; do
         create_user_file $kind >/dev/null
         case $status in
             0) prints "Created $zconf_label${REPLY#"$ZCONFDIR"}"; (( created++ )) ;;
@@ -292,8 +293,7 @@ _zconfig_init() {
             *) return 1 ;;
         esac
     done
-    local dir
-    for dir in lib functions apps recipes; do
+    for kind dir in $_USER_DIRS; do
         [[ -d $ZCONFDIR/$dir ]] && continue
         if ! mkdir -p -- $ZCONFDIR/$dir 2>/dev/null; then
             printe "Cannot create the directory $zconf_label/$dir"

@@ -13,6 +13,11 @@ zfile_track_start ${0:A}
 # (str_plural), zsh/stat (zstat), zsh/mathfunc (int)
 ##
 
+# The layout of $ZCONFDIR, in the order of loading, as pairs: kind and name
+# Settings files (without .zsh), and directories
+typeset -ga _USER_SETTINGS=(config zconfig env zshenv rc zshrc login zlogin logout zlogout)
+typeset -ga _USER_DIRS=(lib lib function functions app apps recipe recipes)
+
 ## Internal helpers
 
 # Validate the name of a user file, so it can never point outside $ZCONFDIR (internal)
@@ -48,8 +53,7 @@ get_user_file() {
         printe "ZCONFDIR is not set."
         return 2
     fi
-    local -A settings=(config zconfig env zshenv rc zshrc login zlogin logout zlogout)
-    local -A dirs=(function functions app apps lib lib recipe recipes)
+    local -A settings=($_USER_SETTINGS) dirs=($_USER_DIRS)
     local -A extensions=(app .zsh lib .zsh recipe .kdl)
     local kind=$1 name=${2:-}
     if (( ${+settings[$kind]} )); then
@@ -75,21 +79,21 @@ get_user_file() {
 get_user_files() {
     reply=()
     (( ARGC == 1 )) && [[ -n ${ZCONFDIR:-} ]] || return 2
-    local name
+    local -A dirs=($_USER_DIRS)
+    local kind name dir=$ZCONFDIR/${dirs[$1]:-}
     case $1 in
         settings)
-            for name in zconfig zshenv zshrc zlogin zlogout; do
+            for kind name in $_USER_SETTINGS; do
                 [[ -f $ZCONFDIR/$name.zsh ]] && reply+=($ZCONFDIR/$name.zsh)
             done
             ;;
         function)
-            reply=($ZCONFDIR/functions/[^_.]*(N-.))
+            reply=($dir/[^_.]*(N-.))
             reply=(${reply:#*.zwc})
             ;;
-        app)      reply=($ZCONFDIR/apps/*.zsh(N-.)) ;;
-        lib)      reply=($ZCONFDIR/lib/*.zsh(N-.)) ;;
-        recipe)   reply=($ZCONFDIR/recipes/*.kdl(N-.)) ;;
-        *)        return 2 ;;
+        app|lib) reply=($dir/*.zsh(N-.)) ;;
+        recipe)  reply=($dir/*.kdl(N-.)) ;;
+        *)       return 2 ;;
     esac
     (( ${#reply} )) || return 1
     print -rl -- $reply
@@ -102,11 +106,11 @@ get_user_files() {
 is_user_config_dir() {
     (( ARGC == 1 )) && [[ -n $1 ]] || return 2
     [[ -d $1 ]] || return 1
-    local name
-    for name in zconfig.zsh zshenv.zsh zshrc.zsh zlogin.zsh zlogout.zsh; do
-        [[ -f $1/$name ]] && return 0
+    local kind name
+    for kind name in $_USER_SETTINGS; do
+        [[ -f $1/$name.zsh ]] && return 0
     done
-    for name in lib functions apps recipes; do
+    for kind name in $_USER_DIRS; do
         [[ -d $1/$name ]] && return 0
     done
     return 1
@@ -218,9 +222,9 @@ get_user_status() {
     (( ARGC == 0 )) || return 2
     [[ -n ${ZCONFDIR:-} && -d $ZCONFDIR ]] || return 1
     local -a rows=() files reasons
-    local name file state detail extra
+    local kind name dir file state detail extra
     local -i in_use
-    for name in zconfig zshenv zshrc zlogin zlogout; do
+    for kind name in $_USER_SETTINGS; do
         file=$ZCONFDIR/$name.zsh
         get_user_load_state $file >/dev/null
         state=${reply[1]} detail="" in_use=0
@@ -239,10 +243,9 @@ get_user_status() {
 
     local -A singular=(lib library function function app "app config" recipe recipe)
     local -A plural=(lib libraries function functions app "app configs" recipe recipes)
-    local kind dir
     integer loaded
     float ms
-    for kind dir in lib lib function functions app apps recipe recipes; do
+    for kind dir in $_USER_DIRS; do
         detail="" extra="" in_use=0
         if [[ ! -d $ZCONFDIR/$dir ]]; then
             state="not created"
