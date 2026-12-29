@@ -37,7 +37,7 @@
 /bin/bash -c "$(curl -fsSL https://zconfig.barabasz.in)"
 ```
 
-You need `curl` and a terminal with a [Nerd Font](https://www.nerdfonts.com/). The installer asks its questions at the start, then works on its own. [INSTALL.md](docs/INSTALL.md) lists every step and tool.
+You need `curl` and a terminal with a [Nerd Font](https://www.nerdfonts.com/). The installer normally asks its questions at the start, then works on its own. [INSTALL.md](docs/INSTALL.md) lists every step and tool.
 
 ## What You Get
 
@@ -136,7 +136,7 @@ If something is missing, `zconfig recipe <name>` starts a recipe of your own. Th
 ```zsh
 zconfig init               # Create your settings files, with short instructions inside
 zconfig rc                 # Edit your aliases, options and key bindings
-zconfig function <name>    # Write a command of your own
+zconfig function hello     # Write a command of your own
 zconfig                    # Show your files, and whether each one has loaded
 ```
 
@@ -157,7 +157,7 @@ ZSH_LOAD_PLUGINS=0 zsh
 | `zapp` | Install applications and link their configuration ([ZAPP.md](docs/ZAPP.md)) |
 | `zdotfiles` | Connect your dotfiles repository ([INSTALL.md](docs/INSTALL.md#dotfiles-repository)) |
 | `zconfig` | Manage your settings and extensions ([USER.md](docs/USER.md#managing-with-zconfig)) |
-| `zupdate` | Update zconfig, dotfiles, plugins and system packages, or only check for updates ([INSTALL.md](docs/INSTALL.md#updating)) |
+| `zupdate` | Update zconfig and dotfiles, optionally also plugins and system packages, or only check for updates ([INSTALL.md](docs/INSTALL.md#updating)) |
 | `zcheck` | Check the installation and report problems |
 | `zinfo` | Show the state of the installation, also as plain text for a bug report ([INSTALL.md](docs/INSTALL.md#describing-the-installation)) |
 | `zman`, `zalias` | List all functions, all aliases |
@@ -168,7 +168,9 @@ ZSH_LOAD_PLUGINS=0 zsh
 
 ## Is It for You?
 
-zconfig is a finished environment with its own opinions, not a plugin manager. It is a good choice if you use several machines, or if you want a good shell without assembling one. It is not if you need bash compatibility, use Linux from outside the Debian family, or prefer to choose every part of the configuration yourself: then a plugin manager such as [antidote](https://github.com/mattmc3/antidote) fits better.
+zconfig is a complete, opinionated Zsh environment. It is a good choice if you use several machines, or want a ready-to-use shell without assembling one yourself.
+
+It supports macOS and Debian-based Linux, and only Zsh, not Bash. If you prefer to build your own Zsh environment from individual plugins, a plugin manager such as [antidote](https://github.com/mattmc3/antidote) may suit you better.
 
 ## Documentation
 
