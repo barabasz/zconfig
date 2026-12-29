@@ -8,4 +8,12 @@ recipe id="git" schema=1 {
 
     // The values of ~/.gitconfig, if there is one, win over those of the linked config
     install package="git" apt="git"
+
+    setup {
+        // With this file, "git config --global" and "gh auth setup-git" write to it,
+        // and not through the link to the dotfiles
+        run label="Create ~/.gitconfig for the settings of this machine" when="linked" command=#"""
+            [[ -e $HOME/.gitconfig ]] || touch $HOME/.gitconfig
+            """#
+    }
 }
