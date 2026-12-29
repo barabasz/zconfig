@@ -4,9 +4,9 @@ recipe id="7zip" schema=1 {
     name "7-Zip"
     description "File archiver with a high compression ratio"
     homepage "https://7-zip.org/"
-    command "7zz"
+    command "7z"
 
-    install package="sevenzip"
+    install package="sevenzip" apt="7zip"
 
     config auto=false
 }
