@@ -27,7 +27,7 @@ The installer will:
 4. Generate the English [locale](#locale-and-timezone) and install core utilities (Linux: `unzip`, `coreutils`)
 5. Install `git`
 6. Install Homebrew (if not present)
-7. Install utilities: `bat`, `curl`, `dasel`, `dig`, `eza`, `fzf`, `gh`, `glow`, `grep`, `htop`, `kitty-terminfo`, `lsof`, `man`, `sed`, `tldr`, `tmux`, `tput`, `yazi`, `yq`, `zoxide`, `zsh`
+7. Install utilities: `7z`, `bat`, `curl`, `dasel`, `dig`, `eza`, `fzf`, `gh`, `glow`, `grep`, `htop`, `kitty-terminfo`, `lsof`, `man`, `sed`, `tldr`, `tmux`, `tput`, `yazi`, `yq`, `zoxide`, `zsh`
 8. Install `oh-my-posh`, the prompt engine, with Homebrew (like `git` and Homebrew, it is part of zconfig, and a failure stops the installer)
 9. Clone the repository to a temporary directory
 10. Replace any existing installation with the new clone

@@ -316,8 +316,7 @@ for system in macos debian; do
         is_debian() { return 0; }
         install_utils() { shift; for tool in "$@"; do printf "%s\n" "${tool%%:*}"; done; }
         install_core_utils; install_extra_utils')
-    # The only name that depends on the system
-    real=(${${(f)out}:#(7z|7zz)})
+    real=(${(f)out})
     assert_eq "$real" "$parsed" "get_installer_tools on $system"
 done
 # Another format, or a missing or empty array, is an error and not an empty list
@@ -328,6 +327,8 @@ _in_tools() {
     ZDOTDIR=$sandbox/tools get_installer_tools
 }
 assert_ok _in_tools ''
+_in_tools 's/"bat:bat:"/"$cmd:bat:"/' >/dev/null
+assert_eq "$status:${reply[(Ie)bat]}:${reply[(Ie)\$cmd]}" "0:0:0" "a name with a variable is left out"
 assert_fail _in_tools 's/^install_core_utils()/other()/'
 assert_fail _in_tools 's/local utils=(/local tools=(/'
 assert_fail _in_tools 's/"bat:bat:"/bat:bat:/'

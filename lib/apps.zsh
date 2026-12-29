@@ -484,7 +484,7 @@ _app_brew() {
 
 # Get the commands of the tools that install.sh installs
 # The arrays "utils" of install.sh are the only list of them. They are read as text,
-# and nothing in the file is run. Names with a variable ($sevenzip_cmd) are left out.
+# and nothing in the file is run. Names with a variable are left out.
 # Usage: get_installer_tools
 # Output: commands, one per line; also sets reply
 # Returns: 0 success, 1 an array is missing, empty or has another format, 2 invalid usage

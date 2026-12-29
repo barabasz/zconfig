@@ -27,8 +27,8 @@
 
 ## Configuration
 
-SCRIPT_VERSION="0.12.3"
-SCRIPT_DATE="2026-12-28"
+SCRIPT_VERSION="0.12.4"
+SCRIPT_DATE="2026-12-29"
 ZCONFIG_REPO="https://github.com/barabasz/zconfig.git"
 ZSHENV_LINK="$HOME/.zshenv"
 
@@ -1206,11 +1206,8 @@ install_core_utils() {
 }
 
 install_extra_utils() {
-    # Current apt packages provide 7z; Homebrew sevenzip provides 7zz.
-    local sevenzip_cmd=7z
-    [[ "$OS_TYPE" == "macos" ]] && sevenzip_cmd=7zz
     local utils=(
-        "$sevenzip_cmd:sevenzip:7zip" # Official 7-Zip: apt on Linux, Homebrew on macOS
+        "7z:sevenzip:7zip" # official 7-Zip
         "bat:bat:"       # cat replacement with syntax highlighting
         "curl::curl"     # URL transfers - used by network.zsh, myip
         "dasel:dasel:"   # data query tool - reads zapp recipes
