@@ -968,8 +968,9 @@ _fn_usage() {
 # Get zconfig repository version for -h and -v output (internal)
 # Usage: _fn_zconfig_version
 # Sets: REPLY and reply=(ref date) from get_git_version
-# Returns: 0 available, 1 unavailable
+# Returns: 0 available, 1 unavailable, or a command of the user, not of zconfig
 _fn_zconfig_version() {
+    [[ -n ${ZCONFDIR:-} && ${functions_source[${_fn[name]}]:-} == $ZCONFDIR/* ]] && return 1
     [[ -n ${ZDOTDIR:-} ]] && (( ${+functions[get_git_version]} )) || return 1
     get_git_version "$ZDOTDIR" >/dev/null
 }

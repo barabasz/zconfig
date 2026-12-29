@@ -46,6 +46,51 @@ assert_fail get_func_size no_such_function
 assert_ok eval '[[ $(get_cmd_info zapp local) == *[a-z]* ]]'
 unfunction _test_size
 
+## The user's commands and functions: like those of zconfig, but marked
+() {
+    local ZCONFDIR=$tmp/user out
+    mkdir -p $ZCONFDIR/{functions,lib}
+    print -r -- "# A comment
+local -A _fn=([info]=\"Mine with info\" [version]=\"4.5.6\")
+local -A opts=() args=()
+_fn_init \"\$@\" || return \$REPLY" > $ZCONFDIR/functions/ucmd
+    print -r -- "# uplain: only a comment" > $ZCONFDIR/functions/uplain
+    print -r -- ": nothing" > $ZCONFDIR/functions/ubare
+    print -r -- "# My helper
+ulib() { print hi }" > $ZCONFDIR/lib/u.zsh
+    fpath+=($ZCONFDIR/functions)
+    autoload -Uz ucmd uplain ubare zman
+    source $ZCONFDIR/lib/u.zsh
+    assert_eq "$(get_cmd_info ucmd local; print $reply)" $'Mine with info\nyours' "info of a user command"
+    assert_out 4.5.6 get_cmd_version ucmd
+    assert_out "only a comment" get_cmd_info uplain local
+    assert_eq "$(get_cmd_info ulib local; print $reply)" $'My helper\nyours' "info of a user function"
+    assert_fail get_command_file_info $ZCONFDIR/functions/ubare
+    assert_rc 2 get_command_file_info
+    out=$(zwhat ucmd)
+    assert_ok eval '[[ $out == "Mine with info"*"--help"*"4.5.6"*"is a function in"* ]]'
+    # Hidden by a function of lib/: the one that runs is described
+    print -r -- "# Not used" > $ZCONFDIR/functions/format_size
+    assert_eq "$(get_cmd_info format_size local; print $reply[1])" "$(ZCONFDIR=; get_cmd_info format_size local; print $reply[1])" "a hidden command"
+    assert_fail eval '[[ $(zwhat format_size) == *"Not used"* ]]'
+    rm $ZCONFDIR/functions/format_size
+    # Its version is not that of zconfig
+    ucmd --help >/dev/null
+    assert_eq "$(ucmd --version)" "ucmd 4.5.6" "--version of a user command"
+    assert_ok eval '[[ $(zwhat --version) == *"(zconfig "* ]]'
+    assert_fail eval '[[ $(ucmd --help) == *"Part of"* ]]'
+
+    # zman
+    print -r -- "# Hidden" > $ZCONFDIR/functions/zapp
+    out=$(ZDOTDIR=$REPO_DIR ZSH_FUNCS_DIR=$REPO_DIR/functions; zman -y)
+    assert_ok eval '[[ $out == *ucmd*"functions (yours)"*"Mine with info"* && $out == *ulib*"u.zsh (yours)"*"My helper"* ]]'
+    assert_ok eval '[[ $out == *zapp*"functions (yours, hidden)"* && $out == *"Total: 5 functions" ]]'
+    out=$(ZDOTDIR=$REPO_DIR; zman -g ucmd)
+    assert_ok eval '[[ $out == *"functions (yours) (1)"*ucmd* ]]'
+    fpath=(${fpath:#$ZCONFDIR/functions})
+    unfunction ucmd uplain ubare ulib
+}
+
 ## The manual page, and the description from tldr, Homebrew and apt, in this order
 print x > $tmp/share/man/man1/tool.1
 print -r -- '#!/bin/sh

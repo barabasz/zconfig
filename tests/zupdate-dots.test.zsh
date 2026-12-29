@@ -17,7 +17,7 @@ zmodload zsh/zpty
 fpath=($REPO_DIR/functions $fpath)
 autoload -Uz zupdate
 
-export HOME=$sandbox/home
+export HOME=$sandbox/home XDG_CONFIG_HOME=$sandbox/home/.config
 export DOTSDIR=$HOME/.dotfiles ZCONFDIR=$HOME/.config/zconfig
 local dots=$DOTSDIR work=$sandbox/work remote=$sandbox/remote.git
 
@@ -174,11 +174,15 @@ assert_eq "$(cat $dots/mc/ini)" one "-r leaves the dotfiles alone"
 out=$(_dz)
 assert_eq "${out##*$'\n'}" "rc=0" "default download"
 assert_eq "$(cat $dots/mc/ini)" two "the default updates the dotfiles"
+assert_ok _has "$out" " mc/ini | 2 +-" "1 file changed"
 assert_fail _has "$out" RELOAD "Your configuration"
 print three > $work/mc/ini; _dz_push third
 out=$(_dz -d)
 assert_eq "$(cat $dots/mc/ini)" three "-d updates the dotfiles"
 assert_fail _has "$out" "Updating zconfig"
+print three3 > $work/mc/ini; _dz_push third3
+out=$(_dz -d -q)
+assert_fail _has "$out" "mc/ini"
 out=$(_dz -d -q)
 assert_eq "${out##*$'\n'}" "rc=0" "-q"
 assert_fail _has "$out" "already up to date"
@@ -370,6 +374,15 @@ print e > $dots/first
 cp $GIT_CONFIG_GLOBAL $sandbox/gitconfig.saved
 print -l '[user]' 'name = test' > $GIT_CONFIG_GLOBAL
 _dz_unchanged "no identity" 1 "git config --global user.email" -S
+assert_fail _has "$out" "zapp link git"
+mkdir $dots/git; print x > $dots/git/config
+_dz_unchanged "no identity, git in the dotfiles" 1 "zapp link git" -S
+mkdir $HOME/.config/git; print y > $HOME/.config/git/config
+_dz_unchanged "no identity, another git config" 1 "zapp link git" -S
+rm -r $HOME/.config/git; ln -s $dots/git $HOME/.config/git
+_dz_unchanged "no identity, git linked" 1 "git config --global user.email" -S
+assert_fail _has "$out" "zapp link git"
+rm -r $HOME/.config/git $dots/git
 cp $sandbox/gitconfig.saved $GIT_CONFIG_GLOBAL
 
 ## A failed push: the commit stays, and downloaded settings are applied
@@ -385,7 +398,8 @@ print -l '#!/bin/sh' 'exit 1' > $remote/hooks/pre-receive
 chmod +x $remote/hooks/pre-receive
 out=$(_dz -S)
 assert_eq "${out##*$'\n'}" "rc=1" "failed push after a download"
-assert_ok _has "$out" "Push failed" "RELOAD"
+assert_ok _has "$out" "Push failed" "RELOAD" "Downloaded from other machines" "zconfig/lib/u.zsh |"
+assert_fail _has "$out" "first |"
 rm $remote/hooks/pre-receive
 
 ## A conflict: the files are named, the rebase is undone, nothing is pushed
