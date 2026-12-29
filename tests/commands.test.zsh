@@ -268,11 +268,33 @@ out=$(cpuinfo)
 assert_ok eval '[[ $out == *"Model: Test CPU"*"0.42"* ]]'
 out=$(meminfo)
 assert_ok eval '[[ $out == *"(75%)"*"(25%)"* ]]'
+# Missing or zero values: one message, and never a division by zero
+for content in "" "MemTotal: 0 kB"$'\n'"MemAvailable: 0 kB" "MemTotal: 1000 kB" "MemAvailable: 250 kB"; do
+    print -r -- $content > $_SYSTEM_ROOT/proc/meminfo
+    out=$(meminfo 2>&1)
+    assert_eq "$status:$(( $(print -r -- $out | wc -l) ))" "1:1" "meminfo with '$content'"
+    assert_ok eval '[[ $out == *"Cannot read the memory usage."* ]]'
+done
 _SYSTEM_ROOT=""
 ZSH_OS_RELEASE=("${(@kv)saved_release}")
 out=$(diskinfo $box)
 assert_ok eval '[[ $out == *Total:*Used:*%*Free:*%* ]]'
 assert_fail diskinfo $box/none
+# A directory named like an option, a file system name with spaces, and one of size 0
+mkdir -p $box/dirs/-x
+out=$(builtin cd -q $box/dirs && diskinfo -- -x)
+assert_ok eval '[[ $out == *"Disk Info: "[^[:space:]]* ]]'
+print -r -- '#!/bin/sh
+printf "%s\n" "Filesystem 1024-blocks Used Available Capacity Mounted on" "$DF_LINE"' > $box/bin/df
+chmod +x $box/bin/df
+rehash
+out=$(DF_LINE="map auto home 10 4 6 40% /home" diskinfo /home)
+assert_ok eval '[[ $out == *"Disk Info: map auto home"*"(40%)"*"(60%)"* ]]'
+out=$(DF_LINE="devfs 0 0 0 - /dev" diskinfo /dev 2>&1)
+assert_eq "$status" 1 "diskinfo: size 0"
+assert_ok eval '[[ $out == *"Invalid path: /dev"* ]]'
+rm $box/bin/df
+rehash
 
 ## zdoc: by name, by number, from the list, and an unknown one
 print -r -- '#!/bin/sh

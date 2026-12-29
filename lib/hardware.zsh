@@ -53,10 +53,10 @@ _vm_stat_pages() {
 # or in the mount point (e.g. "/Volumes/Backup 100%") do not shift the columns.
 # Available blocks may be negative when reserved space is used.
 # Usage: _df_fields <path>
-# Output: none; sets reply=(total used available) in bytes
+# Output: none; sets reply=(total used available) in bytes and REPLY to the file system name
 # Returns: 0 success, 1 failure
 _df_fields() {
-    reply=()
+    REPLY="" reply=()
     local output
     output=$(command df -kP -- "$1" 2>/dev/null) || return 1
     local -a lines=("${(@f)output}")
@@ -66,6 +66,7 @@ _df_fields() {
         [[ ${parts[i]} == (<->%|-) ]] || continue
         [[ ${parts[i-3]} == <-> && ${parts[i-2]} == <-> && ${parts[i-1]} == (-|)<-> ]] || continue
         reply=($(( parts[i-3] * 1024 )) $(( parts[i-2] * 1024 )) $(( parts[i-1] * 1024 )))
+        REPLY="${(j: :)parts[1,i-4]}"
         return 0
     done
     return 1

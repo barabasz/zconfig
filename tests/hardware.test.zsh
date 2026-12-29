@@ -13,22 +13,27 @@ chmod +x $tmp/bin/df
 path=($tmp/bin $path)
 _df_fields /x
 assert_eq "${reply[*]}" "1024000 409600 614400" "mount point with spaces"
+assert_eq "$REPLY" "/dev/disk4s1" "file system name: /dev/disk4s1"
 print -rl -- '#!/bin/sh' 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"' \
     'echo "map auto home 10 4 6 40% /home"' > $tmp/bin/df
 _df_fields /x
 assert_eq "${reply[*]}" "10240 4096 6144" "file system name with spaces"
+assert_eq "$REPLY" "map auto home" "file system name: map auto home"
 print -rl -- '#!/bin/sh' 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"' \
     'echo "/dev/disk5 1000 400 600 40% /Volumes/Backup 100%"' > $tmp/bin/df
 _df_fields /x
 assert_eq "${reply[*]}" "1024000 409600 614400" "percent sign inside mount point"
+assert_eq "$REPLY" "/dev/disk5" "file system name: /dev/disk5"
 print -rl -- '#!/bin/sh' 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"' \
     'echo "devfs 0 0 0 - /dev"' > $tmp/bin/df
 _df_fields /x
 assert_eq "${reply[*]}" "0 0 0" "capacity reported as -"
+assert_eq "$REPLY" "devfs" "file system name: devfs"
 print -rl -- '#!/bin/sh' 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"' \
     'echo "/dev/sda1 100 105 -5 105% /"' > $tmp/bin/df
 _df_fields /x
 assert_eq "${reply[*]}" "102400 107520 -5120" "negative available blocks"
+assert_eq "$REPLY" "/dev/sda1" "file system name: /dev/sda1"
 path=(${path:#$tmp/bin})
 
 print -rl -- '#!/bin/sh' 'case "$*" in *none*) exit 1 ;; esac' \
@@ -38,6 +43,9 @@ assert_out 1024000 get_disk_total /x
 assert_out 409600 get_disk_used /x
 assert_out 614400 get_disk_free
 assert_fail get_disk_total /none
+REPLY=old reply=(old)
+_df_fields /none
+assert_eq "$status:$REPLY:${reply[*]}" "1::" "_df_fields leaves no old values"
 
 ## Linux: /proc and /sys
 _SYSTEM_ROOT=$tmp/root

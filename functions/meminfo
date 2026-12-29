@@ -5,9 +5,9 @@
 
 local -A _fn=(
     [info]="Display system memory (RAM) usage statistics"
-    [version]="0.5.0"
+    [version]="0.5.1"
     [created]="2025"
-    [modified]="2026-02-02"
+    [modified]="2026-12-29"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -19,9 +19,14 @@ _fn_init "$@" || return $REPLY
 (( ${+functions[get_ram_total]} )) || { printe "Missing get_ram_total()"; return 1; }
 (( ${+functions[format_bytes]} ))  || { printe "Missing format_bytes()"; return 1; }
 
-local total=$(get_ram_total)
-local used=$(get_ram_used)
-local free=$(get_ram_free)
+local total used free
+get_ram_total >/dev/null && total=$REPLY &&
+    get_ram_used >/dev/null && used=$REPLY &&
+    get_ram_free >/dev/null && free=$REPLY
+if (( status != 0 || total == 0 )); then
+    printe "Cannot read the memory usage."
+    return 1
+fi
 
 # Calculate percentages
 local used_pct=$(( (used * 100) / total ))

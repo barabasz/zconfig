@@ -5,9 +5,9 @@
 
 local -A _fn=(
     [info]="Display disk usage statistics"
-    [version]="0.5.0"
+    [version]="0.5.1"
     [created]="2025"
-    [modified]="2026-02-02"
+    [modified]="2026-12-29"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -28,29 +28,19 @@ _fn_init "$@" || return $REPLY
 local target="${args[path]:-.}"
 
 # Check dependencies
-(( ${+functions[get_disk_total]} )) || { printe "Missing get_disk_total()"; return 1; }
-(( ${+functions[format_bytes]} ))  || { printe "Missing format_bytes()"; return 1; }
+(( ${+functions[_df_fields]} ))   || { printe "Missing _df_fields()"; return 1; }
+(( ${+functions[format_bytes]} )) || { printe "Missing format_bytes()"; return 1; }
 
-# Retrieve data
-local total=$(get_disk_total "$target")
-
-# If total is 0 or empty, the path is invalid
-if [[ -z "$total" || "$total" == "0" ]]; then
+# Retrieve data; a file system of size 0 (e.g. /dev) has nothing to show
+if ! _df_fields "$target" || (( reply[1] == 0 )); then
     printe "Invalid path: $target"
     return 1
 fi
-
-local used=$(get_disk_used "$target")
-local free=$(get_disk_free "$target")
+local device_name=$REPLY total=${reply[1]} used=${reply[2]} free=${reply[3]}
 
 # Calculate percentages
 local used_pct=$(( (used * 100) / total ))
 local free_pct=$(( (free * 100) / total ))
-
-# Get filesystem/device name
-local df_output=$(command df -P "$target" 2>/dev/null)
-local last_line="${${(@f)df_output}[-1]}"
-local device_name="${last_line%% *}"
 
 printc "Disk Info: $device_name" $y
 printkv "Total" "$(format_bytes $total)"
