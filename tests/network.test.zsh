@@ -150,6 +150,19 @@ print 11:22:33:44:55:66 > $_SYSTEM_ROOT/sys/class/net/eth0/address
 path=($net/linux)
 assert_out eth0 get_active_interface
 assert_out 10.0.0.1 get_gateway
+# The gateway is that of the active interface: a VPN can have a route without one
+_stub $net/linux/ip 'echo "default dev tun0 scope link"; echo "default via 10.0.0.1 dev eth0 metric 100"'
+assert_out tun0 get_active_interface
+assert_out "" get_gateway
+assert_fail get_gateway
+# A multipath route takes several lines, or one with -o
+_stub $net/linux/ip 'case " $* " in *" -o "*) sep="\\" ;; *) sep="
+" ;; esac
+printf "%s" "default proto static metric 100 $sep"
+printf "\t%s" "nexthop via 10.0.0.1 dev eth0 weight 1 $sep"
+printf "\t%s\n" "nexthop via 10.0.1.1 dev eth1 weight 1"'
+assert_out eth0 get_active_interface
+assert_out 10.0.0.1 get_gateway
 assert_out $'eth0\nlo' get_interfaces
 assert_out 11:22:33:44:55:66 get_mac_address eth0
 assert_fail get_mac_address eth9

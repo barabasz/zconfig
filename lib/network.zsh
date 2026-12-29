@@ -358,7 +358,7 @@ get_public_ip() {
 # Get default gateway IP
 # Usage: get_gateway
 # Output: gateway IP (stdout); also sets REPLY
-# Returns: 0 success, 1 no default route, 2 invalid usage
+# Returns: 0 success, 1 no default route or it has no gateway, 2 invalid usage
 get_gateway() {
     (( ARGC == 0 )) || return 2
     REPLY=""
@@ -367,7 +367,10 @@ get_gateway() {
         out=$(command route -n get default 2>/dev/null)
         [[ $out =~ 'gateway: ([^[:space:]]+)' ]] && REPLY=$match[1]
     elif (( ${+commands[ip]} )); then
-        local -a parts=($(command ip -4 route show default 2>/dev/null))
+        # The first route only, as in get_active_interface: a later one can have a gateway
+        # of another interface. -o keeps the "nexthop" lines of a multipath route in it
+        local -a routes=("${(@f)$(command ip -o -4 route show default 2>/dev/null)}")
+        local -a parts=(${=routes[1]})
         local -i idx=${parts[(i)via]}
         (( idx < ${#parts} )) && REPLY=$parts[idx+1]
     elif [[ -r $_SYSTEM_ROOT/proc/net/route ]]; then
