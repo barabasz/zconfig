@@ -460,6 +460,7 @@ _app_pipx_path() {
 
 # Validate manager/type pair and manager availability (internal)
 # Usage: _app_validate <manager> [type]
+# Output: none; for pipx, sets REPLY to its path (see app_manager_available)
 # Returns: 0 valid and available, 1 manager unavailable, 2 invalid usage
 _app_validate() {
     case $1 in
@@ -522,6 +523,7 @@ get_installer_tools() {
 
 # Check whether a package manager required by zapp is available
 # Usage: app_manager_available <brew|apt|pipx>
+# Output: none; for pipx, sets REPLY to the path of the one that works
 # Returns: 0 available, 1 unavailable, 2 invalid usage
 app_manager_available() {
     (( ARGC == 1 )) || return 2
@@ -553,7 +555,6 @@ app_is_installed() {
             [[ $(dpkg-query -W -f='${Status}' "$package" 2>/dev/null) == "install ok installed" ]]
             ;;
         pipx)
-            _app_pipx_path || return 1
             local output line
             output=$(_app_python_run "$REPLY" list --short 2>/dev/null) || return 1
             for line in "${(@f)output}"; do
@@ -592,7 +593,6 @@ get_installed_apps() {
             names=(${${(M)${(f)output}:#install ok installed\|*}#*\|})
             ;;
         pipx)
-            _app_pipx_path || return 1
             output=$(_app_python_run "$REPLY" list --short 2>/dev/null) || return 1
             names=(${${(f)output}%% *})
             ;;
@@ -609,6 +609,7 @@ app_install() {
     (( ARGC >= 2 && ARGC <= 3 )) || return 2
     local manager=$1 package=$2 type=$3
     _app_validate "$manager" "$type" || return
+    local pipx_cmd=$REPLY
     # pipx: the PATH helper is used only when BINDIR is missing from PATH
     [[ $manager == pipx ]] && { (( ${+functions[path_append]} )) || return 1 }
 
@@ -622,8 +623,7 @@ app_install() {
             sudo apt-get install -y -qq "$package" || return
             ;;
         pipx)
-            _app_pipx_path || return 1
-            local pipx_cmd=$REPLY pipx_bin=${BINDIR:-$HOME/.local/bin}
+            local pipx_bin=${BINDIR:-$HOME/.local/bin}
             command mkdir -p -- "$pipx_bin" || return 1
             PIPX_BIN_DIR=$pipx_bin _app_python_run "$pipx_cmd" install --quiet "$package" || return
             # Expose pipx applications immediately without changing zconfig's
@@ -641,6 +641,7 @@ app_upgrade() {
     (( ARGC >= 2 && ARGC <= 3 )) || return 2
     local manager=$1 package=$2 type=$3
     _app_validate "$manager" "$type" || return
+    local pipx_cmd=$REPLY
     app_is_installed "$manager" "$package" "$type" || return 1
 
     case $manager in
@@ -652,8 +653,7 @@ app_upgrade() {
             sudo apt-get install --only-upgrade -y -qq "$package" || return
             ;;
         pipx)
-            _app_pipx_path || return 1
-            _app_python_run "$REPLY" upgrade --quiet "$package" || return
+            _app_python_run "$pipx_cmd" upgrade --quiet "$package" || return
             ;;
     esac
     rehash
@@ -666,6 +666,7 @@ app_remove() {
     (( ARGC >= 2 && ARGC <= 3 )) || return 2
     local manager=$1 package=$2 type=$3
     _app_validate "$manager" "$type" || return
+    local pipx_cmd=$REPLY
 
     app_is_installed "$manager" "$package" "$type" || return 0
 
@@ -677,8 +678,7 @@ app_remove() {
             sudo apt-get remove -y -qq "$package" || return
             ;;
         pipx)
-            _app_pipx_path || return 1
-            PIPX_BIN_DIR=${BINDIR:-$HOME/.local/bin} _app_python_run "$REPLY" uninstall --quiet "$package" || return
+            PIPX_BIN_DIR=${BINDIR:-$HOME/.local/bin} _app_python_run "$pipx_cmd" uninstall --quiet "$package" || return
             ;;
     esac
     rehash

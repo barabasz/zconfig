@@ -415,6 +415,30 @@ path+=($sandbox/second)
 _app_pipx_path
 assert_eq "$REPLY" "$sandbox/second/pipx" "the first pipx that works"
 
+## Packages of pipx: it is looked for once in a check or a list, and twice in a change,
+## which starts with a check
+print -r -- '#!/bin/sh
+printf "%s\n" "$*" >> "$STUB_DIR/pipx-log"
+test "$1" = list && printf "tool 1.0\n"
+exit 0' > $sandbox/second/pipx
+# Usage: _pipx_calls <status> <versions> <last call> <command> [<arg>...]
+_pipx_calls() {
+    local -i rc=$1 versions=$2
+    local last=$3
+    shift 3
+    : > $sandbox/pipx-log
+    "$@" >/dev/null
+    local -i got=$status
+    local -a calls=("${(@f)$(cat $sandbox/pipx-log)}")
+    assert_eq "$got:${#${(@M)calls:#--version}}:${calls[-1]}" "$rc:$versions:$last" "$*"
+}
+_pipx_calls 0 1 "list --short" app_is_installed pipx tool
+_pipx_calls 1 1 "list --short" app_is_installed pipx other
+_pipx_calls 0 1 "list --short" get_installed_apps pipx
+_pipx_calls 0 2 "install --quiet other" app_install pipx other
+_pipx_calls 0 2 "upgrade --quiet tool" app_upgrade pipx tool
+_pipx_calls 0 2 "uninstall --quiet tool" app_remove pipx tool
+
 ## zupdate
 if [[ -n $git_cmd ]]; then
     export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
