@@ -124,27 +124,24 @@ Without the folder, `zdotfiles` still finds a clone of the same repository that 
 
 `zdotfiles` can be run again at any time: it skips what is done, for example after a failure, and never changes another repository or folder that is in the way. When `~/.config` (or the place of a single link) belongs to another repository, nothing is linked there, and the `zconfig link` and `zapp link` commands that would do it are shown. A private GitHub repository is handled too: when the plain clone fails, `zdotfiles` runs `gh auth login` if needed, which also works on a server without a browser, and lets `git` use that login later.
 
-A program whose whole folder is linked writes its files straight to the repository. Put its state and cache in `.gitignore`, so that `zupdate -S` ([Updating](#updating)) does not commit them.
+A program whose whole folder is linked writes its files straight to the repository. Put its state and cache in `.gitignore`, so that [`zsync`](#synchronizing-dotfiles) does not commit them.
 
 ## Updating
 
-To update zconfig and your [dotfiles](#dotfiles-repository):
+Two commands keep a machine up to date: `zupdate` for zconfig and programs, which only come from outside, and
+[`zsync`](#synchronizing-dotfiles) for your [dotfiles](#dotfiles-repository), which also go back to your repository.
+Each says in one line when something waits for the other one.
 
 ```zsh
-zupdate
-```
-
-Or choose what to update:
-
-```zsh
-zupdate -a    # Update everything (zconfig, dotfiles, plugins, system packages)
-zupdate -r    # Update only zconfig repository
-zupdate -d    # Update only your dotfiles
-zupdate -S    # Synchronize your dotfiles in both directions
+zupdate       # Update zconfig
+zupdate -a    # Update everything (zconfig, plugins, system packages) and download your dotfiles
+zupdate -r    # Update only zconfig, without a look at your dotfiles
 zupdate -p    # Update only plugins
 zupdate -s    # Update system packages
 zupdate -n    # Update zconfig without reloading it in the current shell
 ```
+
+`zupdate` never commits or pushes your dotfiles, whatever the options.
 
 System packages are those of Homebrew on macOS. On Linux they are those of `apt` and, if it is
 installed, of Homebrew. `zupdate -b` and `zupdate -A` choose one manager.
@@ -152,19 +149,21 @@ installed, of Homebrew. `zupdate -b` and `zupdate -A` choose one manager.
 When the update pulls zconfig changes, `zupdate` reloads `functions/` and `lib/`
 in the current shell (via `reload_zconfig`), so new versions work right away.
 Changes to startup files (`.zshenv`, `.zshrc`, `inc/`, `apps/`, plugin wrappers)
-are listed with a hint to run `reload`. The same goes for changes of your settings
-that come with your dotfiles.
+are listed with a hint to run `reload`. `zsync` does the same for changes of your
+settings, and `zupdate -a` reloads once for both.
 
 The update of zconfig stops when an installer (e.g. `conda init`) has changed its
 startup files; see [USER.md](USER.md#changes-by-installers).
 
-### Dotfiles
+### Synchronizing Dotfiles
 
-Without `~/.dotfiles`, `zupdate` and `zupdate -a` skip this part. Except with `-S`, dotfiles are
-only downloaded, and only as a fast-forward: your uncommitted files and unpushed commits stay,
-and are counted. The changed files are listed, as for zconfig. If they get in the way, `zupdate` changes nothing and suggests `-S`.
+```zsh
+zsync       # Commit your changes, download and push
+zsync -d    # Only download
+zsync -c    # Only check both sides
+```
 
-`zupdate -S` (`--sync`) sends your changes too, on the current branch:
+`zsync` works on the current branch of `~/.dotfiles`:
 
 1. It lists the changed, deleted and new files, and asks before it commits them all as
    `Sync from <host>`. Check the list: ignored files are the only ones left out. Without a terminal
@@ -172,7 +171,12 @@ and are counted. The changed files are listed, as for zconfig. If they get in th
 2. It downloads the changes of other machines, puts your commits on top, and pushes.
 
 After a conflict, a failed download or a failed push your commit stays on this machine, nothing is
-forced, and the output says what to do. Commits you have made yourself are pushed without a question.
+forced, and the output says what to do. Commits you have made yourself are pushed without a question,
+also without a terminal.
+
+`zsync -d` and `zupdate -a` download only as a fast-forward: your uncommitted files and unpushed commits
+stay, and are counted. If they get in the way, nothing is changed, and `zsync` is suggested. The downloaded
+files are listed, as for zconfig. Without `~/.dotfiles`, `zsync` is an error, and `zupdate` skips this part.
 
 ### Python Environment
 
@@ -207,9 +211,9 @@ same repair.
 
 ### Timezone and Locale
 
-On Debian and Ubuntu, every update ends with a comparison of the system with your
-[locale and timezone](USER.md#locale-and-timezone), and corrects what differs. With `-c`, the
-difference is only reported.
+On Debian and Ubuntu, `zsync` and `zupdate -a` end with a comparison of the system with your
+[locale and timezone](USER.md#locale-and-timezone), and correct what differs. `zupdate -c` only reports
+the difference.
 
 ### Checking for Updates
 
@@ -217,6 +221,7 @@ To only check for updates, without changing anything, add `-c` (`--check`) to th
 
 ```zsh
 zupdate -c       # Check zconfig and your dotfiles
+zupdate -c -r    # Check only zconfig
 zupdate -c -p    # Check plugins
 zupdate -c -a    # Check everything
 ```

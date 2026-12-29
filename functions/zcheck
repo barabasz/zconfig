@@ -185,7 +185,7 @@ printh "User Configuration"
 integer _user_issues=0
 local _uc _uf
 
-# Two copies of the settings: zupdate updates the one that is not in use
+# Two copies of the settings: zsync updates the one that is not in use
 if [[ -n ${DOTSDIR:-} && -d $DOTSDIR/zconfig ]] && [[ -e $ZCONFDIR || -L $ZCONFDIR ]] &&
    [[ ${ZCONFDIR:A} != ${${:-$DOTSDIR/zconfig}:A} ]]; then
     get_tilde_path $DOTSDIR/zconfig >/dev/null
@@ -223,7 +223,7 @@ else
 fi
 fi
 
-# The timezone and locale of the settings; zupdate and zconfig put them in place
+# The timezone and locale of the settings; zsync and zconfig put them in place
 if (( show_all && ${+functions[_check_system_settings]} )); then
     if _check_system_settings; then
         is_debian_based && _ok "The system has the timezone and locale of your settings"

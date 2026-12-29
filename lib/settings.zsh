@@ -7,7 +7,7 @@ zfile_track_start ${0:A}
 ##
 # Settings of zconfig that concern the whole system: ZSH_TIMEZONE and ZSH_LOCALE
 # On Debian-based systems they are compared with the system and put in place by the
-# commands that bring new settings (zdotfiles, zconfig, zupdate), never at the
+# commands that bring new settings (zdotfiles, zconfig, zsync, zupdate -a), never at the
 # start of a shell. On macOS nothing is changed or reported.
 # Depends on: system.zsh (is_debian_based, get_system_timezone), files.zsh, print.zsh
 ##

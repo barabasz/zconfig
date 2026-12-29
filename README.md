@@ -51,7 +51,7 @@ You need `curl` and a terminal with a [Nerd Font](https://www.nerdfonts.com/). T
 **Your applications and settings on every machine**
 
 - `zapp` installs applications and links their configuration, from one short recipe each
-- `zdotfiles` connects your dotfiles repository, and `zupdate` keeps it up to date
+- `zdotfiles` connects your dotfiles repository, and `zsync` keeps it the same on every machine
 
 **A clean home directory**
 
@@ -157,7 +157,8 @@ ZSH_LOAD_PLUGINS=0 zsh
 | `zapp` | Install applications and link their configuration ([ZAPP.md](docs/ZAPP.md)) |
 | `zdotfiles` | Connect your dotfiles repository ([INSTALL.md](docs/INSTALL.md#dotfiles-repository)) |
 | `zconfig` | Manage your settings and extensions ([USER.md](docs/USER.md#managing-with-zconfig)) |
-| `zupdate` | Update zconfig and dotfiles, optionally also plugins and system packages, or only check for updates ([INSTALL.md](docs/INSTALL.md#updating)) |
+| `zsync` | Synchronize your dotfiles: commit, download and push ([INSTALL.md](docs/INSTALL.md#synchronizing-dotfiles)) |
+| `zupdate` | Update zconfig, optionally also plugins and system packages, or only check for updates ([INSTALL.md](docs/INSTALL.md#updating)) |
 | `zcheck` | Check the installation and report problems |
 | `zinfo` | Show the state of the installation, also as plain text for a bug report ([INSTALL.md](docs/INSTALL.md#describing-the-installation)) |
 | `zman`, `zalias` | List all functions, all aliases |

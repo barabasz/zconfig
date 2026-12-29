@@ -22,7 +22,7 @@ local -A _fn=(
     [author]="Andrzej Barabasz"
     [required]="git"
     [notes]="Other programs are not linked: see ${c}zapp status${x}, and use ${c}zapp link <app>${x}.
-             An existing clone is not updated: use ${c}zupdate -d${x}.
+             An existing clone is not updated: use ${g}zsync${x}.
              The linked ${c}zconfig/${x} is code that every new shell runs: use only a
              repository that you trust."
 )
@@ -196,7 +196,7 @@ _zdots_settings() {
     fi
     if [[ -L $ZCONFDIR && -d $ZCONFDIR ]]; then
         _zdots_label ${ZCONFDIR:A}
-        printw "Your settings still come from another copy, $REPLY, and not from $dots_label, which zupdate updates."
+        printw "Your settings still come from another copy, $REPLY, and not from $dots_label, which zsync updates."
         printi "To use those in $dots_label, run $link_cmd"
         return 1
     fi

@@ -1,23 +1,22 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# Update zconfig, your dotfiles, plugins, and system packages
+# Update zconfig, plugins, and system packages
 # Use 'zupdate --help' for more information.
 
 local -A _fn=(
-    [info]="Update zconfig, your dotfiles, plugins, and system packages"
-    [desc]="Updates zconfig repository, your dotfiles, installed plugins, and system packages.
-            By default updates zconfig and, if there is one, the dotfiles repository in
-            ${c}~/.dotfiles${x}. Use ${p}-a${x}/${p}--all${x} to update everything.
-            Dotfiles are only downloaded; ${p}-S${x}/${p}--sync${x} also commits (after a question)
-            and pushes your changes.
+    [info]="Update zconfig, plugins, and system packages"
+    [desc]="Updates zconfig repository, installed plugins, and system packages.
+            By default updates zconfig, and says when something waits in your dotfiles
+            (${c}~/.dotfiles${x}), which ${g}zsync${x} synchronizes. Use ${p}-a${x}/${p}--all${x} to update
+            everything: it also downloads your dotfiles, but never commits or pushes them.
             After system packages, the Python environment of ${g}zapp install python${x} is rebuilt
             if it no longer fits the current Python.
             After pulling zconfig changes, functions and lib are reloaded in the current shell.
             Startup files changed by an installer (e.g. conda init) stop the zconfig update.
             With ${p}-c${x}/${p}--check${x} it only checks the same choice for updates and changes nothing."
-    [version]="0.14.0"
+    [version]="0.15.0"
     [created]="2025"
-    [modified]="2026-12-29"
+    [modified]="2026-12-30"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
@@ -30,10 +29,8 @@ local -A _fn=(
 )
 
 local -a _fn_opts=(
-    "all|a|Update everything (zconfig, dotfiles, plugins, system packages)"
-    "repo|r|Update only zconfig repository"
-    "dotfiles|d|Update only your dotfiles (download only)"
-    "sync|S|Synchronize only your dotfiles: commit, download and push"
+    "all|a|Update everything (zconfig, dotfiles: download only, plugins, system packages)"
+    "repo|r|Update only zconfig repository, without a look at your dotfiles"
     "check|c|Only check for updates, change nothing"
     "plugins|p|Update only zsh plugins"
     "brew|b|Update only Homebrew packages"
@@ -44,9 +41,8 @@ local -a _fn_opts=(
 )
 
 local -a _fn_examples=(
-    "zupdate|Update zconfig and your dotfiles (default)"
-    "zupdate -S|Commit your dotfiles, download and push"
-    "zupdate -a|Update everything"
+    "zupdate|Update zconfig (default)"
+    "zupdate -a|Update everything, and download your dotfiles"
     "zupdate -p|Update only plugins"
     "zupdate -s|Update system packages (brew, apt)"
     "zupdate -r -p|Update zconfig and plugins"
@@ -63,10 +59,6 @@ local -i errors=0
 # Determine what to update
 local update_all=$(( ${+opts[all]} ))
 local update_config=$(( ${+opts[repo]} ))
-local sync_dots=$(( ${+opts[sync]} ))
-# Asked for by name, or as a part of the default choice: then it may be missing
-local dots_asked=$(( ${+opts[dotfiles]} || sync_dots ))
-local update_dots=$dots_asked
 local update_plugins=$(( ${+opts[plugins]} ))
 local update_brew=$(( ${+opts[brew]} ))
 local update_apt=$(( ${+opts[apt]} ))
@@ -81,18 +73,18 @@ if (( update_all || ${+opts[system]} )); then
     fi
 fi
 
-if (( sync_dots && ${+opts[check]} )); then
-    printe "--check changes nothing: use it without --sync."
-    return 2
-fi
-
-# No specific options = update zconfig and the dotfiles
+# No specific options = update zconfig
 local -i update_default=0
-if (( ! update_all && ! update_config && ! update_dots && ! update_plugins && ! update_brew && ! update_apt )); then
-    update_config=1 update_dots=1 update_default=1
+if (( ! update_all && ! update_config && ! update_plugins && ! update_brew && ! update_apt )); then
+    update_config=1 update_default=1
 fi
 
-# What the updates changed, for _zupdate_apply
+# A shell started before an update that added this file
+(( ${+functions[_dots_ready]} )) || source $ZSH_LIB_DIR/update.zsh || return 1
+
+# Read by the functions of lib/update.zsh: the dotfiles may be missing, and what the
+# updates changed
+local dots_asked=0
 local config_old="" config_new=""
 local -a dots_changed=()
 
@@ -273,388 +265,6 @@ _zupdate_config() {
     config_old=$old_head config_new=$new_head
 }
 
-## Apply the changes of zconfig and of the user's settings to this shell, with one reload
-_zupdate_apply() {
-    local entry file
-    # Of the settings: what a reload takes up, what needs a new shell, and zconfig.zsh
-    local -i reload_user=0 restart_user=0 settings_user=0
-    for entry in $dots_changed; do
-        file=${entry#*:}
-        case $file in
-            # Removed files, and commands in a directory that is not in fpath yet,
-            # cannot be taken up by a reload
-            lib/*.zsh)
-                [[ $entry == D:* ]] && restart_user=1 || reload_user=1 ;;
-            functions/[^_.]*)
-                if [[ $entry == D:* ]] || (( ! ${fpath[(Ie)$ZCONFDIR/functions]} )); then
-                    restart_user=1
-                else
-                    reload_user=1
-                fi
-                ;;
-            zconfig.zsh) settings_user=1 ;;
-            (zshenv|zshrc|zlogin|zlogout).zsh|apps/*.zsh) restart_user=1 ;;
-        esac
-    done
-
-    local -i failed=0
-    if [[ -n $config_new ]] || (( reload_user )); then
-        if (( ${+opts[no-reload]} )); then
-            (( reload_user )) && printi "Your lib/ or functions/ changed: run ${g}reload_zconfig${x} to apply it."
-        elif (( ! ${+functions[reload_zconfig]} )); then
-            printw "Run ${c}reload${x} to apply the changes."
-        else
-            local -a reload_opt=()
-            (( quiet )) && reload_opt=(-q)
-            reload_zconfig $reload_opt || failed=1
-        fi
-    fi
-    # Files that are read only at shell startup need a new shell
-    if [[ -n $config_old && -n $config_new ]] && (( ! ${+opts[no-reload]} )); then
-        local -a changed=("${(@f)$(git -C "${ZDOTDIR:A}" diff --name-only "$config_old" "$config_new" 2>/dev/null)}")
-        local -a startup=(${(M)changed:#(.z(shenv|profile|shrc|login|logout)|(inc|apps)/*.zsh|plugins/*.zsh)})
-        if (( ${#startup} )); then
-            # Information, not a problem: unlike startup files changed by an installer
-            printi "The update changed files read at shell startup: ${startup[*]}"
-            printi "Run ${c}reload${x} to apply them (functions and lib are already reloaded)."
-        fi
-    fi
-    if (( settings_user )); then
-        printi "Your settings changed: open a new terminal to apply them (${g}reload${x} keeps the old values)."
-    elif (( restart_user )); then
-        printi "Your configuration changed: open a new terminal, or run ${g}reload${x}, to apply it."
-    fi
-    return $failed
-}
-
-## Dotfiles
-
-# Check that the dotfiles repository can be updated; its problems are reported
-# Returns: 0 yes, 1 no, 2 there is none, and it was not asked for by name
-_zupdate_dots_ready() {
-    # A shell older than DOTSDIR: never build a path from an empty prefix
-    if [[ -z ${DOTSDIR:-} ]]; then
-        printe "DOTSDIR is not set in this shell: open a new terminal to update your dotfiles."
-        return 1
-    fi
-    get_tilde_path $DOTSDIR >/dev/null
-    dots_label=$c$REPLY$x
-    if [[ ! -e $DOTSDIR && ! -L $DOTSDIR ]]; then
-        (( dots_asked )) || return 2
-        printe "There is no dotfiles repository in $dots_label. Clone yours with ${g}zdotfiles <owner/repo>${x}"
-        return 1
-    fi
-    if [[ ! -e $DOTSDIR ]]; then
-        printe "$dots_label is a broken link."
-        return 1
-    fi
-    if ! is_git_repo $DOTSDIR; then
-        printe "$dots_label is not a git repository."
-        return 1
-    fi
-    local problem=""
-    if ! get_git_status $DOTSDIR >/dev/null; then
-        problem="git cannot read it"
-    elif [[ -n ${reply[9]} ]]; then
-        problem="a ${reply[9]} is in progress; finish or abort it first"
-    elif (( reply[8] )); then
-        problem="it has unresolved conflicts"
-    else
-        case $REPLY in
-            detached)    problem="it is on no branch (detached HEAD)" ;;
-            no-upstream) problem="its branch '${reply[1]}' has no upstream" ;;
-            gone)        problem="the upstream of its branch '${reply[1]}' does not exist" ;;
-        esac
-    fi
-    [[ -z $problem ]] && return 0
-    printe "Dotfiles in $dots_label were left as they are: $problem."
-    return 1
-}
-
-# List the files of the dotfiles repository that are not committed
-# Sets: reply to "<XY> <path>" entries, new files one by one
-_zupdate_dots_changes() {
-    # Submodules: only a new commit in one can be committed here
-    reply=(${(0)"$(git -C $DOTSDIR status --porcelain -z --untracked-files=all --no-renames \
-        --ignore-submodules=dirty 2>/dev/null)"})
-}
-
-# Count the commits of the dotfiles that are not in the upstream; sets REPLY
-_zupdate_dots_unpushed() {
-    REPLY=$(git -C $DOTSDIR rev-list --count '@{upstream}..HEAD' 2>/dev/null)
-    REPLY=${REPLY:-0}
-}
-
-# Say how many files are not committed and how many commits are not pushed
-# Sets: REPLY, empty when there are none
-_zupdate_dots_local() {
-    local -a parts=()
-    _zupdate_dots_changes
-    if (( ${#reply} )); then
-        str_plural ${#reply} "file" >/dev/null
-        parts+=("$REPLY not committed")
-    fi
-    _zupdate_dots_unpushed
-    if (( REPLY )); then
-        str_plural $REPLY "commit" >/dev/null
-        parts+=("$REPLY not pushed")
-    fi
-    REPLY=${(j:, :)parts}
-}
-
-# Print what git said about a failure, without passwords from URLs or its hints
-# Usage: _zupdate_dots_git_says <output>
-_zupdate_dots_git_says() {
-    hide_url_credentials "$1" >/dev/null
-    local -a lines=(${${(f)REPLY}:#hint:*})
-    (( ${#lines} )) && print -rlu2 -- "  "${^lines}
-}
-
-# Show which files a download changed, as git pull does for zconfig
-# Usage: _zupdate_dots_stat <old_head> <new_head>
-_zupdate_dots_stat() {
-    (( quiet )) || [[ $1 == "$2" ]] && return 0
-    git -C $DOTSDIR --no-pager diff --no-color --no-ext-diff --stat --summary $1 $2 2>/dev/null
-    return 0
-}
-
-# Remember which files of the user's settings a download changed, if
-# $ZCONFDIR leads to the repository
-# Usage: _zupdate_dots_note <old_head> <new_head>
-# Sets: dots_changed to "<status letter>:<path in zconfig/>" entries
-_zupdate_dots_note() {
-    [[ $1 != "$2" && -d ${ZCONFDIR:-} && ${ZCONFDIR:A} == ${DOTSDIR:A}/* ]] || return 0
-    [[ ${ZCONFDIR:A} == ${${:-$DOTSDIR/zconfig}:A} ]] || return 0
-    local dir=${${ZCONFDIR:A}#${DOTSDIR:A}/} state file
-    for state file in ${(0)"$(git -C $DOTSDIR diff --name-status --no-renames -z $1 $2 -- $dir 2>/dev/null)"}; do
-        dots_changed+=("$state:${file#$dir/}")
-    done
-}
-
-# Download changes, without a commit, a stash or a merge
-_zupdate_dots_pull() {
-    local old_head new_head output
-    old_head=$(git -C $DOTSDIR rev-parse HEAD 2>/dev/null)
-    # Messages in English, to tell the reasons of a failure apart; --no-rebase,
-    # because older versions of git let pull.rebase win over --ff-only
-    output=$(LC_ALL=C git -C $DOTSDIR pull --no-rebase --ff-only --no-autostash 2>&1)
-    if (( status != 0 )); then
-        if [[ $output == *"ossible to fast-forward"* ]]; then
-            printe "Your dotfiles and their remote have different commits. Run ${g}zupdate -S${x} to join them."
-        elif [[ $output == *"would be overwritten by"* ]]; then
-            printe "The update of your dotfiles would overwrite local changes. Run ${g}zupdate -S${x} to commit them first."
-            _zupdate_dots_git_says "$output"
-        else
-            printe "Your dotfiles could not be downloaded:"
-            _zupdate_dots_git_says "$output"
-        fi
-        return 1
-    fi
-    new_head=$(git -C $DOTSDIR rev-parse HEAD 2>/dev/null)
-    if [[ $old_head == "$new_head" ]]; then
-        (( quiet )) || prints "Your dotfiles are already up to date."
-    else
-        str_plural $(git -C $DOTSDIR rev-list --count $old_head..$new_head 2>/dev/null) "new commit" >/dev/null
-        prints "Your dotfiles are updated: $REPLY."
-        _zupdate_dots_stat $old_head $new_head
-        _zupdate_dots_note $old_head $new_head
-    fi
-}
-
-## Update dotfiles (download only)
-_zupdate_dots() {
-    local dots_label
-    _zupdate_dots_ready
-    case $status in
-        1) return 1 ;;
-        2) return 0 ;;
-    esac
-    printi "Updating dotfiles..."
-    _zupdate_dots_pull || return 1
-    _zupdate_dots_local
-    [[ -n $REPLY ]] && printi "Your dotfiles have local changes: $REPLY. Run ${g}zupdate -S${x} to commit and push."
-    return 0
-}
-
-## Check dotfiles
-_zupdate_check_dots() {
-    local dots_label
-    _zupdate_dots_ready
-    case $status in
-        1) return 1 ;;
-        2) return 0 ;;
-    esac
-    printi "Checking dotfiles..."
-    local -i rc=0
-    get_git_update -f $DOTSDIR >/dev/null
-    local -a state=("${reply[@]}")
-    case ${state[1]} in
-        behind|diverged)
-            str_plural ${state[3]} "new commit" >/dev/null
-            printw "Your dotfiles have an update: $REPLY."
-            rc=1
-            ;;
-        unknown)
-            printw "Your dotfiles could not be checked: ${state[5]:-unknown state}."
-            rc=1
-            ;;
-    esac
-    _zupdate_dots_local
-    if [[ -n $REPLY ]]; then
-        printw "Your dotfiles have local changes: $REPLY. Run ${g}zupdate -S${x} to commit and push."
-        rc=1
-    elif (( rc )) && [[ ${state[1]} != unknown ]]; then
-        printi "Run ${g}zupdate -d${x} to install it."
-    fi
-    (( rc )) || prints "Your dotfiles are up to date."
-    return $rc
-}
-
-# Ask to commit every change, showing the list, again when a new file appears
-# in the meantime. The contents are not compared: programs write to linked
-# directories all the time.
-# Returns: 0 yes, 1 no, or nobody to ask
-_zupdate_dots_consent() {
-    local -a changes=("${reply[@]}") paths agreed added
-    local entry kind
-    while true; do
-        # Always shown, also with --quiet: the question is about this list
-        print "Changes in $dots_label:"
-        for entry in "${changes[@]}"; do
-            case $entry in
-                \?\?*)      kind=new ;;
-                D*|?D*)     kind=deleted ;;
-                A*)         kind=new ;;
-                *)          kind=changed ;;
-            esac
-            print -r -- "  ${(r:8:)kind} ${(V)entry[4,-1]}"
-        done
-        _zupdate_dots_unpushed
-        if (( REPLY )); then
-            str_plural $REPLY "commit" >/dev/null
-            print "  $REPLY not pushed yet"
-        fi
-
-        if ! git -C $DOTSDIR -c user.useConfigOnly=true var GIT_AUTHOR_IDENT &>/dev/null ||
-           ! git -C $DOTSDIR -c user.useConfigOnly=true var GIT_COMMITTER_IDENT &>/dev/null; then
-            printe "git does not know who you are, so nothing was committed. Set your name and address:"
-            print -r -- "  git config --global user.name \"Your Name\""
-            print -r -- "  git config --global user.email \"you@example.com\""
-            [[ -e $DOTSDIR/git/config && ! ${XDG_CONFIG_HOME:-$HOME/.config}/git/config -ef $DOTSDIR/git/config ]] &&
-                printi "Or link the settings of git from your dotfiles: ${g}zapp link git${x}"
-            return 1
-        fi
-        if [[ ! -t 0 ]]; then
-            printe "Your dotfiles have changes to commit, and there is no terminal to ask on: nothing was done."
-            return 1
-        fi
-        str_plural ${#changes} "change" >/dev/null
-        if ! yesno "Commit $REPLY and push?"; then
-            printw "Synchronization of your dotfiles cancelled: nothing was changed."
-            return 1
-        fi
-        agreed=("${(@)changes#???}")
-        _zupdate_dots_changes
-        changes=("${reply[@]}") paths=("${(@)reply#???}")
-        added=("${(@)paths:|agreed}")
-        (( ${#added} )) || return 0
-        printw "New files appeared in the meantime, so here is the list again."
-    done
-}
-
-## Synchronize dotfiles: commit, download, push
-# Each step that fails stops it, and leaves the local commit in place
-_zupdate_dots_sync() {
-    local dots_label output old_head
-    _zupdate_dots_ready || return 1
-    printi "Synchronizing dotfiles..."
-    output=$(LC_ALL=C git -C $DOTSDIR fetch 2>&1)
-    if (( status != 0 )); then
-        printe "Download failed (git fetch), nothing was changed:"
-        _zupdate_dots_git_says "$output"
-        return 1
-    fi
-
-    _zupdate_dots_changes
-    if (( ${#reply} )); then
-        _zupdate_dots_consent || return 1
-        output=$(git -C $DOTSDIR add -A 2>&1)
-        if (( status != 0 )); then
-            printe "Commit failed (git add):"
-            _zupdate_dots_git_says "$output"
-            return 1
-        fi
-        # Nothing is left when the changes were undone in the meantime
-        if ! git -C $DOTSDIR diff --cached --quiet; then
-            output=$(git -C $DOTSDIR commit -m "Sync from ${HOST%%.*}" 2>&1)
-            if (( status != 0 )); then
-                printe "Commit failed (git commit); the changes are staged:"
-                _zupdate_dots_git_says "$output"
-                return 1
-            fi
-            (( quiet )) || prints "Committed: Sync from ${HOST%%.*}"
-        fi
-    fi
-
-    _zupdate_dots_unpushed
-    if (( ! REPLY )); then
-        _zupdate_dots_pull
-        return
-    fi
-
-    old_head=$(git -C $DOTSDIR rev-parse HEAD 2>/dev/null)
-    output=$(LC_ALL=C git -C $DOTSDIR pull --rebase --no-autostash 2>&1)
-    if (( status != 0 )); then
-        get_git_status $DOTSDIR >/dev/null
-        if [[ ${reply[9]} != rebase ]]; then
-            printe "Download failed (git pull --rebase). Your commits stay here, not pushed:"
-            _zupdate_dots_git_says "$output"
-            return 1
-        fi
-        local -a conflicts=(${(0)"$(git -C $DOTSDIR diff --name-only --diff-filter=U -z 2>/dev/null)"})
-        if ! git -C $DOTSDIR rebase --abort &>/dev/null; then
-            printe "Your commits conflict with the remote, and git rebase --abort failed: finish it by hand in $dots_label."
-            return 1
-        fi
-        if (( ${#conflicts} )); then
-            printe "Your commits conflict with the remote in:"
-            print -rlu2 -- "  "${(V)^conflicts}
-        else
-            printe "Your commits could not be moved on top of the remote:"
-            _zupdate_dots_git_says "$output"
-        fi
-        printi "Nothing was pushed, and your commits stay here. To join them by hand:"
-        get_tilde_path $DOTSDIR >/dev/null
-        printi "  ${g}cd $REPLY && git pull --rebase${x}, correct the files, ${g}git add${x} them,"
-        printi "  then ${g}git rebase --continue${x} and ${g}git push${x}"
-        return 1
-    fi
-    # Only what came from other machines: the own commits are in both
-    local new_head=$(git -C $DOTSDIR rev-parse HEAD 2>/dev/null)
-    if [[ $old_head != "$new_head" ]]; then
-        (( quiet )) || printi "Downloaded from other machines:"
-        _zupdate_dots_stat $old_head $new_head
-        _zupdate_dots_note $old_head $new_head
-    fi
-
-    # Where the branch comes from, whatever push.default or a push remote say
-    local branch remote ref
-    branch=$(git -C $DOTSDIR symbolic-ref --short HEAD 2>/dev/null)
-    remote=$(git -C $DOTSDIR config --get branch.$branch.remote 2>/dev/null)
-    ref=$(git -C $DOTSDIR config --get branch.$branch.merge 2>/dev/null)
-    if [[ -z $remote || -z $ref ]]; then
-        printe "Push failed: the upstream of '$branch' is unknown. Your commits stay here."
-        return 1
-    fi
-    output=$(LC_ALL=C git -C $DOTSDIR push --no-follow-tags $remote HEAD:$ref 2>&1)
-    if (( status != 0 )); then
-        printe "Push failed (git push). Your commits stay here:"
-        _zupdate_dots_git_says "$output"
-        return 1
-    fi
-    prints "Your dotfiles are synchronized."
-}
-
 ## Update plugins
 _zupdate_plugins() {
     printi "Updating zsh plugins..."
@@ -816,8 +426,8 @@ if (( ${+opts[check]} )); then
     if (( update_all || update_config )); then
         _zupdate_check_config || (( unconfirmed++ ))
     fi
-    if (( update_all || update_dots )); then
-        _zupdate_check_dots || (( unconfirmed++ ))
+    if (( update_all || update_default )); then
+        _dots_check || (( unconfirmed++ ))
     fi
     if (( update_all || update_plugins )); then
         _zupdate_check_plugins || (( unconfirmed++ ))
@@ -860,14 +470,12 @@ if (( update_all || update_config )); then
     _zupdate_config || (( errors++ ))
 fi
 
-if (( sync_dots )); then
-    _zupdate_dots_sync || (( errors++, dots_failed++ ))
-elif (( update_all || update_dots )); then
-    _zupdate_dots || (( errors++, dots_failed++ ))
+if (( update_all )); then
+    _dots_download || (( errors++, dots_failed++ ))
 fi
 
-# After both, so that a reload is needed once; also when a push failed
-_zupdate_apply || (( errors++ ))
+# After both, so that a reload is needed once
+_update_apply || (( errors++ ))
 
 if (( update_all || update_plugins )); then
     _zupdate_plugins || (( errors++ ))
@@ -889,17 +497,21 @@ elif (( update_default )); then
     _zupdate_python_hint
 fi
 
-# The timezone and locale of the settings, unless those may be half-way
-if (( ! dots_failed && ${+functions[_apply_system_settings]} )); then
+# The timezone and locale of the settings, unless those may be half-way. Not in other
+# updates: they bring no settings, so a question for the sudo password would surprise
+if (( update_all && ! dots_failed && ${+functions[_apply_system_settings]} )); then
     _apply_system_settings
 fi
 
 ## Summary
+local -i rc=0
 print
 if (( errors > 0 )); then
     str_plural $errors error >/dev/null
     printw "Update completed with ${r}${REPLY}${x}."
-    return 1
+    rc=1
 else
     prints "All updates completed successfully."
 fi
+(( update_default )) && _dots_notice
+return $rc

@@ -8,9 +8,9 @@ local -A _fn=(
     [desc]="Shows the version of zconfig, whether the last fetch found an update,
             and an overview of useful commands and plugin management tools, each
             with its own description."
-    [version]="0.4.2"
+    [version]="0.4.3"
     [created]="2025"
-    [modified]="2026-12-28"
+    [modified]="2026-12-30"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -20,7 +20,7 @@ _fn_init "$@" || return $REPLY
 
 # The commands listed, in order; their descriptions are their own (get_cmd_info)
 local -a help_cmds=(zalias zapp zcheck zconfig zdoc zdotfiles zfiles zgit zinfo zman zspeed
-                    zupdate zwhat zwhere)
+                    zsync zupdate zwhat zwhere)
 local -a plugin_cmds=(list_plugins install_plugin update_plugins)
 
 # Usage: _zhelp_section <title> <name>...

@@ -53,7 +53,7 @@ A directory without files shows `empty`, and a file or directory that does not e
 - **Names** are letters, digits, `_` and `-`, starting with a letter or digit, so a file can never land outside `$ZCONFDIR`. A command with a name that zconfig uses is still created, with a warning, because it would not be used (see [Extensions](#extensions)).
 - **`$ZCONFDIR` can be a symlink,** e.g. to a dotfiles repository: files are created in its target, and the link stays. `zconfig link` creates it.
 - **After an edit,** `zconfig` says how to apply it: `reload_zconfig` for `lib/` and `functions/`, `reload` for the others, and a new terminal for `zconfig.zsh`. `reload` is not enough there: the variables are exported, so the reloaded shell inherits the old values, and `${NAME:-value}` keeps them. For `zshenv.zsh`, `reload` works in the current terminal, but programs started before keep the values they have inherited.
-- `zcheck` reports the settings files and the conflicting names too, warns when your settings are not those in `~/.dotfiles/zconfig`, which `zupdate` updates, and suggests `zconfig init` when there are no settings files yet.
+- `zcheck` reports the settings files and the conflicting names too, warns when your settings are not those in `~/.dotfiles/zconfig`, which `zsync` updates, and suggests `zconfig init` when there are no settings files yet.
 
 ### Linking to Your Dotfiles
 
@@ -99,7 +99,7 @@ ZSH_LOCALE=${ZSH_LOCALE:-pl_PL.UTF-8}
 ZSH_TIMEZONE=${ZSH_TIMEZONE:-Europe/Warsaw}
 ```
 
-On Debian and Ubuntu, these also need a change in the system: the locale must be generated, and the timezone is that of the whole system. `zdotfiles`, `zconfig link`, `zconfig config` and `zupdate` make it, when the system differs from the file, after a line that says what changes; `sudo` may then ask for your password. The default locale of the system stays as it is. A wrong value, or a system that cannot be changed (e.g. a container without systemd), gives a warning, and the command goes on. `zcheck` and `zupdate -c` only report a difference, and the start of a shell never checks it.
+On Debian and Ubuntu, these also need a change in the system: the locale must be generated, and the timezone is that of the whole system. `zdotfiles`, `zconfig link`, `zconfig config`, `zsync` and `zupdate -a` make it, when the system differs from the file, after a line that says what changes; `sudo` may then ask for your password. The default locale of the system stays as it is. A wrong value, or a system that cannot be changed (e.g. a container without systemd), gives a warning, and the command goes on. `zcheck` and `zupdate -c` only report a difference, and the start of a shell never checks it.
 
 On macOS, nothing is changed or reported: `ZSH_TIMEZONE` does nothing there. `zinfo` shows the timezone of the system on both.
 

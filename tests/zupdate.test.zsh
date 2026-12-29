@@ -1,7 +1,7 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
 # Tests for functions/zupdate: zconfig, plugins and package managers, and --check,
-# which changes nothing (dotfiles: zupdate-dots.test.zsh). A throw-away clone of a
+# which changes nothing (dotfiles: zsync.test.zsh). A throw-away clone of a
 # local bare "remote" stands in for $ZDOTDIR, and stubs for the package managers.
 
 if ! (( $+commands[git] )); then

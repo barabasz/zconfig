@@ -244,7 +244,7 @@ assert_eq "${out##*rc=}" 1 "a clone of another repository"
 assert_fail test -L $dots
 assert_ok test -d $dots/.git
 assert_eq "$(readlink $conf)" "$HOME/config/zconfig" "the link stays after no"
-assert_ok _has "$out" "another copy, ~/config/zconfig, and not from ~/.dotfiles, which zupdate updates" \
+assert_ok _has "$out" "another copy, ~/config/zconfig, and not from ~/.dotfiles, which zsync updates" \
     "run zconfig link ~/.dotfiles/zconfig"
 # The same with ~/.dotfiles next to another clone of the same repository
 _zd_home

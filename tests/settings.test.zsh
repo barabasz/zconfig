@@ -11,7 +11,7 @@ export ZDOTDIR=$REPO_DIR ZCONFDIR=$sandbox/home/.config/zconfig DOTSDIR=$sandbox
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 zmodload zsh/zpty
 fpath=($REPO_DIR/functions $fpath)
-autoload -Uz zconfig zdotfiles zupdate zcheck
+autoload -Uz zconfig zdotfiles zupdate zsync zcheck
 
 local root=$sandbox/root stubs=$sandbox/stubs
 export LOG=$sandbox/log ROOT=$root
@@ -257,11 +257,18 @@ assert_eq "$(_ss_calls zdotfiles $sandbox/dots.git)" "1 rc=0" "zdotfiles"
 git clone -q --bare $HOME/dots $sandbox/zc.git
 git clone -q $sandbox/zc.git $sandbox/zc
 local opt
-for opt in -q -n -r -d; do
-    assert_eq "$(ZDOTDIR=$sandbox/zc; _ss_calls zupdate $opt)" "1 rc=0" "zupdate $opt"
+for opt in -q -n -d; do
+    assert_eq "$(ZDOTDIR=$sandbox/zc; _ss_calls zsync $opt)" "1 rc=0" "zsync $opt"
 done
+assert_eq "$(ZDOTDIR=$sandbox/zc; _ss_calls zsync -c)" "0 rc=0" "zsync -c"
+# An update of zconfig alone brings no settings
+for opt in -q -r; do
+    assert_eq "$(ZDOTDIR=$sandbox/zc; _ss_calls zupdate $opt)" "0 rc=0" "zupdate $opt"
+done
+assert_eq "$(ZDOTDIR=$sandbox/zc ZSH_PLUGINS_DATA_DIR=$sandbox/plugins; hash brew=/usr/bin/true apt-get=/usr/bin/true
+    update_plugins() { : }; brew() { : }; sudo() { : }; _ss_calls zupdate -a)" "1 rc=0" "zupdate -a"
 git -C $DOTSDIR remote set-url origin $sandbox/gone.git
-assert_eq "$(ZDOTDIR=$sandbox/zc; _ss_calls zupdate)" "0 rc=1" "zupdate, dotfiles fail"
+assert_eq "$(ZDOTDIR=$sandbox/zc; _ss_calls zsync)" "0 rc=1" "zsync fails"
 git -C $DOTSDIR remote set-url origin $sandbox/dots.git
 mv $HOME/.config $HOME/noconfig
 ln -s $DOTSDIR $HOME/.config

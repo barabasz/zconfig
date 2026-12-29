@@ -1,0 +1,223 @@
+# Part of zconfig · https://github.com/barabasz/zconfig · MIT License
+#
+# Synchronize your dotfiles: commit, download and push
+# Use 'zsync --help' for more information.
+
+local -A _fn=(
+    [info]="Synchronize your dotfiles: commit, download and push"
+    [desc]="Synchronizes the dotfiles repository in ${c}~/.dotfiles${x} with its remote:
+            lists the changed files and asks before it commits them all, puts your commits
+            on top of the downloaded ones, and pushes. With ${p}-d${x}/${p}--download${x} it only
+            downloads, and with ${p}-c${x}/${p}--check${x} it changes nothing.
+            Changes of your zconfig settings are applied to the current shell."
+    [version]="0.1.0"
+    [created]="2026-12-30"
+    [modified]="2026-12-30"
+    [license]="MIT"
+    [author]="Andrzej Barabasz"
+    [required]="git"
+    [notes]="Commits you have made yourself are pushed without a question, also without
+            a terminal. Files are never committed without one.
+            On Debian and Ubuntu, a changed locale or timezone of your settings is put in
+            place, which can ask for the sudo password.
+            Another program named zsync, if installed, runs with ${g}command zsync${x}.
+            To clone your dotfiles, use ${g}zdotfiles${x}; to update zconfig, ${g}zupdate${x}."
+)
+
+local -a _fn_args=()
+local -a _fn_opts=(
+    "download|d|Only download (never commits or pushes)"
+    "check|c|Only check both sides for changes, change nothing"
+    "no-reload|n|Do not reload your lib/ and functions/ in the current shell"
+    "quiet|q|Quieter output (suppress verbose messages)"
+)
+local -a _fn_commands=()
+
+local -a _fn_examples=(
+    "zsync|Commit your changes, download and push"
+    "zsync -d|Take the changes from other machines"
+    "zsync -c|See what waits here and in the remote"
+)
+
+local -A opts=() args=()
+_fn_init "$@" || return $REPLY
+
+if (( ${+opts[check]} && ${+opts[download]} )); then
+    printe "--check changes nothing: use it without --download."
+    return 2
+fi
+
+# A shell started before an update that added this file
+(( ${+functions[_dots_ready]} )) || source $ZSH_LIB_DIR/update.zsh || return 1
+
+# Read by the functions of lib/update.zsh
+local quiet=$(( ${+opts[quiet]} )) dots_asked=1
+local config_old="" config_new=""
+local -a dots_changed=()
+
+# Ask to commit every change, showing the list, again when a new file appears
+# in the meantime. The contents are not compared: programs write to linked
+# directories all the time.
+# Returns: 0 yes, 1 no, or nobody to ask
+_zsync_consent() {
+    local -a changes=("${reply[@]}") paths agreed added
+    local entry kind
+    while true; do
+        # Always shown, also with --quiet: the question is about this list
+        print "Changes in $dots_label:"
+        for entry in "${changes[@]}"; do
+            case $entry in
+                \?\?*)      kind=new ;;
+                D*|?D*)     kind=deleted ;;
+                A*)         kind=new ;;
+                *)          kind=changed ;;
+            esac
+            print -r -- "  ${(r:8:)kind} ${(V)entry[4,-1]}"
+        done
+        _dots_unpushed
+        if (( REPLY )); then
+            str_plural $REPLY "commit" >/dev/null
+            print "  $REPLY not pushed yet"
+        fi
+
+        if ! git -C $DOTSDIR -c user.useConfigOnly=true var GIT_AUTHOR_IDENT &>/dev/null ||
+           ! git -C $DOTSDIR -c user.useConfigOnly=true var GIT_COMMITTER_IDENT &>/dev/null; then
+            printe "git does not know who you are, so nothing was committed. Set your name and address:"
+            print -r -- "  git config --global user.name \"Your Name\""
+            print -r -- "  git config --global user.email \"you@example.com\""
+            [[ -e $DOTSDIR/git/config && ! ${XDG_CONFIG_HOME:-$HOME/.config}/git/config -ef $DOTSDIR/git/config ]] &&
+                printi "Or link the settings of git from your dotfiles: ${g}zapp link git${x}"
+            return 1
+        fi
+        if [[ ! -t 0 ]]; then
+            printe "Your dotfiles have changes to commit, and there is no terminal to ask on: nothing was done."
+            return 1
+        fi
+        str_plural ${#changes} "change" >/dev/null
+        if ! yesno "Commit $REPLY and push?"; then
+            printw "Synchronization of your dotfiles cancelled: nothing was changed."
+            return 1
+        fi
+        agreed=("${(@)changes#???}")
+        _dots_changes
+        changes=("${reply[@]}") paths=("${(@)reply#???}")
+        added=("${(@)paths:|agreed}")
+        (( ${#added} )) || return 0
+        printw "New files appeared in the meantime, so here is the list again."
+    done
+}
+
+## Synchronize dotfiles: commit, download, push
+# Each step that fails stops it, and leaves the local commit in place
+_zsync_run() {
+    local dots_label output old_head
+    _dots_ready || return 1
+    printi "Synchronizing dotfiles..."
+    output=$(LC_ALL=C git -C $DOTSDIR fetch 2>&1)
+    if (( status != 0 )); then
+        printe "Download failed (git fetch), nothing was changed:"
+        _dots_git_says "$output"
+        return 1
+    fi
+
+    _dots_changes
+    if (( ${#reply} )); then
+        _zsync_consent || return 1
+        output=$(git -C $DOTSDIR add -A 2>&1)
+        if (( status != 0 )); then
+            printe "Commit failed (git add):"
+            _dots_git_says "$output"
+            return 1
+        fi
+        # Nothing is left when the changes were undone in the meantime
+        if ! git -C $DOTSDIR diff --cached --quiet; then
+            output=$(git -C $DOTSDIR commit -m "Sync from ${HOST%%.*}" 2>&1)
+            if (( status != 0 )); then
+                printe "Commit failed (git commit); the changes are staged:"
+                _dots_git_says "$output"
+                return 1
+            fi
+            (( quiet )) || prints "Committed: Sync from ${HOST%%.*}"
+        fi
+    fi
+
+    _dots_unpushed
+    if (( ! REPLY )); then
+        _dots_pull
+        return
+    fi
+
+    old_head=$(git -C $DOTSDIR rev-parse HEAD 2>/dev/null)
+    output=$(LC_ALL=C git -C $DOTSDIR pull --rebase --no-autostash 2>&1)
+    if (( status != 0 )); then
+        get_git_status $DOTSDIR >/dev/null
+        if [[ ${reply[9]} != rebase ]]; then
+            printe "Download failed (git pull --rebase). Your commits stay here, not pushed:"
+            _dots_git_says "$output"
+            return 1
+        fi
+        local -a conflicts=(${(0)"$(git -C $DOTSDIR diff --name-only --diff-filter=U -z 2>/dev/null)"})
+        if ! git -C $DOTSDIR rebase --abort &>/dev/null; then
+            printe "Your commits conflict with the remote, and git rebase --abort failed: finish it by hand in $dots_label."
+            return 1
+        fi
+        if (( ${#conflicts} )); then
+            printe "Your commits conflict with the remote in:"
+            print -rlu2 -- "  "${(V)^conflicts}
+        else
+            printe "Your commits could not be moved on top of the remote:"
+            _dots_git_says "$output"
+        fi
+        printi "Nothing was pushed, and your commits stay here. To join them by hand:"
+        get_tilde_path $DOTSDIR >/dev/null
+        printi "  ${g}cd $REPLY && git pull --rebase${x}, correct the files, ${g}git add${x} them,"
+        printi "  then ${g}git rebase --continue${x} and ${g}git push${x}"
+        return 1
+    fi
+    # Only what came from other machines: the own commits are in both
+    local new_head=$(git -C $DOTSDIR rev-parse HEAD 2>/dev/null)
+    if [[ $old_head != "$new_head" ]]; then
+        (( quiet )) || printi "Downloaded from other machines:"
+        _dots_stat $old_head $new_head
+        _dots_note $old_head $new_head
+    fi
+
+    # Where the branch comes from, whatever push.default or a push remote say
+    local branch remote ref
+    branch=$(git -C $DOTSDIR symbolic-ref --short HEAD 2>/dev/null)
+    remote=$(git -C $DOTSDIR config --get branch.$branch.remote 2>/dev/null)
+    ref=$(git -C $DOTSDIR config --get branch.$branch.merge 2>/dev/null)
+    if [[ -z $remote || -z $ref ]]; then
+        printe "Push failed: the upstream of '$branch' is unknown. Your commits stay here."
+        return 1
+    fi
+    output=$(LC_ALL=C git -C $DOTSDIR push --no-follow-tags $remote HEAD:$ref 2>&1)
+    if (( status != 0 )); then
+        printe "Push failed (git push). Your commits stay here:"
+        _dots_git_says "$output"
+        return 1
+    fi
+    prints "Your dotfiles are synchronized."
+}
+
+if (( ${+opts[check]} )); then
+    _dots_check
+    local -i rc=$status
+    _zconfig_notice
+    return $rc
+fi
+
+local -i failed=0
+if (( ${+opts[download]} )); then
+    _dots_download || failed=1
+else
+    _zsync_run || failed=1
+fi
+# Also when a push failed: the download before it may have changed the settings
+_update_apply || failed=1
+# The timezone and locale of the settings, unless those may be half-way
+if (( ! failed && ${+functions[_apply_system_settings]} )); then
+    _apply_system_settings
+fi
+_zconfig_notice
+return $failed
