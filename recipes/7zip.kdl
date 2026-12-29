@@ -1,0 +1,12 @@
+/- kdl-version 2
+
+recipe id="7zip" schema=1 {
+    name "7-Zip"
+    description "File archiver with a high compression ratio"
+    homepage "https://7-zip.org/"
+    command "7zz"
+
+    install package="sevenzip"
+
+    config auto=false
+}

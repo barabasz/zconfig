@@ -1,0 +1,13 @@
+/- kdl-version 2
+
+recipe id="acl" schema=1 {
+    name "ACL"
+    description "Tools for POSIX access control lists (getfacl and setfacl)"
+    homepage "https://savannah.nongnu.org/projects/acl/"
+    command "setfacl"
+    os "linux"
+
+    install method="apt" package="acl"
+
+    config auto=false
+}
