@@ -8,9 +8,9 @@ local -A _fn=(
     [desc]="Determines the exact type of a file, directory, symlink, or special file.
             Can distinguish between regular files, directories, symlinks (and their targets),
             block/character devices, pipes, and sockets."
-    [version]="0.5.0"
+    [version]="0.5.1"
     [created]="2025"
-    [modified]="2026-02-02"
+    [modified]="2026-12-29"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -82,7 +82,7 @@ fi
 # Symlink handling
 if [[ -z "$ftype" && -L "$path_org" ]]; then
     is_link=1
-    link_target=$(readlink "$path_org")
+    resolve_link "$path_org" >/dev/null && link_target=$REPLY
 
     if [[ ! -e "$path_org" ]]; then
         ftype="link_broken"

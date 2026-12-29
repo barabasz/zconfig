@@ -13,9 +13,9 @@ local -A _fn=(
 
             By default shows section summaries with errors and warnings.
             Use -v/--verbose for detailed per-item output."
-    [version]="0.6.0"
+    [version]="0.6.1"
     [created]="2026-02-08"
-    [modified]="2026-12-28"
+    [modified]="2026-12-29"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -426,8 +426,8 @@ if is_git_repo "$ZDOTDIR"; then
     if [[ -n "$_porcelain" ]]; then
         local -a _changed_files=( ${(f)_porcelain} )
         integer _changes=${#_changed_files}
-        local _s_chg="s"; (( _changes == 1 )) && _s_chg=""
-        _warn "$_changes uncommitted change${_s_chg}"
+        str_plural $_changes "uncommitted change" >/dev/null
+        _warn "$REPLY"
         if (( verbose )); then
             local _cf
             for _cf in $_changed_files; do
@@ -526,10 +526,10 @@ fi
 ## Summary
 print
 printl "$x" "─" 40
-local _s_err="" _s_warn=""
-(( fail != 1 )) && _s_err="s"
-(( warn != 1 )) && _s_warn="s"
-print "${g}${pass} passed${x}, ${r}${fail} error${_s_err}${x}, ${y}${warn} warning${_s_warn}${x}"
+str_plural $fail error >/dev/null
+local _errors=$REPLY
+str_plural $warn warning >/dev/null
+print "${g}${pass} passed${x}, ${r}${_errors}${x}, ${y}${REPLY}${x}"
 
 # Cleanup helper functions
 unfunction _ok _fail _warn 2>/dev/null
