@@ -9,6 +9,10 @@
 # ZSH_LOCALE=${ZSH_LOCALE:-de_DE.UTF-8}
 # ZSH_TIMEZONE=${ZSH_TIMEZONE:-Europe/Berlin}
 
+# Login information
+# ZSH_LOGIN_INFO=${ZSH_LOGIN_INFO:-1}
+# ZSH_SYS_INFO=${ZSH_SYS_INFO:-1}
+
 # Hours between two automatic checks for updates (0 = never)
 # ZSH_UPDATE_CHECK_INTERVAL=${ZSH_UPDATE_CHECK_INTERVAL:-0}
 # ZSH_DOTFILES_CHECK_INTERVAL=${ZSH_DOTFILES_CHECK_INTERVAL:-0}
