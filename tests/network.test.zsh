@@ -13,6 +13,14 @@ assert_ok is_domain_valid example.com
 assert_fail is_valid_domain -bad.com
 assert_ok is_valid_url "https://example.com:8080/path?q=1"
 assert_fail is_valid_url example.com
+local url
+for url in "https://en.wikipedia.org/wiki/Foo_(bar)" "https://a.example/x,y;z" "https://a.example/it's!" \
+    'https://a.example/?a=$b*' "http://[::1]:8080/" "http://[2001:db8::1]"; do
+    assert_ok is_valid_url $url
+done
+for url in "https://a.example/a b" "http://[zz]/" "http://[::1/" "https://a.example/<x>" "https://"; do
+    assert_fail is_valid_url $url
+done
 
 ## ports and timeouts
 assert_rc 2 is_port_open localhost 70000

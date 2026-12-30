@@ -42,6 +42,22 @@ assert_eq "${(t)REPLY}" scalar "iso2utime: REPLY is a scalar"
 LC_ALL=C date_to_timestamp "Jun  4 13:59:09 2027 GMT" "%b %d %H:%M:%S %Y GMT" >/dev/null
 assert_eq "$REPLY" 1812117549 "date_to_timestamp: openssl date, day with leading space"
 
+## A date that does not exist, or with more text, is an error and leaves no old value
+REPLY=stale
+assert_eq "$(iso2utime 2024-13-45T99:99:99Z 2>/dev/null)" "" "iso2utime: no output for a wrong date"
+assert_rc 2 iso2utime 2024-13-45T99:99:99Z
+assert_rc 2 iso2utime 2024-02-31T00:00:00Z
+assert_out 1709164800 iso2utime 2024-02-29T00:00:00Z
+assert_rc 1 date_to_timestamp 2024-02-31
+assert_rc 1 date_to_timestamp 2023-02-29
+assert_rc 1 date_to_timestamp 2024-01-06abc
+assert_rc 1 date_to_timestamp "31.02.2024 12:30" "%d.%m.%Y %H:%M"
+assert_out 1704544200 date_to_timestamp "06.01.2024 12:30" "%d.%m.%Y %H:%M"
+assert_out 1704499200 date_to_timestamp 2024-1-6
+assert_out 1704499200 date_to_timestamp 20240106 %Y%m%d
+# An hour skipped by a change of time is still a time
+assert_ok eval '(TZ=Europe/Warsaw; date_to_timestamp "2026-03-29 02:30" "%Y-%m-%d %H:%M")'
+
 ## Now: the same as date(1) says
 local field
 for field in "now_iso %Y-%m-%d" "current_year %Y" "current_weekday %A" "current_month_name %B"; do
@@ -91,3 +107,9 @@ assert_out "in 3 days" relative_time $(( EPOCHSECONDS + 3 * 86400 + 5 ))
 assert_out "500 μs" format_time 0.0005
 assert_out "50.0 ms" format_time 0.05
 assert_out "2.50 s" format_time 2.5
+# As zsh arithmetic prints numbers
+assert_out "2.00 s" format_time 2.
+assert_out "50 μs" format_time $(( 0.05 / 1000 ))
+assert_out "500.0 ms" format_time .5
+assert_rc 2 format_time .
+assert_rc 2 format_time 1e

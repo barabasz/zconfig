@@ -96,7 +96,12 @@ case "$2" in
     hw.ncpu) echo 11 ;;
     hw.optional.arm64) echo 1 ;;
     hw.memsize) echo 19327352832 ;;
-    vm.swapusage) echo "total = 2048.00M  used = 1024.50M  free = 1023.50M  (encrypted)" ;;
+    vm.swapusage)
+        # A decimal comma, as in Polish, except in the C locale
+        case "$LC_ALL" in
+            C) echo "total = 2048.00M  used = 1024.50M  free = 1023.50M  (encrypted)" ;;
+            *) echo "total = 2048,00M  used = 1024,50M  free = 1023,50M  (encrypted)" ;;
+        esac ;;
 esac' > $tmp/bin/sysctl
 print -r -- '#!/bin/sh
 cat <<END

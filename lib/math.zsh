@@ -149,9 +149,17 @@ median() {
     if (( n % 2 )); then
         _math_out "${sorted[n/2+1]}"
     else
-        local out
-        # %g prints integers without a decimal part (2.0 -> 2, 2.5 -> 2.5)
-        LC_ALL=C printf -v out "%g" $(( (sorted[n/2] + sorted[n/2+1]) / 2.0 ))
+        local out a=${sorted[n/2]} b=${sorted[n/2+1]}
+        if _math_int_ok $a $b; then
+            # Integer arithmetic keeps all digits; the mean ends with .5 or nothing
+            local -i total=$(( a + b ))
+            out=$(( abs(total) / 2 ))
+            (( total % 2 )) && out+=.5
+            (( total < 0 )) && out=-$out
+        else
+            # %g prints no needless zeros (2.0 -> 2)
+            LC_ALL=C printf -v out "%.15g" $(( (a + b) / 2.0 ))
+        fi
         _math_out "$out"
     fi
 }

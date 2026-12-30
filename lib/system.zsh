@@ -299,8 +299,8 @@ get_load_average() {
     (( ARGC == 0 )) || return 2
     local load
     if is_macos; then
-        # sysctl returns "{ 1.50 1.20 1.00 }"
-        load=$(sysctl -n vm.loadavg 2>/dev/null)
+        # sysctl returns "{ 1.50 1.20 1.00 }", in some locales with decimal commas
+        load=$(LC_ALL=C sysctl -n vm.loadavg 2>/dev/null)
         REPLY=${load[(w)2]}
     elif [[ -r $_SYSTEM_ROOT/proc/loadavg ]]; then
         load=$(<$_SYSTEM_ROOT/proc/loadavg)

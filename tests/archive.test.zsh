@@ -66,6 +66,11 @@ if (( ${+commands[zip]} && ${+commands[unzip]} )); then
     ( cd $tmp && zip_folder z pack ) >/dev/null
     out=$(list_archive $tmp/z.zip)
     assert_ok eval '[[ $out == *"pack/a b/f 1"* && $out != *DS_Store* ]]'
+    # Zipped again, it holds no file that is gone from the folder
+    print gone > $tmp/pack/gone
+    ( cd $tmp && zip_folder z pack && rm pack/gone && zip_folder z pack ) >/dev/null
+    assert_eq "${(M)${(f)"$(list_archive $tmp/z.zip)"}:#*gone}" "" "zip_folder replaces an archive"
+    assert_eq "$(print -l $tmp/*.part*(N))" "" "zip_folder leaves no partial file"
     assert_ok extract $tmp/z.zip $tmp/x-zip
     assert_eq "$(cat "$tmp/x-zip/pack/a b/f 1")" one "extract a zip"
 fi

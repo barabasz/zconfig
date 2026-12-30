@@ -168,6 +168,7 @@ compress() {
 }
 
 # Create a zip archive of a folder (ignoring common junk files)
+# An existing archive is replaced, as with compress, once the new one is complete
 # Usage: zip_folder <archive_name> <folder>
 # Returns: 0 success, 1 failure, 2 invalid usage, 127 zip not found
 zip_folder() {
@@ -184,11 +185,19 @@ zip_folder() {
     # Run from the parent directory, so the archive holds a relative path;
     # target is made absolute first because the subshell changes directory
     target=${target:a}
-    if ! ( builtin cd -q -- "${source:a:h}" &&
-           zip -r -9 -q "$target" "${source:a:t}" -x "*.DS_Store" "*/.git/*" "*/.svn/*" ); then
-        printe "Failed to zip '$source'."
-        return 1
-    fi
+    # zip updates an archive that exists and keeps the old files in it, so it
+    # writes to a new one
+    local part=${target:r}.$$.part.zip
+    {
+        if ! ( builtin cd -q -- "${source:a:h}" &&
+               zip -r -9 -q "$part" "${source:a:t}" -x "*.DS_Store" "*/.git/*" "*/.svn/*" ) ||
+           ! command mv -f -- "$part" "$target"; then
+            printe "Failed to zip '$source'."
+            return 1
+        fi
+    } always {
+        command rm -f -- "$part"
+    }
     prints "Zipped '$source' to '$target'."
 }
 

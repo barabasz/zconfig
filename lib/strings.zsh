@@ -149,9 +149,11 @@ capitalize() {
 # Convert string to title case (AP/Chicago style: minor words stay lowercase)
 # Usage: titlecase <text>
 # Example: titlecase "nothing to be afraid of" -> "Nothing to Be Afraid Of"
+# Example: titlecase "don't stop" -> "Don't Stop"
 # Output: text (stdout); also sets REPLY
 # Returns: 0 success, 2 invalid usage
 titlecase() {
+    setopt localoptions extendedglob
     (( ARGC == 1 )) || return 2
     local -a words=(${(s: :)${1:l}})
     local -a result=()
@@ -167,7 +169,9 @@ titlecase() {
         word="${words[i]}"
         # First and last words, words of 5+ chars and non-minor words are capitalized
         if (( i == 1 || i == ${#words} || ${#word} >= 5 || ! ${minor_words[(Ie)$word]} )); then
-            result+=("${(C)word}")
+            word=${(C)word}
+            # (C) starts a new word at an apostrophe; undo it for the English endings
+            result+=("${word/(#b)([[:alpha:]])((\'|’)(S|T|D|M|Ll|Re|Ve))(|[^[:alpha:]]*)(#e)/$match[1]${match[2]:l}$match[5]}")
         else
             result+=("$word")
         fi

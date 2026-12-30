@@ -526,9 +526,11 @@ functions[is_domain_valid]=$functions[is_valid_domain]
 is_valid_url() {
     (( ARGC == 1 )) || return 2
     local scheme='(https?|ftps?)'
-    local host='[-a-zA-Z0-9@:%._+~#=]+'
+    # A name or an IPv4 address with an optional user, or an IPv6 address in brackets
+    local host='([-a-zA-Z0-9@:%._+~#=]+|[[][0-9a-fA-F:.]+[]])'
     local port='(:[0-9]+)?'
-    local resource='([/?#][-a-zA-Z0-9@:%_+.~#?&/=]*)?'
+    # All characters that RFC 3986 allows there without encoding
+    local resource="([/?#][-a-zA-Z0-9@:%_+.~#?&/=!\$'()*,;]*)?"
     [[ $1 =~ ^$scheme://$host$port$resource$ ]]
 }
 # Alias: is_url_valid (old name)

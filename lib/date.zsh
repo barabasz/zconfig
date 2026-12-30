@@ -31,14 +31,26 @@ _date_out() {
 }
 
 # Parse a date string into a timestamp (internal)
+# strptime ignores text after the date and turns February 31 into March 2, so
+# with a format of numbers only the result must give the same date again. That
+# check runs in UTC, where no hour is missing. Names of months or zones have more
+# than one spelling, so other formats are not checked.
 # strftime -r -s creates a missing parameter as an integer, and an integer
 # global REPLY breaks every later string assignment to it in the shell, so
 # the result goes through a local scalar
 # Usage: _date_parse <format> <date>
 # Sets: REPLY
-# Returns: 0 success, 1 date does not match format
+# Returns: 0 success, 1 date does not match format or does not exist
 _date_parse() {
-    local ts
+    setopt localoptions extendedglob
+    local ts same
+    if [[ $1 != *%[^YymdHMS]* ]]; then
+        TZ=UTC strftime -r -s ts "$1" "$2" 2>/dev/null || return 1
+        TZ=UTC strftime -s same "$1" $ts
+        # Leading zeros and spaces of a number do not matter
+        [[ ${${:- $2}//(#b)([^0-9])[0 ]##([0-9])/$match[1]$match[2]} == \
+           ${${:- $same}//(#b)([^0-9])[0 ]##([0-9])/$match[1]$match[2]} ]] || return 1
+    fi
     strftime -r -s ts "$1" "$2" 2>/dev/null || return 1
     REPLY=$ts
 }
@@ -197,7 +209,7 @@ format_timestamp() {
 # Example: date_to_timestamp "2024-01-06" -> local midnight timestamp
 # Example: date_to_timestamp "06.01.2024 12:30" "%d.%m.%Y %H:%M"
 # Output: timestamp (stdout); also sets REPLY
-# Returns: 0 success, 1 date does not match format, 2 invalid usage
+# Returns: 0 success, 1 date does not match format or does not exist, 2 invalid usage
 date_to_timestamp() {
     (( ARGC >= 1 && ARGC <= 2 )) || return 2
     _date_parse "${2:-%Y-%m-%d}" "$1" || return 1
@@ -220,14 +232,17 @@ utime2iso() {
 # Usage: iso2utime <YYYY-MM-DDTHH:MM:SSZ>
 # Example: iso2utime "2024-01-06T16:00:00Z" -> 1704556800
 # Output: timestamp (stdout); also sets REPLY
-# Returns: 0 success, 2 invalid usage
+# Returns: 0 success, 2 invalid usage (also a date that does not exist)
 iso2utime() {
     (( ARGC == 1 )) || { _lib_usage "iso2utime <YYYY-MM-DDTHH:MM:SSZ>"; return }
     [[ $1 =~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' ]] || {
         printe "iso2utime: argument must be ISO 8601 format (YYYY-MM-DDTHH:MM:SSZ)"
         return 2
     }
-    TZ=UTC _date_parse "%Y-%m-%dT%H:%M:%SZ" "$1"
+    TZ=UTC _date_parse "%Y-%m-%dT%H:%M:%SZ" "$1" || {
+        printe "iso2utime: '$1' does not exist"
+        return 2
+    }
     print -r -- "$REPLY"
 }
 
@@ -342,9 +357,6 @@ days_until() {
     local target today
     _date_parse "%Y-%m-%d" "$1" || return 2
     target=$REPLY
-    # A day that does not exist, such as February 31, is read as a later one
-    strftime -s today "%Y-%m-%d" $target
-    [[ $today == "$1" ]] || return 2
     _date_midnight $EPOCHSECONDS
     today=$REPLY
     # Round to whole days (DST days are 23 or 25 hours long)
@@ -581,12 +593,13 @@ relative_time() {
 }
 
 # Format seconds (with sub-second precision) into human readable time
+# Takes every form that zsh arithmetic prints, such as 2. or 5e-05
 # Usage: format_time <seconds>
 # Example: format_time 0.0005 -> "500 μs", format_time 2.5 -> "2.50 s"
 # Output: formatted time (stdout); also sets REPLY
 # Returns: 0 success, 2 invalid usage
 format_time() {
-    (( ARGC == 1 )) && [[ $1 =~ '^[0-9]*[.]?[0-9]+$' ]] || return 2
+    (( ARGC == 1 )) && [[ $1 =~ '^([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?$' ]] || return 2
     local -F val=$1
     local out
 

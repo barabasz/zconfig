@@ -269,7 +269,8 @@ get_swap_used() {
 _swap_macos() {
     reply=()
     local raw
-    raw=$(sysctl -n vm.swapusage 2>/dev/null) || return 1
+    # LC_ALL=C: other locales can print a decimal comma
+    raw=$(LC_ALL=C sysctl -n vm.swapusage 2>/dev/null) || return 1
     [[ $raw =~ 'total = ([0-9.]+)M.*used = ([0-9.]+)M' ]] || return 1
     reply=($(( int(match[1] * 1048576) )) $(( int(match[2] * 1048576) )))
 }

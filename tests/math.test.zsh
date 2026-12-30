@@ -13,6 +13,10 @@ assert_rc 2 min 1 abc
 assert_eq "$(sum 1 2 3)" 6 "sum"
 assert_eq "$(median 3 1 2)" 2 "median odd"
 assert_eq "$(median 4 1 2 3)" 2.5 "median even"
+assert_out 1234567.5 median 1234567 1234568
+assert_out -0.5 median -1 0
+assert_out 4611686018427387903 median 4611686018427387903 4611686018427387903
+assert_out 0.15 median 0.1 0.2
 
 ## mod is never negative
 assert_eq "$(mod -7 3)" 2 "mod negative"

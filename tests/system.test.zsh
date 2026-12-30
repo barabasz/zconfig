@@ -11,7 +11,8 @@ printf "%s\n" "${PRODUCT:-26.1}"' > $bin/sw_vers
 print -r -- '#!/bin/sh
 case "$2" in
     kern.boottime) echo "{ sec = $BOOT, usec = 0 } Mon Jan  1 00:00:00 2024" ;;
-    vm.loadavg)    echo "{ 1.50 1.20 1.00 }" ;;
+    # A decimal comma, as in Polish, except in the C locale
+    vm.loadavg)    case "$LC_ALL" in C) echo "{ 1.50 1.20 1.00 }" ;; *) echo "{ 1,50 1,20 1,00 }" ;; esac ;;
 esac' > $bin/sysctl
 chmod +x $bin/*
 path=($bin $path)

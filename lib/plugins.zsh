@@ -38,14 +38,19 @@ _plugin_name_ok() {
 }
 
 # Source a file with zfile tracking; tracking is closed also on failure (internal)
-# Usage: _plugin_source <file>
+# With -t only a syntax error (126) is a failure: the code of a plugin may end
+# with any status, e.g. that of "[[ -n $x ]] && y=1"
+# Usage: _plugin_source [-t] <file>
 # Returns: 0 success, 1 failure
 _plugin_source() {
+    local -a any_status
+    zparseopts -D t=any_status
     local file=$1
     zfile_track_start $file
     source "$file"
     local -i rc=$status
     zfile_track_end $file
+    (( ${#any_status} && rc != 126 )) && rc=0
     if (( rc )); then
         printe "Failed to source $file"
         return 1
@@ -79,6 +84,19 @@ _plugin_url() {
     else
         REPLY="https://github.com/$1.git"
     fi
+}
+
+# Check if a plugin is pinned to a tag or a commit (internal)
+# Such a clone is on no branch (detached HEAD), so there is nothing to follow
+# Usage: _plugin_pinned <plugin_dir>
+# Output: none; sets REPLY to the tag, or to the short commit
+# Returns: 0 pinned, 1 on a branch or not a git repository
+_plugin_pinned() {
+    git -C "$1" symbolic-ref -q HEAD &>/dev/null
+    # 1 is a detached HEAD, other codes are errors
+    (( status == 1 )) || return 1
+    REPLY=$(git -C "$1" describe --tags --exact-match HEAD 2>/dev/null) ||
+        REPLY=$(git -C "$1" rev-parse --short HEAD 2>/dev/null)
 }
 
 ## Compilation
@@ -229,6 +247,7 @@ reinstall_plugin() {
 ## Updating
 
 # Update a plugin (git pull, then recompile)
+# A plugin pinned to a tag (install_plugin --branch <tag>) stays as it is
 # Usage: update_plugin <name>
 # Returns: 0 success, 1 failure, 2 invalid usage
 update_plugin() {
@@ -242,6 +261,10 @@ update_plugin() {
         return 1
     fi
 
+    if _plugin_pinned "$target"; then
+        printi "Plugin '$name' is pinned to $REPLY, not updated."
+        return 0
+    fi
     printi "Updating plugin '$name'..."
     if ! git -C "$target" pull -q --ff-only; then
         printe "Failed to update $name"
@@ -260,7 +283,8 @@ update_plugins() {
 }
 
 # List plugins that have updates available, or could not be checked
-# Each plugin is fetched (no changes to its files), see get_git_update
+# Each plugin is fetched (no changes to its files), see get_git_update;
+# one pinned to a tag has no updates
 # Usage: outdated_plugins
 # Output: "<name>: <state>" for each such plugin (stdout)
 # Sets: reply to "name|state" of each such plugin; state is behind <n>,
@@ -272,6 +296,7 @@ outdated_plugins() {
     local -a found=()
     for dir in $ZSH_PLUGINS_DATA_DIR/*/.git(N:h); do
         name=${dir:t}
+        _plugin_pinned $dir && continue
         get_git_update -f $dir >/dev/null
         case ${reply[1]} in
             current|ahead) continue ;;
@@ -364,7 +389,7 @@ load_plugin() {
     local main_file=$REPLY
 
     needs_compile "$main_file" && compile_plugin "$name"
-    _plugin_source "$main_file" || return 1
+    _plugin_source -t "$main_file" || return 1
     ZPLUGINS_LOADED[$name]=$main_file
 }
 

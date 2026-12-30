@@ -89,6 +89,8 @@ assert_fail extract_filepath "no path"
 assert_out "hello world" clean_string $'  hello \t\n  world  '
 assert_out "a b" clean_ansi $'\e[1;31ma\e[0m b'
 assert_out "Nothing to Be Afraid Of" titlecase "nothing to be afraid of"
+assert_out "Don't Panic, It's O'Clock" titlecase "don't panic, it's o'clock"
+assert_out "We’ll See (They've)" titlecase "we’ll see (they've)"
 assert_out 4 str_length żółw
 assert_out "hello world" str_unquote '"hello world"'
 assert_out "a:b c" str_replace "a*b c" "*" ":"

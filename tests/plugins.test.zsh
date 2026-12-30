@@ -28,6 +28,9 @@ if (( ${+commands[git]} )); then
     assert_eq "$(cat $ZSH_PLUGINS_DATA_DIR/demo2/p.plugin.zsh)" "V=2" "a failed reinstall keeps the plugin"
     mv $repo.gone $repo
     assert_eq "$(print -l $ZSH_PLUGINS_DATA_DIR/.reinstall*(N))" "" "reinstall leaves no temporary directory"
+    # A pinned plugin has no updates and is not an error
+    assert_ok eval '[[ $(update_plugin demo) == *"pinned to v1"* ]]'
+    assert_eq "$(outdated_plugins)" "" "outdated_plugins: a pinned plugin"
     # A branch tip that also has a tag stays on the branch
     git -C $repo tag v2
     install_plugin demo3 file://$repo >/dev/null 2>&1
@@ -96,6 +99,17 @@ if (( ${+commands[git]} )); then
     assert_eq "${REPLY:t}" one.plugin.zsh "find_plugin_file"
     mkdir -p $tmp/empty
     assert_fail find_plugin_file $tmp/empty
+
+    # A plugin may end with any status, but not with a syntax error
+    mkdir -p $ZSH_PLUGINS_DATA_DIR/{ends,wrong}
+    print 'ENDS=1; [[ -n "" ]] && ENDS=2' > $ZSH_PLUGINS_DATA_DIR/ends/ends.plugin.zsh
+    print 'if then' > $ZSH_PLUGINS_DATA_DIR/wrong/wrong.plugin.zsh
+    assert_ok load_plugin ends
+    load_plugin ends
+    assert_eq "$ENDS${+ZPLUGINS_LOADED[ends]}" 11 "a plugin that ends with a false test"
+    assert_fail load_plugin wrong
+    rm -r $ZSH_PLUGINS_DATA_DIR/{ends,wrong}
+    unset 'ZPLUGINS_LOADED[ends]' ENDS
 
     # A standalone file is loaded and registered; one that fails is not
     print 'STANDALONE=1' > $ZSH_PLUGINS_DIR/alone.zsh
