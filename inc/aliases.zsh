@@ -16,9 +16,11 @@ zfile_track_start ${0:A}
 alias cls='clear' # Clear the screen
 alias help='zhelp' # Show the commands of zconfig
 alias history='history_list' # Whole history; history 20 shows the last 20 entries
+alias lanip='myip -l' # Local (LAN) IP address
 alias path='path_print' # Directories in PATH, one per line
 alias ports='get_open_ports' # Listening TCP ports
 alias reload='reload_shell' # Restart the shell
+alias wanip='myip -w' # Public (WAN) IP address
 
 ## Directories
 
