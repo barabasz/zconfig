@@ -164,7 +164,7 @@ ZSH_LOAD_PLUGINS=0 zsh
 | `zinfo` | Show the state of the installation, also as plain text for a bug report ([INSTALL.md](docs/INSTALL.md#describing-the-installation)) |
 | `zman`, `zalias` | List all functions, all aliases |
 | `zdoc` | Read this documentation in the terminal |
-| `zwhat`, `zwhere` | Describe a command, find where it is defined |
+| `zwhat`, `zwhere` | Describe a command, find where it or an alias is defined |
 | `zfiles`, `zspeed` | Show the load time of each file, measure the startup |
 | `zgit` | Fetch, pull and push many repositories at once |
 

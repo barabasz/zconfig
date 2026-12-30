@@ -7,15 +7,19 @@ local -A _fn=(
     [info]="Display version, path, and description of any command"
     [desc]="Universal command information tool. Shows version, location, and
             description for any command - binaries, functions, aliases, builtins.
+            An alias is followed to the command that it runs, and each alias on
+            the way is shown with the place of its definition.
 
             Sets \$REPLY and \$reply array for scripting:
-              reply[1]=version, reply[2]=path, reply[3]=description"
-    [version]="0.11.0"
+              reply[1]=version, reply[2]=path, reply[3]=description,
+              reply[4]=definition of the alias (file:line)"
+    [version]="0.12.0"
     [created]="2025"
-    [modified]="2026-12-29"
+    [modified]="2026-12-30"
     [license]="MIT"
     [author]="Andrzej Barabasz"
-    [notes]="Uses helpers: get_cmd_path, get_cmd_version, get_cmd_info, get_cmd_size, format_size"
+    [notes]="Uses helpers: get_cmd_path, get_cmd_version, get_cmd_info, get_cmd_size,
+             get_alias_source, format_size"
 )
 
 local -a _fn_args=(
@@ -34,6 +38,7 @@ local -a _fn_opts=(
 
 local -a _fn_examples=(
     "zwhat git|Show full info with size"
+    "zwhat la|Follow an alias: where it is defined, and what it runs"
     "zwhat -s git|Show short: 'git 2.47.0 is installed in /usr/bin/git'"
     "zwhat -p git|Show only path: '/usr/bin/git'"
     "zwhat -v git|Show only version: '2.47.0'"
@@ -57,23 +62,36 @@ local quiet=$(( ${+opts[quiet]} ))
 local show_all=0
 (( show_info + show_short + show_path + show_ver + show_desc == 0 )) && show_all=1
 
-# Initialize reply array: [1]=version, [2]=path, [3]=description
-reply=("" "" "")
+# What the command is, after all aliases
+_cmd_unalias "$cmd"
+local real_cmd=$REPLY
+local -a chain=("${reply[@]}")
+_cmd_type "$real_cmd"
+local cmd_type=$REPLY
 
-# Get command type first
-local whence_out=$(whence -w "$cmd" 2>/dev/null)
-local cmd_type="${whence_out##*: }"
+# The aliases on the way, one line for each, with the place of the definition
+local alias_loc="" name="" line=""
+local -a lines=()
+for name in "${chain[@]}"; do
+    line="${g}${name}${x} is an alias for ${g}'${aliases[$name]}'${x}"
+    if get_alias_source "$name" >/dev/null; then
+        line+=" in ${c}${(D)REPLY}${x}"
+        [[ $name == "$cmd" ]] && alias_loc=$REPLY
+    fi
+    lines+=("$line")
+done
+reply=("" "" "" "$alias_loc")
 
-if [[ -z "$cmd_type" || "$cmd_type" == "none" ]]; then
-    REPLY="${y}${cmd}${x} not found"
-    (( quiet )) || print "$REPLY"
+if [[ $cmd_type == none ]]; then
+    line="${y}${real_cmd}${x} not found"
+    if (( show_all || show_info )); then
+        lines+=("$line")
+    else
+        lines=("$line")
+    fi
+    REPLY=${(F)lines}
+    (( quiet )) || print -r -- "$REPLY"
     return 1
-fi
-
-# Resolve alias to real command name
-local real_cmd="$cmd"
-if [[ "$cmd_type" == "alias" ]]; then
-    real_cmd="${aliases[$cmd]%% *}"
 fi
 
 # Gather only what's needed for the requested output mode
@@ -107,144 +125,51 @@ if (( show_all || show_info )); then
 fi
 
 # Set reply array for scripting
-reply=("$ver" "$cmd_loc" "$desc")
+reply=("$ver" "$cmd_loc" "$desc" "$alias_loc")
 
 # Output based on options
 if (( show_path )); then
-    REPLY="$cmd_loc"
-    (( quiet )) || print "$cmd_loc"
+    REPLY=$cmd_loc
 elif (( show_ver )); then
-    REPLY="$ver"
-    (( quiet )) || print "$ver"
+    REPLY=$ver
 elif (( show_desc )); then
-    REPLY="$desc"
-    if (( show_source && ${#desc_source} > 0 )); then
-        (( quiet )) || print "$desc ${d}[$desc_source]${x}"
-    else
-        (( quiet )) || print "$desc"
+    REPLY=$desc
+    if (( show_source && ! quiet )) && [[ -n $desc_source ]]; then
+        print -r -- "$desc ${d}[$desc_source]${x}"
+        return 0
     fi
-elif (( show_short )); then
-    # Short output: just name, version, path (no description, no size)
-    local line=""
-    case "$cmd_type" in
-        command|alias)
-            if [[ "$cmd_loc" == /* ]]; then
-                if [[ "$ver" != "unknown" ]]; then
-                    line="${g}${real_cmd}${x} ${y}${ver}${x} is installed in ${c}${cmd_loc_short}${x}"
-                else
-                    line="${g}${real_cmd}${x} is installed in ${c}${cmd_loc_short}${x}"
-                fi
-            else
-                line="${g}${real_cmd}${x} is ${p}${cmd_loc}${x}"
-            fi
-            ;;
+else
+    # Where the command is: its name, version, place and size
+    line="${g}${real_cmd}${x}"
+    [[ -n $ver && $ver != unknown ]] && line+=" ${y}${ver}${x}"
+    case $cmd_type in
+        command)  line+=" is installed in ${c}${cmd_loc_short}${x}" ;;
         function)
-            if [[ "$cmd_loc" == /* ]]; then
-                if [[ "$ver" != "unknown" ]]; then
-                    line="${g}${cmd}${x} ${y}${ver}${x} is a function in ${c}${cmd_loc_short}${x}"
-                else
-                    line="${g}${cmd}${x} is a function in ${c}${cmd_loc_short}${x}"
-                fi
+            if [[ $cmd_loc == /* ]]; then
+                line+=" is a function in ${c}${cmd_loc_short}${x}"
             else
-                if [[ "$ver" != "unknown" ]]; then
-                    line="${g}${cmd}${x} ${y}${ver}${x} is a ${p}function${x}"
-                else
-                    line="${g}${cmd}${x} is a ${p}function${x}"
-                fi
+                line+=" is a ${p}function${x}"
             fi
             ;;
-        builtin)
-            line="${g}${cmd}${x} is a ${p}builtin${x}"
-            ;;
-        reserved)
-            line="${g}${cmd}${x} is a ${p}reserved word${x}"
-            ;;
-        *)
-            line="${g}${cmd}${x} is a ${p}${cmd_type}${x}"
-            ;;
+        reserved) line+=" is a ${p}reserved word${x}" ;;
+        *)        line+=" is a ${p}${cmd_type}${x}" ;;
     esac
-    REPLY="$line"
-    (( quiet )) || print "$line"
+    [[ -n $cmd_size_fmt ]] && line+=" ${d}(${cmd_size_fmt})${x}"
 
-elif (( show_all || show_info )); then
-    # Default: alias + location info (with size)
-    # With -i/--info: also description + help hint
-    local line0="" line1="" line2="" line3=""
-    # Line 0: alias info
-    if [[ "$cmd_type" == "alias" ]]; then
-        line0="${g}${cmd}${x} is an alias for ${g}'${aliases[$cmd]}'${x}"
-    fi
+    if (( show_short )); then
+        lines=()
+    elif (( show_info )) || [[ $desc_source == (zconfig|yours) ]]; then
+        # Always for zconfig and the user's functions, or with -i for the others
+        [[ -n $desc && $desc != "No description available" ]] && lines+=("$desc")
 
-    # Line 1 & 2: always for zconfig and the user's functions, or with -i/--info
-    # for external commands
-    if (( show_info )) || [[ "$desc_source" == (zconfig|yours) ]]; then
-        # Line 1: description
-        if [[ -n "$desc" && "$desc" != "No description available" ]]; then
-            line1="$desc"
-        fi
-
-        # Line 2: help hint for commands built on fn.zsh
-        if [[ "$cmd_type" == "function" ]] && _cmd_command_file "$cmd"; then
-            local content=$(<"$REPLY")
-            [[ "$content" == *'_fn_init'* ]] && \
-                line2="Use: ${g}${cmd}${x} ${p}--help${x} for usage information."
+        # Help hint for commands built on fn.zsh
+        if [[ $cmd_type == function ]] && _cmd_command_file "$real_cmd" &&
+           [[ "$(<$REPLY)" == *_fn_init* ]]; then
+            lines+=("Use: ${g}${real_cmd}${x} ${p}--help${x} for usage information.")
         fi
     fi
-
-    # Line 3: location/type info (with size if available)
-    local size_info=""
-    [[ -n "$cmd_size_fmt" ]] && size_info=" ${d}(${cmd_size_fmt})${x}"
-
-    case "$cmd_type" in
-        command|alias)
-            if [[ "$cmd_loc" == /* ]]; then
-                if [[ "$ver" != "unknown" ]]; then
-                    line3="${g}${real_cmd}${x} ${y}${ver}${x} is installed in ${c}${cmd_loc_short}${x}${size_info}"
-                else
-                    line3="${g}${real_cmd}${x} is installed in ${c}${cmd_loc_short}${x}${size_info}"
-                fi
-            else
-                line3="${g}${real_cmd}${x} is ${p}${cmd_loc}${x}"
-            fi
-            ;;
-        function)
-            if [[ "$cmd_loc" == /* ]]; then
-                if [[ "$ver" != "unknown" ]]; then
-                    line3="${g}${cmd}${x} ${y}${ver}${x} is a function in ${c}${cmd_loc_short}${x}${size_info}"
-                else
-                    line3="${g}${cmd}${x} is a function in ${c}${cmd_loc_short}${x}${size_info}"
-                fi
-            else
-                if [[ "$ver" != "unknown" ]]; then
-                    line3="${g}${cmd}${x} ${y}${ver}${x} is a ${p}function${x}${size_info}"
-                else
-                    line3="${g}${cmd}${x} is a ${p}function${x}${size_info}"
-                fi
-            fi
-            ;;
-        builtin)
-            line3="${g}${cmd}${x} is a ${p}builtin${x}"
-            ;;
-        reserved)
-            line3="${g}${cmd}${x} is a ${p}reserved word${x}"
-            ;;
-        *)
-            line3="${g}${cmd}${x} is a ${p}${cmd_type}${x}"
-            ;;
-    esac
-
-    # Build REPLY and print
-    REPLY=""
-    if (( ! quiet )); then
-        [[ -n "$line0" ]] && print "$line0"
-        [[ -n "$line1" ]] && print "$line1"
-        [[ -n "$line2" ]] && print "$line2"
-        print "$line3"
-    fi
-    [[ -n "$line0" ]] && REPLY="$line0\n"
-    [[ -n "$line1" ]] && REPLY="${REPLY}$line1\n"
-    [[ -n "$line2" ]] && REPLY="${REPLY}$line2\n"
-    REPLY="${REPLY}$line3"
+    lines+=("$line")
+    REPLY=${(F)lines}
 fi
-
+(( quiet )) || print -r -- "$REPLY"
 return 0

@@ -75,6 +75,21 @@ assert_ok _za_line "$out" " other x"
 assert_ok _za_line "$out" "Total: 10 aliases, 2 not active"
 assert_ok _za_line "$out" " long ${(l:31::z:)}… Long"
 
+## get_alias_source: as zalias -l, for one alias in use
+() {
+    local ZDOTDIR=$sandbox/z ZCONFDIR=$sandbox/user
+    alias aa=one cc=changed dd=linux ee=other zz='z -' other=x
+    assert_out $ZDOTDIR/inc/aliases.zsh:2 get_alias_source aa
+    assert_out $ZCONFDIR/zshrc.zsh:3 get_alias_source cc
+    assert_out $ZDOTDIR/inc/aliases.zsh:6 get_alias_source dd
+    assert_out $ZDOTDIR/apps/tool.zsh:1 get_alias_source zz
+    assert_rc 1 get_alias_source ee
+    assert_rc 1 get_alias_source other
+    assert_rc 1 get_alias_source bb
+    assert_rc 2 get_alias_source
+    unalias aa cc dd ee zz other
+}
+
 ## Filter and locations
 
 out=$(_za ACTIVE)

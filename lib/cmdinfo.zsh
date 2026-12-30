@@ -13,14 +13,58 @@ zfile_track_start ${0:A}
 
 ## Internal helpers
 
-# Resolve an alias to the command it runs (internal)
+# Resolve an alias to the command it runs, through aliases of aliases (internal)
+# As in zsh, an alias is not expanded inside itself (mc='mc --nosubshell').
+# Assignments and sudo, command, noglob and nocorrect are skipped, and what
+# follows such a word is a command and not an alias. With an option after it
+# (sudo -u root ls) the word itself is the command.
 # Usage: _cmd_unalias <command>
-# Output: none; sets REPLY to the first word of the alias, or the command itself
+# Output: none; sets REPLY to the command (the argument if it is not an alias),
+#         and reply to the names of the aliases on the way, the first one first
 _cmd_unalias() {
-    if (( ${+aliases[$1]} )); then
-        REPLY=${${(z)aliases[$1]}[1]}
+    setopt localoptions extendedglob
+    local name=$1
+    local -a words
+    local -i at last=0
+    reply=()
+    while (( ! last && ${+aliases[$name]} && ! ${reply[(Ie)$name]} )); do
+        # An array first: [1] of a single word would be its first letter
+        words=(${(z)aliases[$name]})
+        reply+=("$name")
+        at=1
+        while (( at < ${#words} )); do
+            if [[ ${words[at]} == (sudo|command|noglob|nocorrect) && ${words[at+1]} != -* ]]; then
+                last=1
+            elif [[ ${words[at]} != [[:alpha:]_][[:alnum:]_]#=* ]]; then
+                break
+            fi
+            (( ++at ))
+        done
+        (( ${#words} )) && name=${(Q)words[at]}
+    done
+    REPLY=${name/#\~\//$HOME/}
+}
+
+# Get the type of a command, not taking aliases into account (internal)
+# In the order in which zsh looks for a command; whence would find the alias
+# of the same name first
+# Usage: _cmd_type <command>
+# Output: none; sets REPLY to reserved, function, builtin, command or none,
+#         or to another type that whence knows
+_cmd_type() {
+    if (( ${reswords[(Ie)$1]} )); then
+        REPLY=reserved
+    elif (( ${+functions[$1]} )); then
+        REPLY=function
+    elif (( ${+builtins[$1]} )); then
+        REPLY=builtin
+    elif (( ${+commands[$1]} )) || [[ $1 == */* && -f $1 && -x $1 ]]; then
+        REPLY=command
+    elif (( ${+aliases[$1]} )); then
+        REPLY=none
     else
-        REPLY=$1
+        REPLY=${"$(whence -w -- "$1" 2>/dev/null)"##*: }
+        [[ -n $REPLY ]] || REPLY=none
     fi
 }
 
@@ -91,33 +135,20 @@ _cmd_func_file() {
 
 # Get command path (resolves aliases and wrapper scripts)
 # Usage: get_cmd_path <command>
-# Output: path to binary or source file, or type ("builtin", "alias: ...", "function")
-#         (stdout); also sets REPLY
+# Output: path to binary or source file, or type ("builtin", "reserved word",
+#         "function") of the command that runs (stdout); also sets REPLY
 # Returns: 0 success, 1 command not found, 2 invalid usage
 get_cmd_path() {
     (( ARGC == 1 )) || return 2
-    local cmd=$1
-    _cmd_unalias "$cmd"
+    local -a reply
+    _cmd_unalias "$1"
     local real_cmd=$REPLY
-    REPLY=""
-
-    # External command: (( ${+commands[x]} )) avoids a fork
-    if (( ${+commands[$real_cmd]} )) && [[ -x ${commands[$real_cmd]} ]]; then
-        _cmd_follow_wrapper "${commands[$real_cmd]:A}"
-        print -r -- "$REPLY"
-        return 0
-    fi
-
-    local cmd_type=${"$(whence -w -- "$cmd" 2>/dev/null)"##*: }
-    case $cmd_type in
-        function)
-            _cmd_func_file "$cmd" || REPLY=function
-            ;;
-        alias)    REPLY="alias: ${aliases[$cmd]}" ;;
-        builtin)  REPLY=builtin ;;
+    _cmd_type "$real_cmd"
+    case $REPLY in
+        command)  _cmd_follow_wrapper "${${commands[$real_cmd]:-$real_cmd}:A}" ;;
+        function) _cmd_func_file "$real_cmd" || REPLY=function ;;
         reserved) REPLY="reserved word" ;;
-        none|"")  return 1 ;;
-        *)        REPLY=$cmd_type ;;
+        none)     REPLY=""; return 1 ;;
     esac
     print -r -- "$REPLY"
 }
@@ -143,9 +174,10 @@ get_func_size() {
 # File size for binaries and scripts, code size for functions without a file
 # Usage: get_cmd_size <command>
 # Output: size in bytes (stdout); also sets REPLY
-# Returns: 0 success, 1 no size (builtin, alias, not found), 2 invalid usage
+# Returns: 0 success, 1 no size (builtin, not found), 2 invalid usage
 get_cmd_size() {
     (( ARGC == 1 )) || return 2
+    local -a reply
     _cmd_unalias "$1"
     local real_cmd=$REPLY
 
@@ -172,6 +204,7 @@ get_cmd_size() {
 # Returns: 0 success, 1 no manual page, 2 invalid usage
 get_cmd_manpath() {
     (( ARGC == 1 )) || return 2
+    local -a reply
     _cmd_unalias "$1"
     # man -w works on Linux (man-db) and macOS (mandoc)
     local man_path
@@ -192,14 +225,17 @@ get_cmd_manpath() {
 # Returns: 0 success, 1 version not found, 2 invalid usage
 get_cmd_version() {
     (( ARGC >= 1 && ARGC <= 2 )) || return 2
-    local cmd=$1 version_flag=$2
-    _cmd_unalias "$cmd"
+    local version_flag=$2
+    local -a reply
+    _cmd_unalias "$1"
     local real_cmd=$REPLY
-    local cmd_path=${commands[$real_cmd]}
+    _cmd_type "$real_cmd"
+    local cmd_path=""
+    [[ $REPLY == command ]] && cmd_path=${commands[$real_cmd]:-$real_cmd}
 
-    if [[ -z $cmd_path || ! -x $cmd_path ]]; then
+    if [[ -z $cmd_path ]]; then
         # Maybe it is a command of zconfig or of the user with _fn metadata
-        if _cmd_command_file "$cmd" && [[ "$(<$REPLY)" =~ '\[version\]="([^"]+)"' ]]; then
+        if _cmd_command_file "$real_cmd" && [[ "$(<$REPLY)" =~ '\[version\]="([^"]+)"' ]]; then
             REPLY=$match[1]
             print -r -- "$REPLY"
             return 0
@@ -266,7 +302,7 @@ get_command_file_info() {
 }
 
 # The _cmdinfo_try_* helpers below are called only from get_cmd_info and use
-# its local variables through dynamic scoping: cmd, real_cmd, cmd_path, zsh_dir
+# its local variables through dynamic scoping: real_cmd, cmd_path, zsh_dir
 # (read) and description, source_name (set on success).
 
 # Source 1: functions/ (_fn metadata or a comment) or lib/ (comment above definition),
@@ -274,7 +310,7 @@ get_command_file_info() {
 # Usage: _cmdinfo_try_zconfig
 # Returns: 0 found, 1 not found
 _cmdinfo_try_zconfig() {
-    if _cmd_command_file "$cmd"; then
+    if _cmd_command_file "$real_cmd"; then
         local func_file=$REPLY
         if get_command_file_info "$func_file" >/dev/null; then
             description=$REPLY
@@ -285,8 +321,8 @@ _cmdinfo_try_zconfig() {
     fi
 
     # Only for loaded functions (skip binaries/aliases)
-    (( ${+functions[$cmd]} )) || return 1
-    _cmd_func_file "$cmd" || return 1
+    (( ${+functions[$real_cmd]} )) || return 1
+    _cmd_func_file "$real_cmd" || return 1
     [[ $REPLY == *.zsh ]] || return 1
     local origin=zconfig
     [[ -n ${ZCONFDIR:-} && $REPLY == $ZCONFDIR/* ]] && origin=yours
@@ -296,7 +332,7 @@ _cmdinfo_try_zconfig() {
     local line
     local -a block=()
     for line in "${(@f)$(<$REPLY)}"; do
-        if [[ $line == ${(b)cmd}[[:space:]]#\(\)* ]]; then
+        if [[ $line == ${(b)real_cmd}[[:space:]]#\(\)* ]]; then
             (( ${#block} )) || return 1
             description=${${block[1]#\#}# }
             [[ -n $description ]] || return 1
@@ -381,12 +417,12 @@ _cmdinfo_try_tldr() {
 get_cmd_info() {
     (( ARGC >= 1 && ARGC <= 2 )) || return 2
     setopt localoptions extendedglob
-    local cmd=$1 mode=${2:-all}
+    local mode=${2:-all}
     [[ $mode == (all|local) ]] || return 2
     local zsh_dir=$ZDOTDIR
     local description="" source_name=""
 
-    _cmd_unalias "$cmd"
+    _cmd_unalias "$1"
     local real_cmd=$REPLY
     local cmd_path=${commands[$real_cmd]}
     [[ -n $cmd_path ]] && cmd_path=${cmd_path:A}

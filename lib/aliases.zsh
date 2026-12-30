@@ -71,6 +71,47 @@ get_alias_defs() {
     done
 }
 
+# Read the definitions of zconfig or of the user, in the order of loading, so the
+# last definition of a name is the one in use (internal)
+# Usage: _alias_defs <zconfig|user>
+# Output: none; sets reply as get_alias_defs
+_alias_defs() {
+    if [[ $1 == user ]]; then
+        [[ -n ${ZCONFDIR:-} ]] || { reply=(); return 0 }
+        get_alias_defs $ZCONFDIR/{zconfig,zshenv}.zsh $ZCONFDIR/{lib,apps}/*.zsh(N) \
+            $ZCONFDIR/{zshrc,zlogin}.zsh >/dev/null
+    else
+        get_alias_defs $ZDOTDIR/inc/aliases.zsh $ZDOTDIR/apps/*.zsh(N) >/dev/null
+    fi
+}
+
+# Find where an alias in use is defined
+# Zsh does not remember it, so the files are searched. An alias of the user comes
+# first; one of zconfig counts only if it still runs the same command.
+# Usage: get_alias_source <alias>
+# Example: get_alias_source la -> /home/me/.local/share/zconfig/inc/aliases.zsh:37
+# Output: file:line (stdout); also sets REPLY
+# Returns: 0 found, 1 not an alias, or defined elsewhere, 2 invalid usage
+get_alias_source() {
+    (( ARGC == 1 )) || return 2
+    REPLY=""
+    (( ${+aliases[$1]} || ${+galiases[$1]} )) || return 1
+    local value=${aliases[$1]-${galiases[$1]}} origin
+    local -a reply
+    local -i i
+    for origin in user zconfig; do
+        _alias_defs $origin
+        for (( i = ${#reply} - 6; i > 0; i -= 7 )); do
+            [[ ${reply[i+4]} == "$1" ]] || continue
+            [[ $origin == user || ${reply[i+5]} == "$value" ]] || continue
+            REPLY="${reply[i]}:${reply[i+1]}"
+            print -r -- "$REPLY"
+            return 0
+        done
+    done
+    return 1
+}
+
 ## Replacements of standard commands
 
 # Show files with bat on a terminal, otherwise run the real cat

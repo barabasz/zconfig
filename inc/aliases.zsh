@@ -91,12 +91,10 @@ alias_if oh-my-posh omp='oh-my-posh' # Oh My Posh
 
 if is_macos; then
     alias o='open' # Open a file, directory or URL in its application (macOS)
-    alias flushdns='flush_dns' # Clear the DNS cache (macOS)
     alias_if gsed sed='gsed' # GNU sed (macOS)
-elif is_linux; then
-    # Only with systemd-resolved: the default on Ubuntu, optional on Debian
-    alias_if resolvectl flushdns='flush_dns' # Clear the DNS cache (Linux)
 fi
+# On Linux only with systemd-resolved: the default on Ubuntu, optional on Debian
+{ is_macos || is_installed resolvectl } && alias flushdns='flush_dns' # Clear the DNS cache
 
 ## Completion
 

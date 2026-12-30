@@ -38,6 +38,40 @@ assert_out "reserved word" get_cmd_path if
 assert_out $REPO_DIR/functions/zapp get_cmd_path zapp
 assert_fail get_cmd_path no_such_command
 
+## Aliases: through all of them to the command that runs
+# Usage: _al <command> <alias definition>...   Prints the command and the aliases
+_al() {
+    unalias -m '*'
+    builtin alias -- "${@:2}"
+    _cmd_unalias $1
+    print -r -- "$REPLY|$reply"
+}
+assert_eq "$(_al old)" "old|" "not an alias"
+assert_eq "$(_al a a=old)" "old|a" "an alias of one word"
+assert_eq "$(_al a a='old -x')" "old|a" "an alias with an option"
+assert_eq "$(_al a a='b -x' b=c c='old -y')" "old|a b c" "an alias of an alias"
+assert_eq "$(_al old old='old -x')" "old|old" "an alias with its own name"
+assert_eq "$(_al a a=b b=a)" "a|a b" "aliases in a circle"
+assert_eq "$(_al a a='X=1 Y="2 3" b' b=old)" "old|a b" "assignments"
+assert_eq "$(_al a a='sudo X=1 old' old='mute')" "old|a" "an alias is not expanded after sudo"
+assert_eq "$(_al a a='sudo -u root old')" "sudo|a" "sudo with an option"
+assert_eq "$(_al a a='old; mute')" "old|a" "two commands"
+assert_eq "$(_al a a='~/x')" "$HOME/x|a" "the home directory"
+assert_eq "$(_al a a='')" "a|a" "an empty alias"
+unfunction _al
+assert_eq "$(alias a=old; get_cmd_path a; get_cmd_version a)" "$tmp/bin/old"$'\n1.5' "path and version of an alias of one word"
+assert_eq "$(alias a='zapp list'; get_cmd_path a)" $REPO_DIR/functions/zapp "an alias of a function"
+assert_eq "$(alias a=$tmp/bin/old; get_cmd_path a; get_cmd_version a)" "$tmp/bin/old"$'\n1.5' "an alias of a path"
+assert_eq "$(alias a=no_such_command; get_cmd_path a || print failed)" failed "an alias of a missing command"
+# The type is that of the command that runs: a builtin or a function hides a file
+print -r -- '#!/bin/sh' > $tmp/bin/which
+chmod +x $tmp/bin/which
+rehash
+assert_out builtin get_cmd_path which
+assert_eq "$(old() { : }; get_cmd_version old)" unknown "a function that hides a program"
+rm $tmp/bin/which
+rehash
+
 ## The size and the description
 _test_size() { print hi }
 assert_ok eval '[[ $(get_func_size _test_size) == <1-> ]]'
@@ -132,5 +166,45 @@ assert_eq "${REPLY}[$(cat $tmp/out)]" "3.2.1[]" "zver --quiet"
 assert_fail zwhere no_such_command
 assert_rc 2 zver
 assert_ok eval '[[ $(zwhat -s tool) == *"tool 3.2.1 is installed in"* ]]'
+
+
+## zwhat and zwhere show each alias with its definition, then the command
+() {
+    local ZDOTDIR=$tmp/z ZCONFDIR=$tmp/zuser out r="" g="" y="" b="" p="" c="" w="" x="" d=""
+    mkdir -p $ZDOTDIR/{inc,functions} $ZCONFDIR
+    print -r -- "# Aliases
+alias one='two -l' # First
+alias two='mycmd'
+alias prog='tool --fast'" > $ZDOTDIR/inc/aliases.zsh
+    print -r -- "alias lost='no_such_command'" > $ZCONFDIR/zshrc.zsh
+    print -r -- '# mycmd: does it all
+# _fn_init' > $ZDOTDIR/functions/mycmd
+    fpath=($ZDOTDIR/functions $fpath)
+    autoload -Uz mycmd
+    alias one='two -l' two=mycmd prog='tool --fast' lost=no_such_command here=print
+    out=$(zwhat one)
+    assert_eq "${out% \(*}" "one is an alias for 'two -l' in $ZDOTDIR/inc/aliases.zsh:2
+two is an alias for 'mycmd' in $ZDOTDIR/inc/aliases.zsh:3
+does it all
+Use: mycmd --help for usage information.
+mycmd is a function in $ZDOTDIR/functions/mycmd" "zwhat: aliases of a function"
+    assert_ok eval '[[ $(zwhat prog) == "prog is an alias for "*"tool 3.2.1 is installed in $tmp/libexec/tool ("* ]]'
+    assert_out "tool 3.2.1 is installed in $tmp/libexec/tool" zwhat -s prog
+    assert_out $tmp/libexec/tool zwhat -p prog
+    assert_out 3.2.1 zver prog
+    assert_out "here is an alias for 'print'"$'\nprint is a builtin' zwhat here
+    assert_out "lost is an alias for 'no_such_command' in $ZCONFDIR/zshrc.zsh:1"$'\nno_such_command not found' zwhat lost
+    assert_fail zwhat lost
+    assert_out "alias: two -l ($ZDOTDIR/inc/aliases.zsh:2)
+alias: mycmd ($ZDOTDIR/inc/aliases.zsh:3)
+$ZDOTDIR/functions/mycmd" zwhere one
+    assert_out $'alias: print\nbuiltin' zwhere here
+    assert_fail zwhere lost
+    zwhere -q prog > $tmp/out
+    assert_eq "${REPLY}[$(cat $tmp/out)]" "$tmp/libexec/tool[]" "zwhere --quiet"
+    assert_eq "$reply[4]" "$ZDOTDIR/inc/aliases.zsh:4" "reply has the definition of the alias"
+    unalias one two prog lost here
+    unfunction mycmd
+}
 
 rm -rf -- $tmp

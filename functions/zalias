@@ -46,11 +46,9 @@ local -A live=("${(@kv)aliases}" "${(@kv)galiases}")
 ## Definitions in files
 
 local -a zdefs udefs
-get_alias_defs $ZDOTDIR/inc/aliases.zsh $ZDOTDIR/apps/*.zsh(N) >/dev/null
+_alias_defs zconfig
 zdefs=("${reply[@]}")
-# In the order of loading, so that the last definition of a name is the one in use
-get_alias_defs $ZCONFDIR/{zconfig,zshenv}.zsh $ZCONFDIR/{lib,apps}/*.zsh(N) \
-    $ZCONFDIR/{zshrc,zlogin}.zsh >/dev/null
+_alias_defs user
 udefs=("${reply[@]}")
 
 local -A user_at=() matching=() seen=()
