@@ -180,7 +180,8 @@ install_plugin() {
     prints "Plugin '$name' installed."
 }
 
-# Reinstall a plugin (remove and clone again from its origin URL)
+# Reinstall a plugin (clone again from its origin URL and replace the old clone)
+# The old clone is replaced only by a complete new one, so a failure changes nothing.
 # A tag or branch selected with install_plugin --branch is kept.
 # Usage: reinstall_plugin <name>
 # Returns: 0 success, 1 failure, 2 invalid usage
@@ -205,12 +206,24 @@ reinstall_plugin() {
     else
         ref=$(git -C "$target" describe --tags --exact-match HEAD 2>/dev/null)
     fi
-    remove_plugin "$name" || return 1
-    if [[ -n $ref ]]; then
-        install_plugin --branch "$ref" "$name" "$url"
-    else
-        install_plugin "$name" "$url"
-    fi
+    local -a ref_opt=()
+    [[ -n $ref ]] && ref_opt=(--branch "$ref")
+    # A hidden directory in the same place: skipped by *(/), and a move is a rename
+    local staging
+    staging=$(mktemp -d "$ZSH_PLUGINS_DATA_DIR/.reinstall.XXXXXX") || return 1
+    {
+        ( ZSH_PLUGINS_DATA_DIR=$staging; install_plugin $ref_opt "$name" "$url" ) || return 1
+        command mv -- "$target" "$staging/.old" || return 1
+        if ! command mv -- "$staging/$name" "$target"; then
+            command mv -- "$staging/.old" "$target"
+            printe "Failed to replace plugin '$name'."
+            return 1
+        fi
+        unset "ZPLUGINS_LOADED[$name]"
+    } always {
+        # The old clone stays if it could not be moved back
+        [[ -d $target ]] && command rm -rf -- "$staging"
+    }
 }
 
 ## Updating

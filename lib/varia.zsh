@@ -204,6 +204,7 @@ retry() {
 }
 
 # Run a command with a time limit, killing it when the limit is reached
+# It gets TERM first, and KILL if it is still running half a second later.
 # Pure zsh, because timeout(1) is missing on older macOS: the command runs in
 # the background and the shell polls it with zselect. Its output goes wherever
 # the caller redirects it. Use an external command: for a shell function the
@@ -223,6 +224,11 @@ run_timeout() {
     while kill -0 $pid 2>/dev/null; do
         if (( EPOCHREALTIME >= deadline )); then
             kill $pid 2>/dev/null
+            (( deadline = EPOCHREALTIME + 0.5 ))
+            while kill -0 $pid 2>/dev/null && (( EPOCHREALTIME < deadline )); do
+                zselect -t 5
+            done
+            kill -KILL $pid 2>/dev/null
             wait $pid 2>/dev/null
             return 124
         fi

@@ -58,6 +58,16 @@ for i in {1..50}; do
 done
 assert_eq $big 1 "random above 32768"
 
+# Ranges above 30 and 32 bits, and below zero; a range of 2^63 numbers is refused
+local range
+for range in "0 1073741824" "-5000000000 5000000000" "-3 -1" "7 7" "0 9223372036854775806"; do
+    for i in {1..5}; do
+        n=$(random ${=range})
+        assert_ok eval "(( n >= ${range% *} && n <= ${range#* } ))"
+    done
+done
+assert_rc 2 random 0 9223372036854775807
+
 ## format_bytes
 assert_eq "$(format_bytes 1536)" "1.50 KiB" "format_bytes"
 

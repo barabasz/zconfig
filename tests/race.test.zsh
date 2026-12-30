@@ -46,6 +46,10 @@ assert_rc 3 run_timeout 2 zsh -fc "exit 3"
 start=$EPOCHREALTIME
 assert_rc 124 run_timeout 0.3 sleep 5
 assert_eq $(( EPOCHREALTIME - start < 1 )) 1 "run_timeout: killed in under 1 s"
+# A command that ignores TERM is killed too
+start=$EPOCHREALTIME
+assert_rc 124 run_timeout 0.3 sh -c 'trap "" TERM; while :; do sleep 0.1; done'
+assert_eq $(( EPOCHREALTIME - start < 3 )) 1 "run_timeout: a command that ignores TERM"
 assert_eq "$(run_timeout 1 zsh -fc "print a; sleep 3; print b")" a "run_timeout: output before the kill is kept"
 assert_rc 2 run_timeout 2
 assert_rc 2 run_timeout 0 true

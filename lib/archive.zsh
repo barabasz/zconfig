@@ -6,7 +6,7 @@ zfile_track_start ${0:A}
 
 ##
 # Archive and compression helper functions
-# Depends on: print.zsh (output)
+# Depends on: print.zsh (output, yesno)
 ##
 
 ## Internal helpers
@@ -26,7 +26,35 @@ _archive_need() {
 
 ## Extraction
 
+# Write the output of a decompressor to a file (internal)
+# The file appears only when it is complete, so a damaged archive never harms
+# an existing one. That one is replaced after a question, and never without a
+# terminal to ask it.
+# Usage: _extract_single <file> <command> [args...]
+# Returns: 0 success, 1 failure or not replaced
+_extract_single() {
+    local out=$1 part=$1.$$.part
+    shift
+    if [[ -d $out ]]; then
+        printe "Cannot write '$out': it is a directory."
+        return 1
+    fi
+    if [[ -e $out || -L $out ]]; then
+        if [[ ! -t 0 ]]; then
+            printe "'$out' already exists."
+            return 1
+        fi
+        yesno "'$out' already exists. Replace it?" || return 1
+    fi
+    {
+        "$@" >| "$part" && command mv -f -- "$part" "$out"
+    } always {
+        command rm -f -- "$part"
+    }
+}
+
 # Extract an archive based on its extension
+# An archive of a single file (such as .gz) asks before it replaces a file
 # Usage: extract <archive> [target_dir]   (default: current directory)
 # Returns: 0 success, 1 failure, 2 invalid usage, 127 required tool missing
 extract() {
@@ -52,13 +80,13 @@ extract() {
         *.tar.zst|*.tzst)        _archive_need tar   && tar --zstd -xf "$abs" -C "$dest" ;;
         *.tar.lz4)               _archive_need tar lz4 && lz4 -dc "$abs" | tar -xf - -C "$dest" ;;
         *.tar)                   _archive_need tar   && tar -xf "$abs" -C "$dest" ;;
-        *.bz2)                   _archive_need bzip2 && bzip2 -dc "$abs" > "$out" ;;
-        *.gz)                    _archive_need gzip  && gzip -dc "$abs" > "$out" ;;
-        *.xz)                    _archive_need xz    && xz -dc "$abs" > "$out" ;;
-        *.lzma)                  _archive_need xz    && xz --format=lzma -dc "$abs" > "$out" ;;
-        *.zst)                   _archive_need zstd  && zstd -qdc "$abs" > "$out" ;;
-        *.lz4)                   _archive_need lz4   && lz4 -qdc "$abs" > "$out" ;;
-        *.z)                     _archive_need uncompress && uncompress -c "$abs" > "$out" ;;
+        *.bz2)                   _archive_need bzip2 && _extract_single "$out" bzip2 -dc "$abs" ;;
+        *.gz)                    _archive_need gzip  && _extract_single "$out" gzip -dc "$abs" ;;
+        *.xz)                    _archive_need xz    && _extract_single "$out" xz -dc "$abs" ;;
+        *.lzma)                  _archive_need xz    && _extract_single "$out" xz --format=lzma -dc "$abs" ;;
+        *.zst)                   _archive_need zstd  && _extract_single "$out" zstd -qdc "$abs" ;;
+        *.lz4)                   _archive_need lz4   && _extract_single "$out" lz4 -qdc "$abs" ;;
+        *.z)                     _archive_need uncompress && _extract_single "$out" uncompress -c "$abs" ;;
         *.zip|*.jar)             _archive_need unzip && unzip -q "$abs" -d "$dest" ;;
         *.rar)                   _archive_need unrar && unrar x -inul "$abs" "$dest/" ;;
         *.7z)                    _archive_need 7z    && 7z x -bd -y "-o$dest" "$abs" >/dev/null ;;

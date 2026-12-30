@@ -37,6 +37,31 @@ done
 assert_ok extract $tmp/single.gz $tmp/x-gz
 assert_eq "$(cat $tmp/x-gz/single)" one "extract a single compressed file"
 assert_ok test -f $tmp/single.gz
+# A file that exists: kept without a terminal, and also when the archive is damaged
+print mine > $tmp/x-gz/single
+assert_fail extract $tmp/single.gz $tmp/x-gz
+assert_eq "$(cat $tmp/x-gz/single)" mine "extract does not replace a file without a question"
+print broken > $tmp/bad.gz
+assert_eq "$(extract $tmp/bad.gz $tmp/x-gz &>/dev/null || print failed)" failed "a damaged .gz"
+assert_eq "${(j: :)${(@f)$(ls -A $tmp/x-gz)}}" single "a damaged .gz leaves no file"
+# With a terminal the answer decides
+zmodload zsh/zpty
+# Usage: _extract_answer <answer>
+_extract_answer() {
+    local line
+    zpty -b ex "zsh -fc 'source ${(q)REPO_DIR}/tests/run.zsh --lib-only; extract ${(q)tmp}/\$0.gz ${(q)tmp}/x-gz; print done' $2"
+    zpty -r ex line '*y/N*' && zpty -w -n ex $1
+    zpty -r ex line '*done*'
+    zpty -d ex
+}
+_extract_answer n single
+assert_eq "$(cat $tmp/x-gz/single)" mine "extract: the answer no"
+print mine > $tmp/x-gz/bad
+_extract_answer y bad
+assert_eq "$(cat $tmp/x-gz/bad)" mine "a damaged .gz keeps the old file"
+_extract_answer y single
+assert_eq "$(cat $tmp/x-gz/single)" one "extract: the answer yes"
+unfunction _extract_answer
 if (( ${+commands[zip]} && ${+commands[unzip]} )); then
     ( cd $tmp && zip_folder z pack ) >/dev/null
     out=$(list_archive $tmp/z.zip)

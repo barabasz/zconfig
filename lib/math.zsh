@@ -206,21 +206,24 @@ mod() {
 }
 
 # Generate random integer between min and max (inclusive)
-# Uses zsh/random (zrand_int, 32-bit, unbiased) when available; otherwise a
-# 30-bit value from two $RANDOM calls with rejection sampling (no modulo bias).
+# Uses zsh/random (zrand_int, 32-bit, unbiased) when available and the range fits;
+# otherwise a 63-bit value from $RANDOM with rejection sampling (no modulo bias).
 # Note: not cryptographically secure.
 # Usage: random <min> <max>
 # Example: random 1 100
 # Output: random number (stdout); also sets REPLY
-# Returns: 0 success, 2 invalid usage
+# Returns: 0 success, 2 invalid usage (also a range of 2^63 numbers or more)
 random() {
     (( ARGC == 2 )) && _math_int_ok "$@" || return 2
-    local -i lo=$1 hi=$2 range r limit
+    local -i lo=$1 hi=$2 range r limit top=0x7FFFFFFFFFFFFFFF
     (( lo > hi )) && (( r = lo, lo = hi, hi = r ))
     (( range = hi - lo + 1 ))
+    # Guard: the size of the range overflowed
+    (( range > 0 )) || return 2
 
-    if zmodload -e zsh/random; then
-        _math_out $(( zrand_int(hi, lo, 1) ))
+    # zrand_int takes only numbers from 0 to 2^32-1
+    if (( range <= 1 << 32 )) && zmodload -e zsh/random; then
+        _math_out $(( lo + zrand_int(range - 1, 0, 1) ))
         return
     fi
 
@@ -230,10 +233,13 @@ random() {
         local usec=${EPOCHREALTIME#*.}
         RANDOM=$(( 10#${usec:-0} ^ ${sysparams[pid]:-$$} ))
     fi
-    # 30-bit generator: values >= largest multiple of range are rejected (no modulo bias)
-    (( limit = (1 << 30) - ((1 << 30) % range) ))
+    # Values >= the largest multiple of range are rejected (no modulo bias)
+    (( limit = top - (top % range) ))
     while true; do
-        (( r = (RANDOM << 15) | RANDOM ))
+        # Five times 15 bits, more than the 63 that are kept
+        r=0
+        repeat 5 (( r = (r << 15) | RANDOM ))
+        (( r &= top ))
         (( r < limit )) && break
     done
     _math_out $(( lo + r % range ))

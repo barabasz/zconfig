@@ -20,6 +20,27 @@ numbers=(${numbers:#<->})
 assert_eq "$numbers" "" "numbers are not negative"
 assert_ok cwg_seed
 assert_rc 2 cwg_seed x
+# Every seed gives different numbers, also 0, and none is half of the one before
+local seed
+local -i i halves=0
+for seed in 0 1 42 -5; do
+    numbers=(${=$(_numbers $seed)})
+    assert_eq "${#${(@u)numbers}}" 5 "different numbers with the seed $seed"
+    for (( i = 2; i <= 5; i++ )); do
+        (( numbers[i] == numbers[i-1] / 2 )) && (( halves++ ))
+    done
+done
+assert_eq "$halves" 0 "no number is half of the one before"
+# Without a seed, neither a new shell nor a subshell repeats the numbers; a given
+# seed is kept in subshells
+_first() { zsh -fc "source ${(q)REPO_DIR}/tests/run.zsh --lib-only; cwg_next; print \$REPLY" }
+assert_fail test "$(_first)" = "$(_first)"
+cwg_seed
+assert_fail test "$(cwg_next; print $REPLY)" = "$(cwg_next; print $REPLY)"
+cwg_seed 42
+assert_eq "$(cwg_next; print $REPLY)" "$(cwg_next; print $REPLY)" "a given seed in subshells"
+cwg_seed
+unfunction _first
 # REPLY stays a scalar, or a later text in it would become 0
 assert_eq "$(unset REPLY; cwg_next; REPLY=text; print -r -- $REPLY)" text "cwg_next keeps REPLY a scalar"
 
