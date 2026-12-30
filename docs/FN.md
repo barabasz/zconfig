@@ -141,7 +141,7 @@ These options are automatically added unless already defined:
 | `-v/--version`   | `_fn[version]` is set                                         |
 | `-h/--help`      | Any of: version, info, desc, notes, opts, args, or examples exist |
 
-**Conflict resolution:** If `-v` or `-h` is already used by another option, only the long form (`--version` or `--help`) is added. For example, if you have `"verbose|v|..."`, then `-v` triggers verbose, but `--version` still shows version.
+**Conflict resolution:** If `-v` or `-h` is already used by another option, `-V` or `-H` is added instead, and if that one is used too, only the long form (`--version` or `--help`). For example, if you have `"verbose|v|..."`, then `-v` triggers verbose, while `-V` and `--version` show the version.
 
 ### Accessing Options
 

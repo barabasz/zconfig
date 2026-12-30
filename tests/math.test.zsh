@@ -81,6 +81,11 @@ assert_out 2.50 avgf 1 2 3 4
 assert_out 5 abs -5
 assert_out 1.5 abs -1.5
 assert_out 256 pow 2 8
+assert_out 4611686018427387904 pow 2 62
+assert_out 9223372036854775807 pow 9223372036854775807 1
+assert_rc 1 pow 2 64
+assert_rc 1 pow 10 19
+assert_rc 1 pow -10 19
 assert_out 4 sqrt 16
 assert_out 1.414214 sqrt 2
 assert_fail sqrt -1
@@ -120,6 +125,9 @@ assert_out "1.50 k" format_metric 1500
 assert_out "-1.50 k" format_metric -1500
 assert_out "999.00" format_metric 999
 assert_out "-1.46 KiB" format_bytes -1500
+assert_out "1023 B" format_bytes 1023
+assert_out "1.00 MiB" format_bytes 1048575
+assert_out "1.00 M" format_metric 999999
 
 ## A decimal point in every locale: a comma would be an operator in arithmetic
 local comma_locale=${${(M)${(f)"$(locale -a 2>/dev/null)"}:#(pl_PL|de_DE).(utf8|UTF-8)}[1]:-}

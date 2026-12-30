@@ -110,7 +110,7 @@ assert_rc 2 is_cert_name_match example.com
 local net=$(mktemp -d) bin=""
 local -a real_path=($path)
 _SYSTEM_ROOT=$net/root
-mkdir -p $net/{mac,linux,none} $_SYSTEM_ROOT/{etc,proc/net}
+mkdir -p $net/{mac,linux,nm,none} $_SYSTEM_ROOT/{etc,proc/net}
 # Usage: _stub <file> <shell code>
 _stub() {
     print -r -- "#!/bin/sh"$'\n'"$2" > $1
@@ -151,7 +151,7 @@ assert_fail get_gateway
 OSTYPE=linux-gnu
 _stub $net/linux/ip 'echo "default via 10.0.0.1 dev eth0 proto dhcp metric 100"'
 _stub $net/linux/ss 'echo "LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:((\"sshd\",pid=7,fd=3))"; echo "LISTEN 0 128 [::]:8080 [::]:*"'
-_stub $net/linux/iwgetid 'echo "Linux Net"'
+_stub $net/linux/iwgetid 'case "$*" in "-r wlan1") echo "Second Net" ;; -r) echo "Linux Net" ;; esac'
 _stub $net/linux/resolvectl 'echo "Global: 1.1.1.1"; echo "Link 2 (eth0): 10.0.0.1 1.1.1.1"'
 ( path=($real_path); mkdir -p $_SYSTEM_ROOT/sys/class/net/{lo,eth0} )
 print 11:22:33:44:55:66 > $_SYSTEM_ROOT/sys/class/net/eth0/address
@@ -175,6 +175,15 @@ assert_out $'eth0\nlo' get_interfaces
 assert_out 11:22:33:44:55:66 get_mac_address eth0
 assert_fail get_mac_address eth9
 assert_out "Linux Net" get_wifi_ssid
+assert_out "Second Net" get_wifi_ssid wlan1
+_stub $net/nm/nmcli 'case "$*" in
+    *"list ifname wlan1") printf "%s\n" "no:Other" "yes:Second" ;;
+    *list) printf "%s\n" "no:Other" "yes:a\\:b\\\\c" ;;
+esac'
+path=($net/nm)
+assert_out 'a:b\c' get_wifi_ssid
+assert_out Second get_wifi_ssid wlan1
+path=($net/linux)
 assert_out $'22: sshd (7)\n8080: ? (?)' get_open_ports
 _stub $net/linux/ss ''
 assert_out "" get_open_ports

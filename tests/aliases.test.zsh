@@ -98,8 +98,8 @@ print -r -- \"\${aliases[o]-none}|\${aliases[flushdns]-none}\"" 2>&1
 }
 print -r -- '#!/bin/sh' > $stubs/resolvectl
 chmod +x $stubs/resolvectl
-assert_eq "$(_al_os macos)" "open|sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder" "macOS aliases"
-assert_eq "$(_al_os linux)" "none|sudo resolvectl flush-caches" "Linux aliases"
+assert_eq "$(_al_os macos)" "open|flush_dns" "macOS aliases"
+assert_eq "$(_al_os linux)" "none|flush_dns" "Linux aliases"
 
 ## cal: three months only without arguments
 

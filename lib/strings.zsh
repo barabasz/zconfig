@@ -699,7 +699,7 @@ str_replace_all() {
 # Convert string to JSON-ready Unicode escape sequences
 # Characters outside the BMP are encoded as UTF-16 surrogate pairs
 # Usage: str_to_unicode <text> [text...]
-# Example: str_to_unicode "⌘" -> ⌘, str_to_unicode "😀" -> 😀
+# Example: str_to_unicode "⌘" -> \u2318, str_to_unicode "😀" -> \uD83D\uDE00
 # Output: escaped text (stdout); also sets REPLY
 # Returns: 0 success, 2 invalid usage
 str_to_unicode() {

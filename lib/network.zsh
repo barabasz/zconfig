@@ -421,7 +421,7 @@ get_dns_servers() {
 }
 
 # Get current Wi-Fi SSID
-# Usage: get_wifi_ssid [interface]
+# Usage: get_wifi_ssid [interface]   (default: the active one)
 # Output: SSID (stdout); also sets REPLY
 # Returns: 0 success, 1 not available, 2 invalid usage
 get_wifi_ssid() {
@@ -441,11 +441,15 @@ get_wifi_ssid() {
             return 1
         fi
     elif (( ${+commands[iwgetid]} )); then
-        REPLY=$(command iwgetid -r 2>/dev/null)
+        REPLY=$(command iwgetid -r $iface 2>/dev/null)
     elif (( ${+commands[nmcli]} )); then
         local line
-        for line in "${(@f)$(command nmcli -t -f active,ssid dev wifi 2>/dev/null)}"; do
-            [[ $line == yes:* ]] && { REPLY=${line#yes:}; break }
+        local -a ifname=(${iface:+ifname} $iface)
+        for line in "${(@f)$(command nmcli -t -f active,ssid dev wifi list $ifname 2>/dev/null)}"; do
+            [[ $line == yes:* ]] || continue
+            # nmcli -t writes ":" and "\" with a backslash before them
+            REPLY=${${${line#yes:}//\\:/:}//\\\\/\\}
+            break
         done
     fi
     [[ -n $REPLY ]] || return 1
@@ -629,7 +633,7 @@ get_url_filename() {
     print -r -- "$REPLY"
 }
 
-# Scan common TCP ports on a host (each probe uses ZSH_NET_TIMEOUT)
+# Scan common TCP ports on a host (one after another, each for at most 1 second)
 # Usage: scan_ports <host>
 # Output: open ports (stdout)
 # Returns: 0 at least one port open, 1 none open, 2 invalid usage

@@ -90,6 +90,7 @@ assert_fail get_realpath $tmp/broken
 assert_out 1577836800 get_file_mtime $tmp/old
 assert_ok is_newer $tmp/a.txt $tmp/old
 assert_fail is_newer $tmp/old $tmp/a.txt
+assert_fail is_newer $tmp/a.txt $tmp/none
 assert_ok get_file_atime $tmp/old
 assert_ok get_file_ctime $tmp/old
 assert_ok eval '(( $(file_age $tmp/old) > 86400 && $(file_age $tmp/a.txt) < 600 ))'

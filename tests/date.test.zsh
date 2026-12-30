@@ -84,6 +84,7 @@ assert_rc 2 days_until tomorrow
 assert_rc 2 days_until 2026-02-31
 assert_out 30 age_from_date $(( $(current_year) - 30 ))-01-01
 assert_rc 2 age_from_date 1990
+assert_rc 2 age_from_date 1990-99-99
 
 ## Boundaries of a day, a week and a year; 2024-03-31 has 23 hours in Warsaw
 assert_out $day0 start_of_day $(( day0 + 5000 ))
@@ -107,6 +108,8 @@ assert_out "in 3 days" relative_time $(( EPOCHSECONDS + 3 * 86400 + 5 ))
 assert_out "500 μs" format_time 0.0005
 assert_out "50.0 ms" format_time 0.05
 assert_out "2.50 s" format_time 2.5
+assert_out "1.00 s" format_time 0.99999
+assert_out "1.0 ms" format_time 0.0009999
 # As zsh arithmetic prints numbers
 assert_out "2.00 s" format_time 2.
 assert_out "50 μs" format_time $(( 0.05 / 1000 ))

@@ -178,9 +178,13 @@ abs() {
 # Usage: pow <base> <exponent>
 # Example: pow 2 8 -> 256
 # Output: result (stdout); also sets REPLY
-# Returns: 0 success, 2 invalid usage
+# Returns: 0 success, 1 integer overflow, 2 invalid usage
 pow() {
     (( ARGC == 2 )) && _math_args_ok "$@" || return 2
+    # Integers wrap around silently, so the size is checked with floats
+    if _math_int_ok "$@" && (( $2 > 1 && abs(($1 * 1.0) ** $2) >= 2.0 ** 63 )); then
+        return 1
+    fi
     _math_out $(( $1 ** $2 ))
 }
 
@@ -573,7 +577,8 @@ format_bytes() {
     local -i i=1
     local out
 
-    while (( abs(bytes) >= 1024 && i < ${#units} )); do
+    # The limits are what rounds up to 1024, so 1048575 is 1.00 MiB, not 1024.00 KiB
+    while (( abs(bytes) >= (i == 1 ? 1023.5 : 1023.995) && i < ${#units} )); do
         (( bytes /= 1024.0 ))
         (( i++ ))
     done
@@ -598,7 +603,8 @@ format_metric() {
     local -i i=1
     local out
 
-    while (( abs(val) >= 1000 && i < ${#units} )); do
+    # The limit is what rounds up to 1000.00
+    while (( abs(val) >= 999.995 && i < ${#units} )); do
         (( val /= 1000.0 ))
         (( i++ ))
     done

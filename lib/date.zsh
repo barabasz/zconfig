@@ -402,6 +402,7 @@ days_in_month() {
 # Returns: 0 success, 2 invalid usage
 age_from_date() {
     (( ARGC == 1 )) && [[ $1 =~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' ]] || return 2
+    _date_parse "%Y-%m-%d" "$1" || return 2
     local now_ymd
     strftime -s now_ymd "%Y%m%d" $EPOCHSECONDS
     # (YYYYMMDD now - YYYYMMDD birth) / 10000 gives full years
@@ -603,9 +604,10 @@ format_time() {
     local -F val=$1
     local out
 
-    if (( val < 0.001 )); then
+    # The limits are what rounds up to the next unit, so 0.99999 is 1.00 s, not 1000.0 ms
+    if (( val < 0.0009995 )); then
         LC_ALL=C printf -v out "%.0f μs" $(( val * 1000000 ))
-    elif (( val < 1 )); then
+    elif (( val < 0.99995 )); then
         LC_ALL=C printf -v out "%.1f ms" $(( val * 1000 ))
     else
         LC_ALL=C printf -v out "%.2f s" $val

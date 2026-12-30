@@ -107,7 +107,7 @@ has_visible_files() {
 
 # Check if first file is newer than second (by modification time)
 # Usage: is_newer <file1> <file2>
-# Returns: 0 true (file1 newer, or file2 missing), 1 false, 2 invalid usage
+# Returns: 0 true, 1 false (also if either file is missing), 2 invalid usage
 is_newer() {
     (( ARGC == 2 )) || return 2
     [[ $1 -nt $2 ]]
