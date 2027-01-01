@@ -65,6 +65,7 @@ fnbare
 assert_eq "${+_fn_args}${+_fn_opts}${+_fn_commands}${+_fn_examples}" 0000 "_fn_init leaves no globals"
 assert_rc 0 fnbare -h
 assert_rc 2 fnbare -t
+assert_ok eval '[[ $(fnbare x 2>&1) == *"fnbare takes no arguments."* ]]'
 assert_rc 0 fndecl go
 typeset -ga _fn_opts=("test|t|Stray global")
 assert_rc 2 fnbare -t

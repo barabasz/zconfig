@@ -62,17 +62,19 @@ _plugin_source() {
 # Returns: 0 all succeeded or no plugins, 1 at least one failed
 _plugin_each() {
     local name
-    local -i failed=0
+    local -a failed=()
     local -a dirs=($ZSH_PLUGINS_DATA_DIR/*(N/:t))
     if (( ! ${#dirs} )); then
         printi "No plugins installed."
         return 0
     fi
     for name in $dirs; do
-        $1 "$name" || (( failed++ ))
+        $1 "$name" || failed+=("$name")
     done
-    (( failed )) && printw "$failed plugin(s) failed: $1"
-    (( failed == 0 ))
+    (( ${#failed} )) || return 0
+    str_plural ${#failed} plugin >/dev/null
+    printw "$REPLY failed: ${(j:, :)failed}"
+    return 1
 }
 
 # Build a git URL from GitHub shorthand or return a full URL unchanged (internal)
@@ -122,8 +124,8 @@ compile_plugin() {
         fi
     done
 
-    (( compiled )) && printd "Compiled $compiled file(s) for plugin '$name'"
-    (( failed )) && printw "$failed file(s) failed to compile for plugin '$name'"
+    (( compiled )) && str_plural $compiled file >/dev/null && printd "Compiled $REPLY for plugin '$name'"
+    (( failed )) && str_plural $failed file >/dev/null && printw "$REPLY of plugin '$name' failed to compile."
     (( failed == 0 ))
 }
 
@@ -149,7 +151,8 @@ clean_plugin() {
     local -a zwc_files=($target/**/*.zwc(N.))
     (( ${#zwc_files} )) || return 0
     command rm -f -- $zwc_files || return 1
-    printd "Cleaned ${#zwc_files} compiled file(s) from '$name'"
+    str_plural ${#zwc_files} "compiled file" >/dev/null
+    printd "Cleaned $REPLY from '$name'"
 }
 
 # Remove all .zwc files from all plugins
@@ -177,7 +180,7 @@ install_plugin() {
     local target=$ZSH_PLUGINS_DATA_DIR/$name
 
     if [[ -e $target ]]; then
-        printe "Plugin '$name' already installed at $target"
+        printe "Plugin '$name' is already installed at $target"
         return 1
     fi
 

@@ -1188,7 +1188,7 @@ _fn_init() {
         # Long option
         if [[ "$arg" == --* ]]; then
             if ! _fn_has_opts; then
-                printe "This function does not accept any options."
+                printe "${_fn[name]} takes no options."
                 _fn_usage_short >&2
                 REPLY=2; return 2
             fi
@@ -1206,7 +1206,7 @@ _fn_init() {
         # Negative numbers (-5, -1.5, -.5) are values, not options
         if [[ "$arg" == -? || "$arg" == -??* ]] && [[ "$arg" != -[0-9]* && "$arg" != -.[0-9]* ]]; then
             if ! _fn_has_opts; then
-                printe "This function does not accept any options."
+                printe "${_fn[name]} takes no options."
                 _fn_usage_short >&2
                 REPLY=2; return 2
             fi
@@ -1330,7 +1330,7 @@ _fn_init() {
 
     # Check: no arguments expected but some given
     if (( max_args == 0 && got_args > 0 )); then
-        printe "This function does not accept any arguments."
+        printe "${_fn[name]} takes no arguments."
         _fn_usage_short >&2
         REPLY=2; return 2
     fi

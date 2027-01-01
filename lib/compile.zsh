@@ -43,12 +43,14 @@ compile_file() {
 
 # Compile all .zsh files in a directory
 # Usage: compile_dir <dir> [quiet]   (quiet: 1 suppresses output)
+# Sets: REPLY to the number of files compiled
 # Returns: 0 success, 1 at least one file failed or directory missing, 2 invalid usage
 compile_dir() {
     (( ARGC >= 1 && ARGC <= 2 )) || { _lib_usage "compile_dir <dir> [quiet]"; return }
     local dir=$1 file
     local -i quiet=${2:-0} compiled=0 failed=0
     local -a failed_files=()
+    REPLY=0
 
     if [[ ! -d $dir ]]; then
         (( ZSH_DEBUG )) && printe "compile_dir: directory not found: ${c}$dir${x}"
@@ -76,6 +78,7 @@ compile_dir() {
         str_plural $failed file >/dev/null
         printw "$REPLY failed in ${c}${dir:t}${x}: ${failed_files[*]}"
     fi
+    REPLY=$compiled
     (( failed == 0 ))
 }
 
@@ -84,11 +87,13 @@ compile_dir() {
 # unless a function file is newer than the digest. A removed function would still
 # be loaded from it, so a change of the directory itself rebuilds it too.
 # Usage: compile_functions_dir <dir> [quiet]   (quiet: 1 suppresses output)
+# Sets: REPLY to 1 when the digest was compiled, 0 otherwise
 # Returns: 0 success or up to date, 1 failure, 2 invalid usage
 compile_functions_dir() {
     (( ARGC >= 1 && ARGC <= 2 )) || { _lib_usage "compile_functions_dir <dir> [quiet]"; return }
     local dir=${1%/} file
     local -i quiet=${2:-0}
+    REPLY=0
     [[ -d $dir ]] || return 1
     # Same selection as the autoload in .zshrc: not hidden, not private (_*)
     local -a files=($dir/[^_.]*(N.))
@@ -112,6 +117,7 @@ compile_functions_dir() {
         return 1
     }
     (( ZSH_DEBUG && ! quiet )) && str_plural ${#files} function >/dev/null && printd "Compiled $REPLY into ${digest:t}"
+    REPLY=1
     return 0
 }
 
@@ -135,47 +141,55 @@ clean_dir() {
 
 ## Config-level functions
 
-# Compile entire zsh configuration: lib/, inc/, apps/, startup files and
+# Compile all of zconfig: lib/, inc/, apps/, startup files and
 # the functions/ digest
 # Usage: compile_zsh_config [-q|--quiet]   (quiet is meant for shell startup)
 # Returns: 0 success, 1 at least one part failed
 compile_zsh_config() {
     local -a quiet_opt
     zparseopts -D q=quiet_opt -quiet=quiet_opt
-    local -i quiet=${#quiet_opt}
+    local -i quiet=${#quiet_opt} compiled=0
     local -a failed_parts=()
-    local dir file
+    local dir file REPLY
 
-    (( quiet )) || printi "Compiling zsh configuration..."
+    (( quiet )) || printi "Compiling zconfig..."
 
     for dir in $ZSH_LIB_DIR $ZSH_INC_DIR $ZSH_APPS_DIR; do
         compile_dir "$dir" $quiet || failed_parts+=(${dir:t})
+        (( compiled += REPLY ))
     done
 
     # Startup files (zsh loads e.g. .zshrc.zwc automatically when it is newer)
     for file in $ZDOTDIR/.z(shenv|profile|shrc|login|logout)(N.); do
         needs_compile "$file" || continue
-        compile_file "$file" || failed_parts+=(${file:t})
+        compile_file "$file" && (( ++compiled )) || failed_parts+=(${file:t})
     done
 
     compile_functions_dir "$ZSH_FUNCS_DIR" $quiet || failed_parts+=(functions)
+    (( compiled += REPLY ))
 
     if (( ! ${#failed_parts} )); then
-        (( quiet )) || prints "Zsh configuration compiled successfully."
+        (( quiet )) && return 0
+        if (( compiled )); then
+            str_plural $compiled file >/dev/null
+            prints "zconfig compiled: $REPLY."
+        else
+            prints "zconfig is already compiled."
+        fi
         return 0
     fi
     printw "Failed to compile: ${failed_parts[*]}"
     return 1
 }
 
-# Remove .zwc files from the entire zsh configuration
+# Remove the compiled files of zconfig (.zwc)
 # Usage: clean_zsh_config
 # Returns: 0 success, 1 at least one part failed, 2 invalid usage
 clean_zsh_config() {
     (( ARGC == 0 )) || return 2
     local -i failed=0
     local dir
-    printi "Cleaning compiled zsh files..."
+    printi "Removing the compiled files of zconfig..."
     for dir in $ZSH_LIB_DIR $ZSH_INC_DIR $ZSH_APPS_DIR $ZDOTDIR; do
         clean_dir "$dir" || (( failed++ ))
     done
@@ -184,7 +198,7 @@ clean_zsh_config() {
         printw "Some compiled files could not be removed."
         return 1
     fi
-    prints "Compiled files cleaned."
+    prints "Compiled files removed."
 }
 
 ## Cached init scripts

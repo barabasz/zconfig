@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Query URL and display detailed connection, SSL, and timing information"
     [desc]="Fetches a URL and displays comprehensive information including HTTP status,
             IP geolocation, SSL certificate details, response headers, and timing metrics."
-    [version]="1.0.11"
+    [version]="1.0.12"
     [created]="2023-07-11"
-    [modified]="2026-12-14"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="curl"
@@ -66,7 +66,7 @@ _urlinfo_status_text() {
         201) print "Created" ;;
         204) print "No Content" ;;
         301) print "Moved Permanently" ;;
-        302) print "Moved Temporarily" ;;
+        302) print "Found" ;;
         303) print "See Other" ;;
         304) print "Not Modified" ;;
         307) print "Temporary Redirect" ;;
@@ -78,7 +78,7 @@ _urlinfo_status_text() {
         405) print "Method Not Allowed" ;;
         408) print "Request Timeout" ;;
         429) print "Too Many Requests" ;;
-        500) print "Server Error" ;;
+        500) print "Internal Server Error" ;;
         502) print "Bad Gateway" ;;
         503) print "Service Unavailable" ;;
         504) print "Gateway Timeout" ;;
@@ -341,7 +341,7 @@ local response_detail=""
 print "Response:\t${code_color}${http_code}${x} ${status_text}${response_detail}"
 
 # Redirect count
-(( num_redirects > 0 )) && print "Redirects:\t${y}${num_redirects}${x} redirect(s) followed"
+(( num_redirects > 0 )) && print "Redirects:\t${y}${num_redirects}${x} followed"
 
 # IP Info
 if [[ -n $ip_error ]]; then

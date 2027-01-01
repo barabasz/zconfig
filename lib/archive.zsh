@@ -53,6 +53,19 @@ _extract_single() {
     }
 }
 
+# Check that an archive can be read, and say why not (internal)
+# Usage: _archive_is_file <file>
+# Returns: 0 yes, 1 no
+_archive_is_file() {
+    [[ -f $1 ]] && return 0
+    if [[ -e $1 ]]; then
+        printe "'$1' is not a file."
+    else
+        printe "'$1' does not exist."
+    fi
+    return 1
+}
+
 # Extract an archive based on its extension
 # An archive of a single file (such as .gz) asks before it replaces a file
 # Usage: extract <archive> [target_dir]   (default: current directory)
@@ -61,10 +74,7 @@ extract() {
     (( ARGC >= 1 && ARGC <= 2 )) || { _lib_usage "extract <archive> [target_dir]"; return }
     local file=$1 dest=${2:-.}
 
-    if [[ ! -f $file ]]; then
-        printe "'$file' is not a valid file."
-        return 1
-    fi
+    _archive_is_file "$file" || return 1
     if [[ ! -d $dest ]]; then
         command mkdir -p -- "$dest" || return 1
     fi
@@ -105,7 +115,7 @@ extract() {
 list_archive() {
     (( ARGC == 1 )) || { _lib_usage "list_archive <archive>"; return }
     local file=$1
-    [[ -f $file ]] || { printe "'$file' is not a valid file."; return 1 }
+    _archive_is_file "$file" || return 1
     case ${file:l} in
         *.tar.lz4)                         _archive_need tar lz4 && lz4 -dc "$file" | tar -tf - ;;
         *.tar.zst|*.tzst)                  _archive_need tar && tar --zstd -tf "$file" ;;

@@ -90,5 +90,5 @@ assert_fail _zh_has "${out//$'\e'\[[0-9;]#m/}" "*Update available*"
 git -C $tmp/clone fetch -q
 out=$(ZDOTDIR=$tmp/clone zhelp 2>&1)
 out=${out//$'\e'\[[0-9;]#m/}
-assert_eq "${${${(f)out}[2]}##*([[:space:]]|i)Update}" " available (2 commits), run zupdate" "zhelp: an update found by the last fetch"
+assert_eq "${${${(f)out}[2]}##*([[:space:]]|i)Update}" " available (2 commits), run zupdate." "zhelp: an update found by the last fetch"
 rm -rf $tmp

@@ -223,7 +223,7 @@ date_to_timestamp() {
 # Returns: 0 success, 2 invalid usage
 utime2iso() {
     (( ARGC == 1 )) || { _lib_usage "utime2iso <timestamp>"; return }
-    [[ $1 == <-> ]] || { printe "utime2iso: argument must be a non-negative integer"; return 2 }
+    [[ $1 == <-> ]] || { printe "utime2iso: argument must be a non-negative integer."; return 2 }
     TZ=UTC strftime -s REPLY "%Y-%m-%dT%H:%M:%SZ" "$1"
     print -r -- "$REPLY"
 }
@@ -240,7 +240,7 @@ iso2utime() {
         return 2
     }
     TZ=UTC _date_parse "%Y-%m-%dT%H:%M:%SZ" "$1" || {
-        printe "iso2utime: '$1' does not exist"
+        printe "iso2utime: '$1' is not an existing date."
         return 2
     }
     print -r -- "$REPLY"

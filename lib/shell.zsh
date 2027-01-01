@@ -218,11 +218,12 @@ reload_shell() {
     zparseopts -D f=force -force=force
     (( ARGC == 0 )) || return 2
     if (( ${#jobstates} && ! ${#force} )); then
-        printw "There are ${#jobstates} background job(s); they would be lost."
-        printi "Finish them first or use: reload_shell --force"
+        str_plural ${#jobstates} "background job" >/dev/null
+        printw "$REPLY would be lost."
+        printi "Finish what is running first, or use: reload_shell --force"
         return 1
     fi
-    printi "Reloading Zsh configuration..."
+    printi "Reloading zconfig..."
     exec zsh -l
 }
 

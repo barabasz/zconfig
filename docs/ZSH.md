@@ -254,6 +254,19 @@ This is a subtle bug that can be hard to diagnose - commands work outside the fu
 
 ---
 
+## Messages
+
+Say what is known at that moment, and no more:
+
+- The first line of an operation names what is done now: `Checking...` until it is known that there is something to update.
+- The result tells a change from no change: `updated` or `already up to date`. Never report a success without checking the exit codes, and never leave a failure without a message and a non-zero exit code.
+- A summary is only for more than one step; a single step has already said how it ended.
+- Results use `prints`, information `printi`, warnings `printw` and errors `printe`. In a function whose output is a value, messages go to stderr.
+- A sentence ends with a period. A text that ends with a value after a colon (`File not found: $file`), a path or a command to copy does not, and neither do the short labels of a checklist (`zcheck`).
+- Count with `str_plural`, not with `file(s)`.
+
+---
+
 ## Print Command
 
 Use `print` instead of `echo`. More predictable, more options.

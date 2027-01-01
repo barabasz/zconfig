@@ -81,6 +81,7 @@ print broken > $tmp/broken.tar.gz
 assert_fail extract $tmp/none.zip
 assert_fail extract $tmp/a.txt
 assert_fail list_archive $tmp/a.txt
+assert_ok eval '[[ $(extract $tmp/none.zip 2>&1) == *"does not exist." && $(extract $tmp 2>&1) == *"is not a file." ]]'
 assert_eq "$(extract $tmp/broken.tar.gz $tmp/x-broken &>/dev/null || print failed)" failed "a damaged archive"
 assert_fail compress $tmp/no $tmp/none
 assert_fail zip_folder $tmp/no $tmp/a.txt

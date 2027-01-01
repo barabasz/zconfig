@@ -15,9 +15,9 @@ local -A _fn=(
             already is used too, instead of a new one.
             A private GitHub repository needs ${c}gh${x}: when the plain clone fails,
             ${c}gh auth login${x} is started if needed and the clone is repeated."
-    [version]="1.3.2"
+    [version]="1.3.3"
     [created]="2026-11-07"
-    [modified]="2026-12-29"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
@@ -394,5 +394,5 @@ if (( first )); then
     _zdots_tools || failed=1
 fi
 
-printi "Open a new terminal. Other programs: ${g}zapp status${x} shows them, ${g}zapp link <app>${x} links one"
+printi "Open a new terminal. Other programs: ${g}zapp status${x} shows them, ${g}zapp link <app>${x} links one."
 return $failed

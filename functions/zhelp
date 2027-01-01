@@ -8,9 +8,9 @@ local -A _fn=(
     [desc]="Shows the version of zconfig, whether the last fetch found an update,
             and an overview of useful commands and plugin management tools, each
             with its own description."
-    [version]="0.4.3"
+    [version]="0.4.4"
     [created]="2025"
-    [modified]="2026-12-30"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -45,7 +45,7 @@ fi
 get_git_update $zdir >/dev/null
 if (( ${reply[3]:-0} )); then
     str_plural ${reply[3]} commit >/dev/null
-    printi "Update available ($REPLY), run ${g}zupdate${x}"
+    printi "Update available ($REPLY), run ${g}zupdate${x}."
 fi
 
 _zhelp_section "Useful Commands" $help_cmds

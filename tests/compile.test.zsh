@@ -111,6 +111,9 @@ _in_zroot() {
 assert_ok _in_zroot compile_zsh_config -q
 local -a compiled=($zroot/**/*.zwc(DN))
 assert_eq "${(j: :)${(@o)compiled#$zroot/}}" ".zshrc.zwc apps/c.zsh.zwc functions.zwc inc/b.zsh.zwc lib/a.zsh.zwc" "compile_zsh_config"
+assert_ok eval '[[ $(_in_zroot compile_zsh_config) == *"zconfig is already compiled." ]]'
+assert_ok _in_zroot clean_zsh_config
+assert_ok eval '[[ $(_in_zroot compile_zsh_config) == *"zconfig compiled: 5 files." ]]'
 assert_ok _in_zroot clean_zsh_config
 compiled=($zroot/**/*.zwc(DN))
 assert_eq "${#compiled}" 0 "clean_zsh_config"

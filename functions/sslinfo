@@ -10,9 +10,9 @@ local -A _fn=(
             the result of chain and host name verification, TLS version and cipher,
             SANs, key, validity and days left, with warnings for weak parameters.
             Other modes print a single field or the openssl text dump."
-    [version]="1.1.0"
+    [version]="1.1.1"
     [created]="2024-08-15"
-    [modified]="2026-12-07"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="openssl"
@@ -188,7 +188,7 @@ fi
 if (( ${#certs} == 0 )); then
     if [[ -n $file ]]; then
         printe "No PEM or DER certificate in file: $file"
-        (( markers )) && print -u2 "  ${markers} damaged BEGIN CERTIFICATE line(s) found."
+        (( markers )) && str_plural $markers "damaged BEGIN CERTIFICATE line" >/dev/null && print -u2 "  $REPLY found."
     else
         # openssl and LibreSSL word errors differently; these phrases are in both
         local reason=""
@@ -316,7 +316,8 @@ for (( i = 1; i <= n; i++ )); do
 done
 if (( markers > n )); then
     printf "$label_fmt" ""
-    print -r -- "${ico_err}  ${r}$(( markers - n )) damaged BEGIN CERTIFICATE line(s) skipped${x}"
+    str_plural $(( markers - n )) "damaged BEGIN CERTIFICATE line" >/dev/null
+    print -r -- "${ico_err}  ${r}$REPLY skipped${x}"
     rc=1
 fi
 # Each certificate must be issued by the next one; servers and bundles

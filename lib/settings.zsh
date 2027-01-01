@@ -195,7 +195,7 @@ _system_generate_locale() {
         return 1
     fi
     _system_locale_available $1 && return 0
-    printw "$failed: locale-gen did not create it"
+    printw "$failed: locale-gen did not create it."
     return 1
 }
 

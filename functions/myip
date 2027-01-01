@@ -9,9 +9,9 @@ local -A _fn=(
             With -l or -w, prints only that address without a label, for use in scripts.
             The public address comes from many DNS and HTTP services queried in parallel:
             the first valid answer wins and the remaining queries are cancelled."
-    [version]="1.0.0"
+    [version]="1.0.1"
     [created]="2024-02-26"
-    [modified]="2026-11-15"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="LAN addresses come from the active (default route) interface unless -i is given.
@@ -53,12 +53,12 @@ if (( ${+opts[lan]} != ${+opts[wan]} )); then
 fi
 
 if (( ! lan )) && (( ${+opts[interface]} || ${+opts[all]} )); then
-    printe "Options -i and -a apply to the LAN address only"
+    printe "Options -i and -a apply to the LAN address only."
     _fn_usage_short >&2
     return 2
 fi
 if (( ! wan )) && (( ${+opts[timeout]} || ${+opts[verbose]} )); then
-    printe "Options -t and -V apply to the WAN address only"
+    printe "Options -t and -V apply to the WAN address only."
     _fn_usage_short >&2
     return 2
 fi
@@ -76,7 +76,7 @@ if (( lan )); then
             print -r -- "$lan_tag$addr"
         done
     else
-        printe "No local IP address found${opts[interface]:+ for interface ${opts[interface]}}"
+        printe "No local IP address found${opts[interface]:+ for interface ${opts[interface]}}."
         [[ -n $lan_tag ]] && print -r -- $lan_tag
         rc=1
     fi
@@ -91,17 +91,17 @@ if (( wan )); then
             if (( ${+opts[verbose]} )); then
                 local ms
                 printf -v ms "%.0f" $(( (EPOCHREALTIME - start) * 1000 ))
-                printi "Public IP found using $reply[2] in $ms ms"
+                printi "Public IP found using $reply[2] in $ms ms."
             fi
             print -r -- "$wan_tag$REPLY"
             ;;
         127)
-            printe "Missing dependencies: 'dig', 'curl' or 'wget' required"
+            printe "dig, curl or wget is required."
             [[ -n $wan_tag ]] && print -r -- $wan_tag
             rc=1
             ;;
         *)
-            printe "Failed to retrieve public IP address"
+            printe "Could not get the public IP address."
             [[ -n $wan_tag ]] && print -r -- $wan_tag
             rc=1
             ;;
