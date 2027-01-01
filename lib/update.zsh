@@ -241,7 +241,7 @@ _dots_download() {
         1) return 1 ;;
         2) return 0 ;;
     esac
-    printi "Updating dotfiles..."
+    (( quiet )) || printi "Checking dotfiles..."
     _dots_pull || return 1
     _dots_local
     [[ -n $REPLY ]] && printi "Your dotfiles have local changes: $REPLY. Run ${g}zsync${x} to commit and push."

@@ -10,9 +10,9 @@ local -A _fn=(
             on top of the downloaded ones, and pushes. With ${p}-d${x}/${p}--download${x} it only
             downloads, and with ${p}-c${x}/${p}--check${x} it changes nothing.
             Changes of your zconfig settings are applied to the current shell."
-    [version]="0.1.1"
+    [version]="0.1.2"
     [created]="2026-12-30"
-    [modified]="2026-12-30"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
@@ -114,7 +114,7 @@ _zsync_consent() {
 _zsync_run() {
     local dots_label output old_head
     _dots_ready || return 1
-    printi "Synchronizing dotfiles..."
+    (( quiet )) || printi "Checking dotfiles..."
     output=$(LC_ALL=C git -C $DOTSDIR fetch 2>&1)
     if (( status != 0 )); then
         printe "Download failed (git fetch), nothing was changed:"

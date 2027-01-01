@@ -265,11 +265,13 @@ update_plugin() {
         printi "Plugin '$name' is pinned to $REPLY, not updated."
         return 0
     fi
-    printi "Updating plugin '$name'..."
+    printi "Checking plugin '$name'..."
+    local old_head=$(git -C "$target" rev-parse HEAD 2>/dev/null)
     if ! git -C "$target" pull -q --ff-only; then
         printe "Failed to update $name"
         return 1
     fi
+    [[ $old_head == "$(git -C "$target" rev-parse HEAD 2>/dev/null)" ]] || prints "Plugin '$name' updated."
     clean_plugin "$name"
     compile_plugin "$name"
 }

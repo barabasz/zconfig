@@ -178,6 +178,16 @@ assert_eq "$(cat $tmp/zconfig/file)" $'a\nb' "--repo pulls the update"
 out=$(_zu --config)
 assert_eq "${out##*$'\n'}" "rc=2" "--config is no longer an option"
 
+
+## A failure of the only step: its own message and the status, without a summary
+git -C $tmp/zconfig remote set-url origin $tmp/missing.git
+out=$(_zu -r)
+assert_eq "${out##*$'\n'}" "rc=1" "one step fails"
+assert_ok eval '[[ $out == *"Git pull failed"* && $out != *"completed with"* ]]'
+out=$(_zu -r -p)
+assert_eq "${out##*$'\n'}" "rc=1" "one of two steps fails"
+assert_ok eval '[[ $out == *"All plugins are up to date."*"completed with 1 error"* ]]'
+
 rm -rf $tmp
 unset PM_LOG
 unfunction _zu _zu_state _zu_pm

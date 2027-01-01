@@ -164,7 +164,11 @@ assert_eq "${out##*$'\n'}" "rc=2" "-cd"
 _dz_reset
 out=$(_du)
 assert_eq "${out##*$'\n'}" "rc=0" "nothing waits"
-assert_ok _has "$out" "zconfig is already up to date"
+assert_ok _has "$out" "Checking zconfig..." "zconfig is already up to date"
+# One step needs no summary, and nothing was updated
+assert_fail _has "$out" "Finished"
+assert_fail _has "$out" $'\n\n'
+assert_eq "$(_du -q)" $'\nrc=0' "zupdate -q: silent without news"
 assert_fail _has "${(L)out}" dotfiles
 print two > $work/mc/ini; _dz_push second
 # Only what is known here: zupdate does not connect to the remote of the dotfiles
@@ -195,9 +199,9 @@ assert_eq "$(cat $dots/mc/ini)" one "check downloads nothing"
 out=$(_dz -d)
 assert_eq "${out##*$'\n'}" "rc=0" "download"
 assert_ok _has "$out" " mc/ini | 2 +-" "1 file changed"
-assert_fail _has "$out" RELOAD "Your configuration" "Updating zconfig"
+assert_fail _has "$out" RELOAD "Your configuration" "Checking zconfig"
 out=$(_dz -d)
-assert_ok _has "$out" "dotfiles are already up to date"
+assert_ok _has "$out" "Checking dotfiles..." "dotfiles are already up to date"
 print three > $work/mc/ini; _dz_push third
 out=$(_dz -d)
 assert_eq "$(cat $dots/mc/ini)" three "-d updates the dotfiles"
@@ -207,10 +211,12 @@ assert_fail _has "$out" "mc/ini"
 out=$(_dz -d -q)
 assert_eq "${out##*$'\n'}" "rc=0" "-q"
 assert_fail _has "$out" "already up to date"
+assert_eq "$out|$(_dz -q)" $'\nrc=0|\nrc=0' "-q: silent without news"
 # -a: with the plugins; the package managers are stand-ins
 print four > $work/mc/ini; _dz_push fourth
 out=$(update_plugins() { : }; brew() { : }; sudo() { : }; hash brew=/usr/bin/true apt-get=/usr/bin/true; _du -a)
 assert_eq "${out##*$'\n'}" "rc=0" "-a"
+assert_ok _has "$out" $'\n\n' "Finished without errors."
 assert_eq "$(cat $dots/mc/ini)" four "-a updates the dotfiles"
 # It never commits or pushes
 print mine > $dots/mc/own; git -C $dots add mc/own; git -C $dots commit -qm own; print x > $dots/mc/own2

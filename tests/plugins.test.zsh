@@ -81,7 +81,10 @@ if (( ${+commands[git]} )); then
     print 'V=2' > $work/one.plugin.zsh
     git -C $work -c user.email=t@t -c user.name=t commit -qam two
     git -C $work push -q $bare HEAD &>/dev/null
-    assert_ok update_plugin one
+    out=$(update_plugin one)
+    assert_eq "$status" 0 "update_plugin: status"
+    assert_ok eval '[[ $out == *"Checking plugin"*"updated."* ]]'
+    assert_fail eval '[[ $(update_plugin one) == *updated* ]]'
     assert_eq "$(source $plugin/one.plugin.zsh; print $V)" 2 "update_plugin"
     assert_fail update_plugin none
     # A local commit cannot be fast-forwarded: an error, and it stays

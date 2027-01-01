@@ -15,9 +15,9 @@ local -A _fn=(
             After pulling zconfig changes, functions and lib are reloaded in the current shell.
             Startup files changed by an installer (e.g. conda init) stop the zconfig update.
             With ${p}-c${x}/${p}--check${x} it only checks the same choice for updates and changes nothing."
-    [version]="0.16.0"
+    [version]="0.17.0"
     [created]="2025"
-    [modified]="2026-12-30"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
@@ -55,7 +55,8 @@ local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
 local quiet=$(( ${+opts[quiet]} ))
-local -i errors=0
+# More than one step ends with a summary
+local -i errors=0 steps=0
 
 # Determine what to update
 local update_all=$(( ${+opts[all]} ))
@@ -246,7 +247,7 @@ _zupdate_check_apt() {
 
 ## Update zconfig
 _zupdate_config() {
-    printi "Updating zconfig..."
+    (( quiet )) || printi "Checking zconfig..."
     local zdir=${ZDOTDIR:A}
     local output old_head new_head
     _zupdate_startup_check "$zdir" || return 1
@@ -272,14 +273,14 @@ _zupdate_config() {
 
 ## Update plugins
 _zupdate_plugins() {
-    printi "Updating zsh plugins..."
+    printi "Checking zsh plugins..."
     if (( ${+functions[update_plugins]} )); then
         update_plugins
         if (( status != 0 )); then
             printe "One or more plugins failed to update."
             return 1
         else
-            prints "All plugins updated successfully."
+            prints "All plugins are up to date."
         fi
     else
         printw "update_plugins function not available."
@@ -313,7 +314,7 @@ _zupdate_brew() {
     (( quiet )) || printi "Running brew cleanup..."
     brew cleanup
 
-    prints "Homebrew updated successfully."
+    prints "Homebrew update finished."
 }
 
 ## Update apt
@@ -356,7 +357,7 @@ _zupdate_apt() {
     sudo apt-get $=aptopt autoremove
     sudo sync
 
-    prints "apt packages updated successfully."
+    prints "apt update finished."
 }
 
 ## The Python environment, which zapp install python makes; without one, nothing is done
@@ -402,7 +403,10 @@ _zupdate_python() {
     app_python_env_state
     case $REPLY in
         missing) return 0 ;;
-        outdated) printi "Rebuilding the Python environment for Python ${reply[3]} (${reply[1]})..." ;;
+        outdated)
+            (( steps++ ))
+            printi "Rebuilding the Python environment for Python ${reply[3]} (${reply[1]})..."
+            ;;
     esac
     app_python_env_sync
     local -i rc=$status
@@ -472,10 +476,12 @@ fi
 local -i dots_failed=0
 
 if (( update_all || update_config )); then
+    (( steps++ ))
     _zupdate_config || (( errors++ ))
 fi
 
 if (( update_all )); then
+    (( steps++ ))
     _dots_download || (( errors++, dots_failed++ ))
 fi
 
@@ -483,15 +489,18 @@ fi
 _update_apply || (( errors++ ))
 
 if (( update_all || update_plugins )); then
+    (( steps++ ))
     _zupdate_plugins || (( errors++ ))
 fi
 
 # apt first, because it can ask for the sudo password
 if (( update_apt )); then
+    (( steps++ ))
     _zupdate_apt || (( errors++ ))
 fi
 
 if (( update_brew )); then
+    (( steps++ ))
     _zupdate_brew || (( errors++ ))
 fi
 
@@ -508,15 +517,15 @@ if (( update_all && ! dots_failed && ${+functions[_apply_system_settings]} )); t
     _apply_system_settings
 fi
 
-## Summary
-local -i rc=0
-print
-if (( errors > 0 )); then
-    str_plural $errors error >/dev/null
-    printw "Update completed with ${r}${REPLY}${x}."
-    rc=1
-else
-    prints "All updates completed successfully."
+## Summary: a single step has already said how it ended
+if (( steps > 1 )); then
+    print
+    if (( errors )); then
+        str_plural $errors error >/dev/null
+        printw "Update completed with ${r}${REPLY}${x}."
+    else
+        prints "Finished without errors."
+    fi
 fi
 (( update_default )) && _dots_notice
-return $rc
+return $(( errors > 0 ))
