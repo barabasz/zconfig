@@ -8,9 +8,9 @@ local -A _fn=(
     [desc]="Disables or enables the interactive restart prompt during apt operations.
             Modifies /etc/needrestart/needrestart.conf to control whether apt asks
             about restarting services after package updates."
-    [version]="0.6.0"
+    [version]="0.6.1"
     [created]="2025"
-    [modified]="2026-12-28"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Ubuntu only. Requires sudo for modifying the config file."
@@ -55,18 +55,18 @@ _needrestart_set() {
 
 if (( ${+opts[disable]} )); then
     _needrestart_set "\$nrconf{restart} = 'a';" || return 1
-    printi "Interactive prompts disabled (auto-restart enabled)."
+    prints "Interactive prompts disabled (auto-restart enabled)."
     return 0
 fi
 
 if (( ${+opts[enable]} )); then
     # The default of needrestart, so the line is a comment
     _needrestart_set "#\$nrconf{restart} = 'i';" || return 1
-    printi "Interactive prompts enabled."
+    prints "Interactive prompts enabled."
     return 0
 fi
 
 # No option provided - show usage
 printe "No action specified. Use --disable or --enable."
 _fn_usage >&2
-return 1
+return 2

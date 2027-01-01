@@ -8,9 +8,9 @@ local -A _fn=(
     [desc]="Scans lib/ and functions/ of zconfig and of \$ZCONFDIR for function definitions
             and displays them with their descriptions. Supports filtering and grouping.
             The location of your functions is marked with 'yours'."
-    [version]="0.8.0"
+    [version]="0.8.1"
     [created]="2025"
-    [modified]="2026-12-29"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Functions starting with _ are excluded from the listing.
@@ -190,6 +190,19 @@ _zman_count_group() {
 
 local total_count=0
 
+if [[ -n $keyword ]]; then
+    local -i found=0
+    for ((i=1; i<=${#funcs}; i++)); do
+        _zman_matches "${funcs[i]}" || _zman_matches "${sources[i]}" || _zman_matches "${descs[i]}" || continue
+        found=1
+        break
+    done
+    if (( ! found )); then
+        printw "No functions match: $keyword"
+        return 1
+    fi
+fi
+
 # Output based on mode
 if (( ${+opts[group]} )); then
     local group_count=0
@@ -230,5 +243,6 @@ else
     done
 fi
 
-print "\nTotal: $total_count functions"
+str_plural $total_count function >/dev/null
+print "\nTotal: $REPLY"
 return 0

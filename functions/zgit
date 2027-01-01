@@ -11,9 +11,9 @@ local -A _fn=(
             ${c}status${x} fetches all remotes first (in parallel), so it shows whether
             each repository is up to date, ahead (not pushed), behind (pull needed)
             or diverged, plus local changes (staged, modified, untracked, conflicts)."
-    [version]="0.6.3"
+    [version]="0.7.0"
     [created]="2025"
-    [modified]="2026-12-28"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
@@ -78,14 +78,16 @@ if [[ $cmd != push-force ]]; then
 fi
 local -i count=${#repos}
 local i=1 repo url line
+str_plural $count repository repositories >/dev/null
+local total=$REPLY
 
 case "$cmd" in
     fetch)
-        printc "Fetching $count repositories..." $y
+        printc "Fetching $total..." $y
         if fetch_git_repos $repos; then
             printc "All repositories fetched." $g
         else
-            printe "Fetch failed for ${#reply} of $count repositories:"
+            printe "Fetch failed for ${#reply} of $total:"
             for repo in $reply; do print "  - ${repo:t}"; done
             return 1
         fi
@@ -103,9 +105,9 @@ case "$cmd" in
 
     pull)
         local -a fetch_failed=()
-        printc "Fetching $count repositories..." $y
+        printc "Fetching $total..." $y
         fetch_git_repos $repos || fetch_failed=($reply)
-        printc "Pulling $count repositories in $GHDIR:" $y
+        printc "Pulling $total in $GHDIR:" $y
 
         local -i name_w=0 num_w=${#count}
         for repo in $repos; do (( ${#repo:t} > name_w )) && name_w=${#repo:t}; done
@@ -191,10 +193,11 @@ case "$cmd" in
         ;;
 
     push)
-        printc "Pushing $count repositories to the remote." $y
+        printc "Pushing $total to the remote." $y
         print "Working directory: $c$GHDIR$x"
 
-        local -i n_failed=0
+        local out
+        local -a failed=()
         for repo in $repos; do
             printc "\n$i/$count ${repo:t}" $g
             url=$(git -C "$repo" remote get-url origin 2>/dev/null) && printc "$url" $c
@@ -204,20 +207,35 @@ case "$cmd" in
             get_git_status "$repo" >/dev/null
             if [[ -n ${reply[9]} ]]; then
                 printe "Skipped: a ${reply[9]} is in progress; finish or abort it first."
-                (( n_failed++ ))
+                failed+=("$repo")
                 continue
             elif (( reply[8] )); then
                 str_plural ${reply[8]} "conflicted file" >/dev/null
                 printe "Skipped: $REPLY; resolve the conflicts first."
-                (( n_failed++ ))
+                failed+=("$repo")
                 continue
             fi
 
-            git -C "$repo" add --all
-            git -C "$repo" commit -m "update" >/dev/null 2>&1
-            git -C "$repo" push || (( n_failed++ ))
+            # Without the commit there is nothing new to push, and git would say
+            # that everything is up to date
+            if ! out=$(git -C "$repo" add --all 2>&1) ||
+               { ! git -C "$repo" diff --cached --quiet && ! out=$(git -C "$repo" commit -m "update" 2>&1) }; then
+                printe "Commit failed for ${repo:t}, so nothing was pushed:"
+                print -rlu2 -- "  "${(f)^out}
+                failed+=("$repo")
+                continue
+            fi
+            if ! git -C "$repo" push; then
+                printe "Push failed for ${repo:t}."
+                failed+=("$repo")
+            fi
         done
-        (( n_failed == 0 )) || return 1
+        if (( ${#failed} )); then
+            printe "\nNot pushed: ${#failed} of $total:"
+            print -rl -- "  - "${^failed:t}
+            return 1
+        fi
+        printc "\nAll repositories pushed." $g
         ;;
 
     push-force)
@@ -265,7 +283,7 @@ case "$cmd" in
         ;;
 
     reset)
-        printe "WARNING: This will reset ALL $count repositories to the latest commit of their remote default branch."
+        printw "This will reset $total to the latest commit of the remote default branch. Local changes and commits will be lost."
 
         if ! read -q "?${y}Are you sure you want to continue? [y/N] ${x}"; then
             print ""
@@ -274,6 +292,7 @@ case "$cmd" in
         print ""
 
         local branch
+        local -a failed=()
         for repo in $repos; do
             printc "$i/$count ${repo:t}" $g
             url=$(git -C "$repo" remote get-url origin 2>/dev/null) && printc "$url" $c
@@ -281,6 +300,7 @@ case "$cmd" in
             ((i++))
             if ! git -C "$repo" fetch origin; then
                 printe "Fetch failed for ${repo:t}, skipped."
+                failed+=("$repo")
                 continue
             fi
             # Default branch of origin (main, master, ...), refreshed from the remote
@@ -289,19 +309,29 @@ case "$cmd" in
             branch=${branch#origin/}
             if [[ -z $branch ]]; then
                 printe "Cannot determine the default branch of origin for ${repo:t}, skipped."
+                failed+=("$repo")
                 continue
             fi
-            git -C "$repo" checkout "$branch" && git -C "$repo" reset --hard "origin/$branch"
+            if ! git -C "$repo" checkout "$branch" || ! git -C "$repo" reset --hard "origin/$branch"; then
+                printe "Reset failed for ${repo:t}."
+                failed+=("$repo")
+            fi
         done
+        if (( ${#failed} )); then
+            printe "\nNot reset: ${#failed} of $total:"
+            print -rl -- "  - "${^failed:t}
+            return 1
+        fi
+        printc "\nAll repositories reset." $g
         ;;
 
     status)
         local -a fetch_failed=()
         if (( ! ${+opts[no-fetch]} )); then
-            printc "Fetching $count repositories..." $y
+            printc "Fetching $total..." $y
             fetch_git_repos $repos || fetch_failed=($reply)
         fi
-        printc "Status of $count repositories in $GHDIR:" $y
+        printc "Status of $total in $GHDIR:" $y
 
         # Column widths
         local -i name_w=0 branch_w=0 num_w=${#count}
@@ -369,7 +399,7 @@ case "$cmd" in
         ;;
 
     sync)
-        printc "Synchronizing $count repositories with the remote." $y
+        printc "Synchronizing $total with the remote." $y
         print "Working directory: $c$GHDIR$x"
 
         local -a failed=()
@@ -394,16 +424,12 @@ case "$cmd" in
         done
 
         if (( ${#failed} > 0 )); then
-            printe "\nSynchronization failed for ${#failed} repositories:"
-
-            for repo in $failed; do
-                print "  - ${repo:t}"
-            done
-
+            printe "\nSynchronization failed for ${#failed} of $total:"
+            print -rl -- "  - "${^failed:t}
             return 1
         fi
 
-        printc "\nAll repositories synchronized successfully." $g
+        printc "\nAll repositories synchronized." $g
         ;;
 
 esac

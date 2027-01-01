@@ -13,9 +13,9 @@ local -A _fn=(
 
             By default shows section summaries with errors and warnings.
             Use -v/--verbose for detailed per-item output."
-    [version]="0.6.2"
+    [version]="0.6.3"
     [created]="2026-02-08"
-    [modified]="2026-12-30"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -304,7 +304,8 @@ integer _syntax_total=$(( _syntax_ok + _syntax_fail ))
 if (( _syntax_fail == 0 )); then
     prints "All $_syntax_total files passed syntax check"
 else
-    _warn "$_syntax_fail file(s) with syntax errors (of $_syntax_total checked)"
+    str_plural $_syntax_fail file >/dev/null
+    _warn "$REPLY with syntax errors (of $_syntax_total checked)"
 fi
 fi
 
@@ -411,9 +412,10 @@ done
 
 (( pass += _compile_total - _needs_compile ))
 if (( _needs_compile == 0 )); then
-    prints "All $_compile_total files are up to date"
+    prints "All $_compile_total files are compiled"
 else
-    _warn "$_needs_compile of $_compile_total file(s) need recompilation"
+    str_plural $_needs_compile "file needs" "files need" >/dev/null
+    _warn "$REPLY recompilation (of $_compile_total)"
     printi "Run ${g}compile_zsh_config${x} to recompile"
 fi
 fi
@@ -503,8 +505,10 @@ else
             (( _plugin_issues++ ))
         fi
 
-        # Git update status
-        if is_git_repo "$_pdir"; then
+        # Git update status; a plugin pinned on purpose has no updates
+        if _plugin_pinned "$_pdir"; then
+            _ok "Plugin '$_pname': $_loaded_str, pinned to $REPLY"
+        elif is_git_repo "$_pdir"; then
             get_git_update -f "$_pdir" >/dev/null
             case ${reply[1]} in
                 current) _ok "Plugin '$_pname': $_loaded_str, up to date" ;;

@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Minimize / hide login information on Linux systems"
     [desc]="Disables verbose MOTD (Message of the Day) scripts on Ubuntu/Debian
             and creates ~/.hushlogin to suppress login messages."
-    [version]="0.2.1"
+    [version]="0.3.0"
     [created]="2025"
-    [modified]="2026-12-28"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Requires sudo. Creates ~/.hushlogin on all systems.
@@ -38,107 +38,89 @@ local dry_run=$(( ${+opts[dry-run]} ))
 local restore=$(( ${+opts[restore]} ))
 local custom_motd="${opts[motd]:-}"
 
-# Helper for dry-run mode
+local -i changed=0 failed=0
+
+# Run one change, or only show it in dry-run mode
+# Usage: _mli_run <message> <command> [args...]
 _mli_run() {
+    printi "$1..."
+    shift
     if (( dry_run )); then
-        print "  ${c}[dry-run]${x} $*"
+        print -r -- "  ${c}[dry-run]${x} ${(j: :)${(@q-)@}}"
+    elif "$@"; then
+        (( changed++ ))
     else
-        eval "$@"
+        (( failed++ ))
     fi
 }
 
-# Detect Linux distribution
-local distro=""
-if [[ $OSTYPE == linux* ]]; then
-    distro=${ZSH_OS_RELEASE[ID]:-unknown}
+# Before any change, so that an error leaves everything as it was
+if [[ $OSTYPE == linux* && -n $custom_motd && ! -f $custom_motd ]] && (( ! restore )); then
+    printe "Custom MOTD file not found: ${c}${custom_motd}${x}"
+    return 1
 fi
 
 # Create/remove .hushlogin
 local hushlogin="$HOME/.hushlogin"
 if (( restore )); then
-    if [[ -f "$hushlogin" ]]; then
-        printi "Removing ${c}${hushlogin}${x}..."
-        _mli_run "rm -f '$hushlogin'"
-    fi
+    [[ -f $hushlogin ]] && _mli_run "Removing ${c}${hushlogin}${x}" rm -f -- "$hushlogin"
 else
-    if [[ ! -f "$hushlogin" ]]; then
-        printi "Creating ${c}${hushlogin}${x}..."
-        _mli_run "touch '$hushlogin'"
-    else
-        (( dry_run )) || prints "${c}.hushlogin${x} already exists."
-    fi
+    [[ -f $hushlogin ]] || _mli_run "Creating ${c}${hushlogin}${x}" touch -- "$hushlogin"
 fi
 
-# Linux-specific MOTD modifications
-if [[ $OSTYPE != linux* ]]; then
-    (( dry_run )) || prints "MOTD modifications skipped (not Linux)."
-    return 0
-fi
-
-local motd_dir="$_SYSTEM_ROOT/etc/update-motd.d"
-if [[ ! -d "$motd_dir" ]]; then
-    printw "MOTD directory ${c}${motd_dir}${x} not found."
-    return 0
-fi
-
-# Define scripts to disable based on distro
-local -a scripts_to_disable=()
-case "$distro" in
-    ubuntu)
-        scripts_to_disable=(
-            "00-header"
-            "10-help-text"
-            "50-motd-news"
-        )
-        ;;
-    debian)
-        scripts_to_disable=(
-            "10-uname"
-        )
-        ;;
-    *)
-        printw "Unknown distribution: ${c}${distro:-unknown}${x}. Skipping MOTD changes."
+# Disable or restore the MOTD scripts of Ubuntu and Debian
+_mli_motd() {
+    local motd_dir="$_SYSTEM_ROOT/etc/update-motd.d"
+    if [[ ! -d $motd_dir ]]; then
+        printw "MOTD directory ${c}${motd_dir}${x} not found."
         return 0
-        ;;
-esac
+    fi
 
-# Disable or restore MOTD scripts
-local script script_path
-for script in "${scripts_to_disable[@]}"; do
-    script_path="$motd_dir/$script"
-    if [[ -f "$script_path" ]]; then
+    local distro=${ZSH_OS_RELEASE[ID]:-unknown}
+    local -a scripts=()
+    case $distro in
+        ubuntu) scripts=(00-header 10-help-text 50-motd-news) ;;
+        debian) scripts=(10-uname) ;;
+        *)
+            printw "Unknown distribution: ${c}${distro}${x}. Skipping MOTD changes."
+            return 0
+            ;;
+    esac
+
+    local script file
+    for script in $scripts; do
+        file=$motd_dir/$script
+        [[ -f $file ]] || continue
         if (( restore )); then
-            printi "Restoring ${c}${script}${x}..."
-            _mli_run "sudo chmod +x '$script_path'"
+            [[ -x $file ]] || _mli_run "Restoring ${c}${script}${x}" sudo chmod +x "$file"
         else
-            printi "Disabling ${c}${script}${x}..."
-            _mli_run "sudo chmod -x '$script_path'"
+            [[ -x $file ]] && _mli_run "Disabling ${c}${script}${x}" sudo chmod -x "$file"
         fi
-    fi
-done
+    done
 
-# Handle custom MOTD script
-local motd_link="$motd_dir/05-header"
-if (( restore )); then
-    if [[ -L "$motd_link" ]]; then
-        printi "Removing custom MOTD link..."
-        _mli_run "sudo rm -f '$motd_link'"
+    # Handle custom MOTD script
+    local motd_link="$motd_dir/05-header"
+    if (( restore )); then
+        [[ -L $motd_link ]] && _mli_run "Removing custom MOTD link" sudo rm -f "$motd_link"
+    elif [[ -n $custom_motd && $(readlink "$motd_link" 2>/dev/null) != ${custom_motd:A} ]]; then
+        _mli_run "Linking custom MOTD: ${c}${custom_motd}${x}" sudo ln -sf "${custom_motd:A}" "$motd_link"
     fi
-elif [[ -n "$custom_motd" ]]; then
-    if [[ -f "$custom_motd" ]]; then
-        printi "Linking custom MOTD: ${c}${custom_motd}${x}..."
-        _mli_run "sudo ln -sf '${custom_motd:A}' '$motd_link'"
-    else
-        printe "Custom MOTD file not found: ${c}${custom_motd}${x}"
-        return 1
-    fi
-fi
+    return 0
+}
+[[ $OSTYPE == linux* ]] && _mli_motd
+unfunction _mli_run _mli_motd
 
+local state=minimized
+(( restore )) && state=restored
 if (( dry_run )); then
-    print
-    prints "Dry run complete. No changes were made."
-elif (( restore )); then
-    prints "Login information restored."
+    printi "Dry run complete: no changes were made."
+elif (( failed )); then
+    str_plural $failed change >/dev/null
+    printe "$REPLY failed, so login information is not fully $state."
+    return 1
+elif (( changed )); then
+    prints "Login information $state."
 else
-    prints "Login information minimized."
+    prints "Login information is already $state: nothing to change."
 fi
+return 0

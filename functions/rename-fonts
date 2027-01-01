@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Rename font files based on their internal font names"
     [desc]="Scans the current directory for .otf and .ttf font files and renames
             them using the font name stored in the file metadata."
-    [version]="0.5.1"
+    [version]="0.5.2"
     [created]="2025"
-    [modified]="2026-12-14"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Requires exiftool to be installed. Operates on the current directory only.
@@ -21,7 +21,7 @@ _fn_init "$@" || return $REPLY
 
 # Check dependency
 (( ${+commands[exiftool]} )) || {
-    printe "exiftool not found in PATH"
+    printe "exiftool is not installed."
     return 1
 }
 
@@ -56,7 +56,7 @@ for file in $fonts; do
 
     # -ef: on a case-insensitive file system a change of case is the same file
     if [[ ( -e "$target" || -L "$target" ) && ! "$file" -ef "$target" ]]; then
-        printw "Skipped ${file}: ${target} already exists"
+        printw "Skipped ${file}: ${target} already exists."
         (( skipped++ ))
         continue
     fi
@@ -70,5 +70,6 @@ for file in $fonts; do
     fi
 done
 
-print "\n${count} file(s) renamed."
+str_plural $count file >/dev/null
+print "\n$REPLY renamed."
 (( skipped == 0 ))

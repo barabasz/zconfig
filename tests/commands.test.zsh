@@ -48,7 +48,7 @@ print three > $keep/fonts/x.otf
 local fonts_out
 fonts_out=$(path=($keep/bin $path); cd $keep/fonts && rename-fonts 2>&1)
 assert_eq "$status" 1 "skipped font is reported by the status"
-assert_eq "${${(M)fonts_out:#*"2 file(s) renamed"*}:+ok}" ok "only real renames are counted"
+assert_eq "${${(M)fonts_out:#*"2 files renamed"*}:+ok}" ok "only real renames are counted"
 assert_eq "$(cat $keep/fonts/Same.ttf) $(cat $keep/fonts/same2.ttf) $(cat $keep/fonts/Other.otf)" "one two three" "no font is lost"
 
 # A broken symlink is also a taken name
@@ -231,7 +231,7 @@ assert_eq "${${(f)"$(cat $conf)"}[2]}" "#\$nrconf{restart} = 'i';" "needrestart 
 assert_eq "$(export SUDO_FAIL=1; needrestart -d &>/dev/null; print $status)" 1 "needrestart without sudo"
 print "# no such line" > $conf
 assert_fail needrestart -d
-assert_fail needrestart
+assert_rc 2 needrestart
 ZSH_OS_RELEASE=(ID debian)
 assert_fail needrestart -d
 
@@ -252,7 +252,15 @@ print x > $box/motd
 assert_eq "$(_mli -m $box/motd; readlink $motd/05-header)" "0 90-other .hushlogin"$'\n'"$box/motd" "mli --motd"
 assert_eq "$(_mli -r)" "0 00-header 10-help-text 50-motd-news 90-other none" "mli --restore"
 assert_fail test -L $motd/05-header
-assert_eq "$(_mli -m $box/none)" "1 90-other .hushlogin" "mli --motd without the file"
+# A wrong path is found before anything changes
+assert_eq "$(_mli -m $box/none)" "1 00-header 10-help-text 50-motd-news 90-other none" "mli --motd without the file"
+# Without sudo it is no success, and a second run has nothing to do
+out=$(export SUDO_FAIL=1; HOME=$box/home; mli 2>&1)
+assert_eq "$status" 1 "mli without sudo"
+assert_ok eval '[[ $out == *"3 changes failed"* && $out != *"Login information minimized"* ]]'
+assert_eq "$(_mli)" "0 90-other .hushlogin" "mli after a failure"
+out=$(HOME=$box/home; mli 2>&1)
+assert_ok eval '[[ $out == *"already minimized"* && $out != *Disabling* ]]'
 
 # sleepme: the program of the system
 : > $CALLS
@@ -310,13 +318,23 @@ rehash
 assert_out "glow $REPO_DIR/docs/STRUCTURE.md" zdoc struct
 assert_out "glow $REPO_DIR/README.md" zdoc 1
 assert_fail zdoc nothing
-assert_eq "${"$(print 1 | zdoc)"##*$'\n'}" "Type file number [1-11] to open, or q to quit: glow $REPO_DIR/README.md" "zdoc from the list"
+assert_eq "${"$(print 1 | zdoc)"##*$'\n'}" "Type a file number [1-11] to open, or q to quit: glow $REPO_DIR/README.md" "zdoc from the list"
 assert_eq "$(print q | zdoc >/dev/null; print $status)" 0 "zdoc: quit"
 assert_eq "$(print 99 | zdoc &>/dev/null; print $status)" 1 "zdoc: a wrong number"
 
+# Without glow: plain text, and nothing is installed without a question
+: > $CALLS
+out=$(path=($box/bin /usr/bin /bin); mv $box/bin/glow $box/glow; rehash; zdoc struct 2>/dev/null </dev/null)
+assert_ok eval '[[ $out == "# "* ]]'
+assert_eq "$(cat $CALLS)" "" "zdoc installs nothing by itself"
+mv $box/glow $box/bin/glow
+
 ## zman: all functions, or those with a keyword
 out=$(ZDOTDIR=$REPO_DIR; zman array_count)
-assert_ok eval '[[ $out == *array_count* && $out != *array_shift* ]]'
+assert_ok eval '[[ $out == *array_count* && $out != *array_shift* && $out == *"Total: 1 function" ]]'
+out=$(ZDOTDIR=$REPO_DIR; zman no-such-thing 2>&1)
+assert_eq "$status" 1 "zman: nothing found"
+assert_ok eval '[[ $out == *"No functions match: no-such-thing" ]]'
 
 ## The rest only has to run
 assert_ok fntest a 2

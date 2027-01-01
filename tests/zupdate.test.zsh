@@ -46,7 +46,7 @@ local out before
 ## Up to date
 out=$(_zu -c)
 assert_eq "${out##*$'\n'}" "rc=0" "check: up to date"
-assert_ok eval '[[ $out == *"zconfig is up to date"* && $out == *"Everything is up to date."* ]]'
+assert_ok eval '[[ $out == *"zconfig is up to date"* ]]'
 
 ## Behind: reported, and nothing is pulled
 print b >> $tmp/work/file
@@ -71,12 +71,23 @@ git -C $tmp/zconfig remote set-url origin $tmp/remote.git
 mkdir -p $tmp/plugins
 out=$(_zu -c -p)
 assert_eq "${out##*$'\n'}" "rc=0" "check plugins: none installed"
+assert_ok eval '[[ $out == *"No plugins installed."* && $out != *"up to date"* ]]'
 git clone -q $tmp/remote.git $tmp/plugins/demo
 git -C $tmp/plugins/demo reset -q --hard HEAD~1
 out=$(_zu -c -p)
 assert_eq "${out##*$'\n'}" "rc=1" "check plugins: one outdated"
-assert_ok eval '[[ $out == *"demo: behind 1"* ]]'
+assert_ok eval '[[ $out == *"demo: 1 new commit"*"1 plugin has an update"* ]]'
 assert_eq "$(git -C $tmp/plugins/demo rev-list --count HEAD)" 1 "check plugins changes nothing"
+git -C $tmp/plugins/demo commit -q --allow-empty -m mine
+git clone -q $tmp/remote.git $tmp/plugins/lost
+git -C $tmp/plugins/lost remote set-url origin $tmp/missing.git
+out=$(_zu -c -p)
+assert_ok eval '[[ $out == *"demo: 1 new commit, 1 local commit"*"lost: could not be checked: fetch failed"*"Some plugins could not be checked."* ]]'
+# One check needs no summary, more than one do
+assert_fail eval '[[ $out == *"see above"* ]]'
+out=$(_zu -c -r -p)
+assert_ok eval '[[ $out == *"see above"* ]]'
+rm -rf $tmp/plugins/lost
 rm -rf $tmp/plugins/demo
 
 ## Homebrew: the packages that brew outdated lists (brew is a stand-in here)
@@ -141,6 +152,10 @@ for option in -s -a; do
     _zu_pm linux-gnu 0 $option -n
     assert_eq "${out##*$'\n'}:$pms" "rc=0:apt-get" "$option on Linux without Homebrew"
     assert_fail eval '[[ $out == *Homebrew* ]]'
+    _zu_pm darwin27 0 $option -n
+    assert_ok eval '[[ $out == *"Homebrew is not installed."*rc=1 ]]'
+    _zu_pm darwin27 0 -c $option
+    assert_ok eval '[[ $out == *"Homebrew is not installed."*rc=1 ]]'
     _zu_pm darwin27 1 $option -n
     assert_eq "${out##*$'\n'}:$pms" "rc=0:brew" "$option on macOS"
     # The state of apt depends on the machine, so only what was checked
@@ -186,7 +201,7 @@ assert_eq "${out##*$'\n'}" "rc=1" "one step fails"
 assert_ok eval '[[ $out == *"Git pull failed"* && $out != *"completed with"* ]]'
 out=$(_zu -r -p)
 assert_eq "${out##*$'\n'}" "rc=1" "one of two steps fails"
-assert_ok eval '[[ $out == *"All plugins are up to date."*"completed with 1 error"* ]]'
+assert_ok eval '[[ $out == *"No plugins installed."*"completed with 1 error"* ]]'
 
 rm -rf $tmp
 unset PM_LOG

@@ -358,7 +358,24 @@ assert_eq "$status:${${(M)push_out:#*1 conflicted file*}:+shown}" 1:shown "zgit 
 rm -rf $tmp/ghpush/pmerge
 git -C $tmp/ghpush/pok reset -q --hard origin/main
 assert_ok env GHDIR=$tmp/ghpush zsh -fc "source $REPO_DIR/tests/run.zsh --lib-only; fpath=($REPO_DIR/functions \$fpath); autoload -Uz zgit; zgit push"
+# A refused commit is a failure, not "Everything up-to-date"
+print -l '#!/bin/sh' 'echo "refused by the hook" >&2' 'exit 1' > $tmp/ghpush/pok/.git/hooks/pre-commit
+chmod +x $tmp/ghpush/pok/.git/hooks/pre-commit
+print more > $tmp/ghpush/pok/more
+push_out=$(GHDIR=$tmp/ghpush zgit push 2>&1)
+assert_eq "$status" 1 "zgit push: rc of a refused commit"
+assert_ok eval '[[ $push_out == *"Pushing 1 repository to"*"Commit failed for pok"*"refused by the hook"*"Not pushed: 1 of 1 repository"*"- pok" ]]'
+rm $tmp/ghpush/pok/.git/hooks/pre-commit
+## zgit reset: after a confirmation, and a repository that is skipped counts
+_reset_all() { ( GHDIR=$tmp/ghpush; read() { return 0 }; zgit reset 2>&1 ) }
+push_out=$(_reset_all)
+assert_eq "$status" 0 "zgit reset"
+assert_fail test -e $tmp/ghpush/pok/more
 git -C $tmp/ghpush/pok remote set-url origin $tmp/remotes/missing.git
+push_out=$(_reset_all)
+assert_eq "$status" 1 "zgit reset: rc with a skipped repository"
+assert_ok eval '[[ $push_out == *"Not reset: 1 of 1 repository"*"- pok" ]]'
+unfunction _reset_all
 assert_fail env GHDIR=$tmp/ghpush zsh -fc "source $REPO_DIR/tests/run.zsh --lib-only; fpath=($REPO_DIR/functions \$fpath); autoload -Uz zgit; zgit push"
 
 ## zcheck -g: the state of the repository and of the plugins against their remotes
@@ -387,6 +404,9 @@ _remote_commit zcheck
 assert_ok _shows "$(_zcheck_git $zrepo)" "Diverged from remote: 1 ahead, 1 behind" "rc=0"
 assert_ok _shows "$(_zcheck_git $tmp/zcheck-wt)" "1 commit behind remote" "rc=0"
 git clone -q $zrepo $tmp/zplugins/offline
+# A pinned plugin has no upstream on purpose
+git clone -q $zrepo $tmp/zplugins/pinned
+git -C $tmp/zplugins/pinned checkout -q --detach
 git -C $tmp/zplugins/offline remote set-url origin $tmp/remotes/missing.git
 git -C $zrepo reset -q --hard origin/main
 git -C $zrepo remote set-url origin $tmp/remotes/missing.git
@@ -394,6 +414,7 @@ push_out=$(_zcheck_git $zrepo)
 assert_ok _shows "$push_out" "Cannot compare with remote: fetch failed" \
     "Plugin 'offline': not loaded, cannot check for updates: fetch failed" " 0 errors" "rc=0"
 assert_fail _shows "$push_out" "up to date"
+assert_fail _shows "$push_out" "'pinned': not loaded, cannot"
 
 rm -rf $tmp
 unfunction _zcheck_git _shows _mkrepo _remote_commit _local_commit _push_force _saved_confirm

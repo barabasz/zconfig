@@ -437,7 +437,8 @@ get_wifi_ssid() {
         if [[ -z $REPLY || $REPLY == *[Rr]edacted* ]]; then
             REPLY=""
             printe "Could not retrieve SSID (result empty or redacted)."
-            printi "Try running: sudo ipconfig sethidewifiinfo 0"
+            # Not to stdout, which is the SSID
+            printi "Try running: sudo ipconfig sethidewifiinfo 0" >&2
             return 1
         fi
     elif (( ${+commands[iwgetid]} )); then
@@ -649,7 +650,9 @@ scan_ports() {
             (( found++ ))
         fi
     done
-    (( found ))
+    (( found )) && return 0
+    printi "None of the common ports is open."
+    return 1
 }
 
 # Flush the DNS cache (requires sudo)
@@ -664,7 +667,10 @@ flush_dns() {
         }
         prints "macOS DNS cache flushed."
     elif (( ${+commands[resolvectl]} )); then
-        sudo resolvectl flush-caches || return 1
+        sudo resolvectl flush-caches || {
+            printe "Failed to flush the systemd-resolved cache."
+            return 1
+        }
         prints "systemd-resolved cache flushed."
     else
         printe "No known DNS flush method found for this system."

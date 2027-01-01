@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Display zconfig documentation"
     [desc]="View markdown documentation files from the zconfig repository.
             Supports interactive file selection or direct access by name/number."
-    [version]="0.4.7"
+    [version]="0.5.0"
     [created]="2025"
-    [modified]="2026-12-28"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -58,11 +58,12 @@ _zdoc_display() {
 
     if (( ${+commands[glow]} )); then
         PAGER='less -r' glow -p -w "$width" "$file"
-    elif (( ${+commands[brew]} )); then
-        print "${y}Installing glow for better markdown rendering...${x}"
-        brew install glow && PAGER='less -r' glow -p -w "$width" "$file"
+    elif (( ${+commands[brew]} )) && [[ -t 0 && -t 1 ]] &&
+         yesno "glow shows formatted documentation. Install it with Homebrew?" && brew install glow; then
+        rehash
+        PAGER='less -r' glow -p -w "$width" "$file"
     else
-        print "${y}Note: Install 'glow' for better markdown rendering${x}\n"
+        printi "This is plain text: install ${g}glow${x} to see formatted documentation." >&2
         cat "$file"
     fi
 }
@@ -99,13 +100,13 @@ if [[ -n "${args[file]}" ]]; then
         printe "File not found: $full_path"
         return 1
     fi
-    printe "No documentation matching '$arg'"
-    printe "Run 'zdoc' to see available files"
+    printe "No documentation matching '$arg'."
+    printi "Run ${g}zdoc${x} to see the available files."
     return 1
 fi
 
 # Interactive mode - show file list
-print "${y}Zsh-config documentation.${x} Select file to view:\n"
+print "${y}zconfig documentation.${x} Select a file to view:\n"
 
 local i=1 entry file desc
 for entry in "${docs[@]}"; do
@@ -115,7 +116,7 @@ for entry in "${docs[@]}"; do
     (( i++ ))
 done
 
-printf "\nType file number ${y}[1-${#docs}]${x} to open, or ${y}q${x} to quit: "
+printf "\nType a file number ${y}[1-${#docs}]${x} to open, or ${y}q${x} to quit: "
 
 local choice
 read -r choice
@@ -132,5 +133,5 @@ if [[ "$choice" =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#docs} )); then
     return 1
 fi
 
-printe "Invalid selection"
+printe "Invalid selection: $choice"
 return 1

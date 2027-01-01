@@ -15,7 +15,7 @@ local -A _fn=(
             After pulling zconfig changes, functions and lib are reloaded in the current shell.
             Startup files changed by an installer (e.g. conda init) stop the zconfig update.
             With ${p}-c${x}/${p}--check${x} it only checks the same choice for updates and changes nothing."
-    [version]="0.17.0"
+    [version]="0.17.1"
     [created]="2025"
     [modified]="2027-01-01"
     [license]="MIT"
@@ -162,6 +162,12 @@ _zupdate_check_config() {
     esac
 }
 
+# Without plugins there is nothing to call up to date
+_zupdate_has_plugins() {
+    local -a dirs=($ZSH_PLUGINS_DATA_DIR/*(N/))
+    (( ${#dirs} ))
+}
+
 ## Check plugins
 _zupdate_check_plugins() {
     printi "Checking zsh plugins..."
@@ -169,14 +175,35 @@ _zupdate_check_plugins() {
         printw "outdated_plugins function not available."
         return 1
     fi
-    local -a found
-    found=("${(@f)$(outdated_plugins)}")
-    found=(${found:#})
-    if (( ${#found} )); then
-        print -rl -- "  "${^found}
-        printw "Some plugins have updates or could not be checked. Run ${g}zupdate -p${x} to update them."
-        return 1
+    _zupdate_has_plugins || { printi "No plugins installed."; return 0 }
+    local entry name
+    local -a found words
+    local -i updates=0
+    outdated_plugins >/dev/null
+    found=("${reply[@]}")
+    for entry in "${found[@]}"; do
+        name=${entry%%\|*} entry=${entry#*\|}
+        words=(${=entry})
+        # The number of new commits is the last word of both states
+        if [[ ${words[1]} == (behind|diverged) ]]; then
+            (( updates++ ))
+            str_plural ${words[-1]} "new commit" >/dev/null
+            entry=$REPLY
+            if [[ ${words[1]} == diverged ]]; then
+                str_plural ${words[2]} "local commit" >/dev/null
+                entry+=", $REPLY"
+            fi
+        else
+            entry="could not be checked${${entry#unknown}:+:${${entry#unknown}//[()]/}}"
+        fi
+        print -r -- "  $name: $entry"
+    done
+    if (( updates )); then
+        str_plural $updates "plugin has an update" "plugins have updates" >/dev/null
+        printw "$REPLY. Run ${g}zupdate -p${x} to install."
     fi
+    (( ${#found} > updates )) && printw "Some plugins could not be checked."
+    (( ${#found} )) && return 1
     prints "All plugins are up to date."
 }
 
@@ -191,7 +218,7 @@ _zupdate_names() {
 ## Check Homebrew (against the package lists of the last brew update)
 _zupdate_check_brew() {
     if (( ! ${+commands[brew]} )); then
-        (( update_all )) || printw "Homebrew is not installed."
+        printw "Homebrew is not installed."
         return 1
     fi
     printi "Checking Homebrew..."
@@ -215,7 +242,7 @@ _zupdate_check_brew() {
 ## Check apt (without sudo, so against the package lists of the last apt update)
 _zupdate_check_apt() {
     if (( ! ${+commands[apt]} )); then
-        (( update_all )) || printw "apt is not available."
+        printw "apt is not available."
         return 1
     fi
     printi "Checking apt packages..."
@@ -279,7 +306,7 @@ _zupdate_plugins() {
         if (( status != 0 )); then
             printe "One or more plugins failed to update."
             return 1
-        else
+        elif _zupdate_has_plugins; then
             prints "All plugins are up to date."
         fi
     else
@@ -291,7 +318,7 @@ _zupdate_plugins() {
 ## Update Homebrew
 _zupdate_brew() {
     if (( ! ${+commands[brew]} )); then
-        (( update_all )) || printw "Homebrew is not installed."
+        printw "Homebrew is not installed."
         return 1
     fi
 
@@ -320,7 +347,7 @@ _zupdate_brew() {
 ## Update apt
 _zupdate_apt() {
     if (( ! ${+commands[apt-get]} )); then
-        (( update_all )) || printw "apt-get is not available."
+        printw "apt-get is not available."
         return 1
     fi
 
@@ -433,19 +460,25 @@ _zupdate_python() {
 if (( ${+opts[check]} )); then
     local -i unconfirmed=0
     if (( update_all || update_config )); then
+        (( steps++ ))
         _zupdate_check_config || (( unconfirmed++ ))
     fi
     if (( update_all || update_default )); then
+        # Says nothing when there are no dotfiles
+        [[ -n ${DOTSDIR:-} && ! -e $DOTSDIR && ! -L $DOTSDIR ]] || (( steps++ ))
         _dots_check || (( unconfirmed++ ))
     fi
     if (( update_all || update_plugins )); then
+        (( steps++ ))
         _zupdate_check_plugins || (( unconfirmed++ ))
     fi
     if (( update_apt )); then
+        (( steps++ ))
         _zupdate_check_apt || (( unconfirmed++ ))
     fi
 
     if (( update_brew )); then
+        (( steps++ ))
         _zupdate_check_brew || (( unconfirmed++ ))
     fi
 
@@ -462,13 +495,15 @@ if (( ${+opts[check]} )); then
         done
         (( unconfirmed++ ))
     fi
-    print
-    if (( unconfirmed )); then
-        printw "Not everything is confirmed up to date: see above."
-        return 1
+    if (( steps > 1 )); then
+        print
+        if (( unconfirmed )); then
+            printw "Not everything is confirmed up to date: see above."
+        else
+            prints "Everything is up to date."
+        fi
     fi
-    prints "Everything is up to date."
-    return 0
+    return $(( unconfirmed > 0 ))
 fi
 
 ## Execute updates
@@ -517,7 +552,7 @@ if (( update_all && ! dots_failed && ${+functions[_apply_system_settings]} )); t
     _apply_system_settings
 fi
 
-## Summary: a single step has already said how it ended
+## Summary, as in the checks: a single step has already said how it ended
 if (( steps > 1 )); then
     print
     if (( errors )); then

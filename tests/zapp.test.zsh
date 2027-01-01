@@ -580,6 +580,7 @@ for cmd in list status verify; do
 done
 out=$(_za foo app)
 assert_eq "${out##*$'\n'}" "rc=2" "an unknown action"
+assert_ok _has "$out" "Use install, upgrade, remove, link"
 
 ## verify finds every mistake, with the name of the field
 out=$(_za verify)

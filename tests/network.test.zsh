@@ -142,6 +142,7 @@ assert_out "My Net" get_wifi_ssid
 assert_out $'22: sshd (7)\n8080: node (42)' get_open_ports
 _stub $net/mac/ipconfig 'echo "  SSID : <redacted>"'
 assert_fail get_wifi_ssid en0
+assert_eq "$(get_wifi_ssid en0 2>/dev/null)" "" "get_wifi_ssid: the hint is not the SSID"
 _stub $net/mac/route 'echo "route: writing to routing socket: not in table"'
 assert_fail get_active_interface
 assert_fail is_connected
@@ -238,6 +239,7 @@ assert_ok scan_ports host
 local -a open=(${(M)${(f)"$(scan_ports host)"}:#*OPEN*})
 assert_eq "${#open}:${(j: :)open}" "2:Port 22: OPEN Port 443: OPEN" "scan_ports"
 assert_fail scan_ports other
+assert_ok eval '[[ $(scan_ports other) == *"None of the common ports is open." ]]'
 
 ## HTTP and downloads
 _stub $net/linux/curl 'echo "curl $*" >> '$net/log'
@@ -268,6 +270,7 @@ _stub $net/none/resolvectl ''
 assert_ok eval '[[ $(flush_dns) == *"resolvectl flush-caches"* ]]'
 _stub $net/none/sudo 'exit 1'
 assert_fail flush_dns
+assert_ok eval '[[ $(flush_dns 2>&1) == *"Failed to flush"* ]]'
 path=($real_path)
 _SYSTEM_ROOT=""
 unfunction _stub

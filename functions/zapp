@@ -11,9 +11,9 @@ local -A _fn=(
 
             remove and unlink never remove or modify real files: only a verified
             symlink to your dotfiles is removed."
-    [version]="0.4.0"
+    [version]="0.4.1"
     [created]="2026-10-04"
-    [modified]="2026-12-29"
+    [modified]="2027-01-01"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="dasel"
@@ -75,7 +75,7 @@ case $action in
         fi
         ;;
     *)
-        printe "Unknown action: ${c}$action${x}. Use ${(j:, :)${_fn_commands%%\|*}}."
+        printe "Unknown action: ${c}$action${x}. Use ${(j:, :)${(@)_fn_commands%%\|*}}."
         return 2
         ;;
 esac
