@@ -135,10 +135,26 @@ _fn_complete_action() {
     esac
 }
 
-# Complete the names in _fn_commands
+# Complete the names in _fn_commands, followed by the options not used yet
 _fn_complete_commands() {
-    local -a commands_list=("${(@)def_commands/|/:}")
-    _describe -t commands command commands_list
+    local -a commands_list=("${(@)def_commands/|/:}") options_list=() fld
+    local -a used=("${(@)words[2,CURRENT-1]}")
+    local spec
+    local -i ret=1
+    _describe -t commands command commands_list && ret=0
+
+    # After "-" the options come from _arguments, and after "--" there are none
+    [[ $PREFIX != -* ]] && (( ! ${used[(I)--]} )) || return ret
+    for spec in "${(@)def_opts}"; do
+        fld=("${(@s:|:)spec}")
+        (( ${used[(I)--${fld[1]}(|=*)]} )) && continue
+        # Short options may be joined, as in -tq
+        [[ -n ${fld[2]} ]] && (( ${used[(I)-(|[^-]*)${fld[2]}*]} )) && continue
+        options_list+=("--${fld[1]}:${fld[3]}")
+    done
+    # Not the tag "options": zsh offers it only after "-" (style prefix-needed)
+    _describe -t command-options option options_list && ret=0
+    return ret
 }
 
 # Complete the lines printed by a function

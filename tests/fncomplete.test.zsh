@@ -75,7 +75,12 @@ zpty -w tab "source ${(q)tab_dir}/setup"
 assert_ok _tab_wait ready
 
 ## Commands of zconfig
-assert_out "fetch list pull push push-force reset status sync" _tab "zgit "
+# The options are listed with the commands, except the used ones
+assert_out "--files --help --no-fetch --version fetch list pull push push-force reset status sync" _tab "zgit "
+assert_out "--files --help --version fetch list pull push push-force reset status sync" _tab "zgit --no-fetch "
+assert_out "--apt --brew --help --version install link list remove show status unlink upgrade verify" _tab "zapp -tq "
+assert_out "fetch list pull push push-force reset status sync" _tab "zgit -- "
+assert_out "fetch" _tab "zgit f"
 assert_out "--files --help --no-fetch --version" _tab "zgit --"
 assert_out "--files --help --no-fetch --version" _tab "zgit status --"
 assert_out "--port" _tab "sslinfo --po"
