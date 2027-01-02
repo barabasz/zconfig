@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Measure zsh startup performance across different shell modes"
     [desc]="Performs measurement runs (alternating forward/reverse order) to minimize
             cache effects, then displays the average, min, and max time for each mode."
-    [version]="0.7.6"
+    [version]="0.7.7"
     [created]="2025"
-    [modified]="2026-12-28"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Modes tested:
@@ -28,7 +28,7 @@ local -a _fn_opts=(
 local -a _fn_examples=(
     "zspeed|Run with 4 cycles (default)"
     "zspeed -c 8|Run with 8 cycles for higher precision"
-    "zspeed -i|Show extended info with files sourced"
+    "zspeed -e|Show extended info with files sourced"
 )
 
 local -A opts=() args=()

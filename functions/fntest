@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Test function demonstrating fn.zsh library"
     [desc]="fntest function. This function is intended to showcase how to use the
             fn.zsh library for parsing command-line options and arguments in Zsh scripts."
-    [version]="0.2.1"
+    [version]="0.2.2"
     [created]="2025"
-    [modified]="2026-12-28"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="This is a test function and does not perform any real operations.
@@ -66,7 +66,7 @@ fi
 
 printc "Arguments:" $y
 print "  Number of possible arguments: $y${#_fn_args}$x"
-print "  Number of required arguments: $y$(_fn_count_required_args)$x"
+print "  Number of required arguments: $y${#_fn_args:#*\|*\|o*}$x"
 print "  Number of used arguments: $y${#args}$x"
 
 if (( #args )); then

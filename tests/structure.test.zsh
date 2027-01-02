@@ -95,6 +95,14 @@ for file in $REPO_DIR/functions/^*.zwc(N.); do
 done
 assert_eq "${wrong_dates[*]}" "" "commands modified before they were created"
 
+## Commands declare what _fn_init reads and fills: zsh can't tell whose variables they are
+local -a undeclared_fn=()
+for file in $REPO_DIR/functions/^*.zwc(N.) $REPO_DIR/templates/user/function; do
+    lines=("${(@f)$(<$file)}")
+    [[ -n ${(M)lines:#local -A _fn=*} && -n ${(M)lines:#local -A opts=\(\) args=\(\)*} ]] || undeclared_fn+=(${file:t})
+done
+assert_eq "${undeclared_fn[*]}" "" "commands without local _fn, opts and args"
+
 ## No function is defined in two lib files
 assert_eq "${(j: :)${(@)all_names:#_*}}" "${(j: :)${(@u)${(@)all_names:#_*}}}" "duplicate function names"
 

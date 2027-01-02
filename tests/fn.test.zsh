@@ -148,6 +148,195 @@ assert_eq "${"$(fndates "" 2026-01-01 | grep ©)"#*© }" "2026 Me" "footer years
 assert_eq "${"$(fndates | grep ©)"#*© }" "Me" "footer years: no dates"
 unfunction fndates
 
+## fn.zsh: syntax of options (docs/FN.md#option-syntax)
+fnopt() {
+    local -A _fn=([info]="test" [version]="1.0.0")
+    local -a _fn_args=("a|A|o" "b|B|o")
+    local -a _fn_opts=("num|n|Number|n|integer" "text|t|Text|txt" "textual|x|Longer name|txt" "flag|f|Flag" "six|6|Digit")
+    local -A opts=() args=()
+    _fn_init "$@" || return $REPLY
+    local key out=""
+    for key in ${(ok)opts}; do out+="$key=${opts[$key]} "; done
+    print -r -- "$out| ${args[a]-} ${args[b]-}"
+}
+# The value is the whole next word, or what follows the letter or "="
+assert_out "text=-fn |  " fnopt --text -fn
+assert_out "text=-fn |  " fnopt -t -fn
+assert_out "text=-fn |  " fnopt --text=-fn
+assert_out "text=--foo=bar |  " fnopt --text --foo=bar
+assert_out "text=--foo=bar |  " fnopt --text=--foo=bar
+assert_out "text=--help |  " fnopt --text=--help
+assert_out "text= |  " fnopt --text=
+assert_out "text= |  " fnopt --text ""
+assert_out "num=5 |  " fnopt -n5
+assert_out "num=5 |  " fnopt -n=5
+assert_out "num=-5 |  " fnopt -n -5
+assert_out "flag= num=5 six= |  " fnopt -f6n5
+assert_out "flag= | a b" fnopt a -f b
+assert_out "| -5 -.5" fnopt -5 -.5
+assert_out "six= |  " fnopt -6
+assert_out 'text=a\nb | c\td ' fnopt --text 'a\nb' 'c\td'
+# A flag takes no value
+assert_rc 2 fnopt --flag=false
+assert_rc 2 fnopt --flag=
+assert_rc 2 fnopt -f=1
+assert_rc 2 fnopt --help=bad
+assert_ok eval '[[ $(fnopt --flag=no 2>&1) == *"Option --flag takes no value."* ]]'
+# Names are never shortened or extended
+assert_rc 2 fnopt --num5
+assert_rc 2 fnopt --number 5
+assert_rc 2 fnopt --fla
+assert_out "textual=y |  " fnopt --textual y
+assert_ok eval '[[ $(fnopt --number 5 2>&1) == *"Unknown option: --number"* ]]'
+# A missing value
+assert_rc 2 fnopt --num
+assert_rc 2 fnopt -fn
+assert_ok eval '[[ $(fnopt -n 2>&1) == *"Option -n requires a value."* ]]'
+# A single dash is an argument, and options after it still work
+assert_out "flag= num=5 | - " fnopt - -f --num 5
+# The last one wins, in both forms
+assert_out "num=7 |  " fnopt -n 2 --num 7
+assert_out "num=2 |  " fnopt --num 7 -n 2
+assert_out "num=3 |  " fnopt -n 2 -n 3
+# Help and version come first, also in the place of a value and in a group
+assert_eq "$(ZDOTDIR= fnopt --text -v)" "fnopt 1.0.0" "-v in the place of a value"
+assert_ok eval '[[ $(fnopt -n -h) == *Options:* ]]'
+assert_ok eval '[[ $(fnopt -fh) == *Options:* ]]'
+# Errors go to stderr, help to stdout
+assert_eq "$(fnopt --nope 2>/dev/null)" "" "nothing on stdout on an error"
+assert_eq "$(fnopt --help 2>&1 >/dev/null)" "" "nothing on stderr with help"
+
+## fn.zsh: options of the user's shell do not change the parser
+local opt_name
+for opt_name in sh_word_split glob_subst err_return no_unset ksh_arrays; do
+    assert_eq "$(setopt $opt_name; fnopt -n 5 'a  b' >/dev/null 2>&1; print -r -- $status)" 0 "fn with $opt_name"
+done
+assert_eq "$(match=(mine) reply=(mine); fnopt -n 5 >/dev/null; print -r -- $match $reply)" "mine mine" "_fn_init keeps match and reply"
+unfunction fnopt
+
+## fn.zsh: letters of help and version give way to those of the command
+fnletters() {
+    local -A _fn=([info]="test" [version]="1.0.0")
+    local -a _fn_opts=("$@")
+    local -A opts=() args=()
+    _fn_init || return $REPLY
+    local -a added=(${(M)_fn_opts:#(help|version)\|*})
+    print -r -- ${added%\|*}
+}
+assert_out "help|h version|v" fnletters "xx|x|X"
+assert_out "help|h version|V" fnletters "verbose|v|V"
+assert_out "help|H version|" fnletters "verbose|v|V" "view|V|V" "host|h|H"
+unfunction fnletters
+
+## fn.zsh: wrong definitions return 3, also with --help
+fndef() {
+    local -A _fn=([info]="test")
+    local -a _fn_args=(${(P)1}) _fn_opts=(${(P)2}) _fn_commands=(${(P)3})
+    local -A opts=() args=()
+    shift 3
+    _fn_init "$@" || return $REPLY
+}
+local -a none=() def
+local spec
+for spec in "a|A|o a2|B" "a|A|o a2|B|r" "a|A a|B" "a|A|x" "a|A|r|nosuch" "1a|A" "a|A|r|string|x" \
+            "a|A|r|date[;]" "a|A|r|integer[.;]"; do
+    def=(${=spec})
+    assert_rc 3 fndef def none none x
+    assert_rc 3 fndef def none none --help
+done
+for spec in "a|a|A b|a|B" "a|a|A a|b|B" "a|ab|A" "a|a|A||integer" "a_b|a|A" "a|a|A|n|nosuch"; do
+    def=(${=spec})
+    assert_rc 3 fndef none def none --help
+done
+for spec in "go|A go|B" "|A" "-go|A" "g=o|A" "go|A|B"; do
+    def=(${=spec})
+    assert_rc 3 fndef none none def --help
+done
+def=("push-force|A" "" "pull|B")
+assert_rc 0 fndef none none def
+# An empty specification does not count as an argument
+def=("a|A|o" "")
+assert_rc 2 fndef def none none x y
+unfunction fndef
+
+# Without its own _fn, a command must not use that of its caller
+fnouter() {
+    local -A _fn=([info]="outer") opts=() args=()
+    _fn_init || return $REPLY
+    fninner
+}
+fninner() { local -A opts=() args=(); _fn_init || return $REPLY }
+assert_rc 3 fnouter
+fnnone() { local -A _fn=([info]="test"); _fn_init || return $REPLY }
+assert_rc 3 fnnone
+assert_eq "${+opts}${+args}" 00 "_fn_init creates no global opts and args"
+# A definition mentioned in a description is not a definition
+fnouter() { local -a _fn_opts=("secret|s|Leak"); fninner "$@" }
+fninner() {
+    local -A _fn=([info]="inner" [desc]="Use _fn_opts=(...) and
+        _fn_args=(...)") opts=() args=()
+    _fn_init "$@" || return $REPLY
+    _fn_usage
+}
+assert_rc 2 fnouter -s
+assert_eq "${(M)$(fnouter):#*(secret|Leak)*}" "" "a description does not declare an array"
+unfunction fnouter fninner fnnone
+
+## fn.zsh: a missing bound is no bound, and a range must contain a value
+assert_ok _fn_validate_type -5 "integer(;10]"
+assert_ok _fn_validate_type 10 "integer(;10]"
+assert_fail _fn_validate_type 11 "integer(;10]"
+assert_fail _fn_validate_type 0 "integer(0;10]"
+assert_ok _fn_validate_type 1 "integer(0;10]"
+assert_fail _fn_validate_type 99999999999999999999 "integer[1;10]"
+assert_eq "$(_fn_validate_type 99999999999999999999 'integer[1;10]' 2>&1)" "" "a long number gives no warning"
+assert_fail _fn_validate_type "" "string(0;100]"
+_fn_type_error_msg n 11 "integer(;10]"
+assert_eq "$REPLY" "Invalid value for argument <n>: '11' is not integer number ≤ 10." "message without a lower bound"
+for spec in "integer[3;3]" "integer(;10]" "float(0;]" "float(0;1)" "float[-.5;1.]" "string[1;)" "string[0;0]" \
+            "url[http,https]" url ipv4 ""; do
+    assert_ok _fn_validate_type_name "$spec"
+done
+for spec in "integer[.;]" "integer[-;]" "integer[1.5;3]" "integer(3;3)" "integer(3;4)" "integer[5;1]" "float(1;1]" \
+            "string[1.2;1.4]" "string[-1;2]" "string(;0)" "date[;]" "ipv4[1;2]" "url[" "url[a;b]" "integer[1,10]"; do
+    assert_fail _fn_validate_type_name "$spec"
+    assert_eq "$(_fn_validate_type_name "$spec" 2>&1)" "" "no shell error for $spec"
+done
+# A custom type can begin with "url"
+_FN_TYPES[urlpath]='^/.*$'
+assert_ok _fn_validate_type_name urlpath
+assert_ok _fn_validate_type /x urlpath
+assert_fail _fn_validate_type x urlpath
+unset "_FN_TYPES[urlpath]"
+
+## Definitions and examples of all commands are accepted by fn.zsh
+# Only the part up to _fn_init runs, so an example is checked and not executed;
+# those with pipes, redirections or substitutions are skipped
+local fn_cmd fn_line fn_head
+local -a fn_words wrong_defs=() wrong_examples=()
+local -i fn_checked=0
+local -a fn_cmds=($REPO_DIR/functions/*(N.:t))
+for fn_cmd in ${fn_cmds:#*.zwc}; do
+    fn_head=${"$(cat $REPO_DIR/functions/$fn_cmd)"%%_fn_init *}
+    functions[_fn_examples_of]="$fn_head print -rl -- \$_fn_examples"
+    # Without the required commands, which need not be installed here
+    functions[$fn_cmd]="$fn_head _fn[required]=''; _fn_init \"\$@\" || return \$REPLY"
+    # An empty ZDOTDIR: help without git
+    ZDOTDIR= $fn_cmd --help >/dev/null 2>&1 || wrong_defs+=($fn_cmd)
+    for fn_line in ${(f)"$(_fn_examples_of)"}; do
+        fn_line=${fn_line%\|*}
+        [[ $fn_line == $fn_cmd(| *) && $fn_line != *[\|\>\<\&\;\$\`]* ]] || continue
+        fn_words=("${(@Q)${(z)fn_line}}")
+        (( fn_checked++ ))
+        ZDOTDIR= $fn_words >/dev/null 2>&1 || wrong_examples+=("$fn_line")
+    done
+    unfunction $fn_cmd
+done
+unfunction _fn_examples_of
+assert_eq "${wrong_defs[*]}" "" "commands with wrong definitions"
+assert_eq "${(F)wrong_examples}" "" "examples with wrong syntax"
+assert_eq "$(( fn_checked > 60 ))" 1 "examples checked ($fn_checked)"
+
 ## fntest: its own examples work
 fpath=($REPO_DIR/functions $fpath)
 autoload -Uz fntest

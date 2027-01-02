@@ -11,7 +11,7 @@ The `fn.zsh` library provides a declarative way to define function metadata, arg
 
 ## Quick Start
 
-For brevity, this Quick Start example defines only the `_fn_args` array that it actually uses; in production functions, it is recommended to declare unused arrays too (see [Best Practices](#best-practices)). The local associative array `_fn` must always be declared (otherwise `_fn_init` reports a definition error and returns 3), and the local associative arrays `opts=()` and `args=()` must always be defined because `_fn_init` populates them with the parsed options and positional arguments. The `-h/--help` and `-v/--version` options are added automatically from the function metadata; their output goes to stdout, so `fn --help | less` works.
+For brevity, this Quick Start example defines only the `_fn_args` array that it actually uses; the other arrays are then empty. The local associative arrays `_fn`, `opts` and `args` must always be declared (otherwise `_fn_init` reports a definition error and returns 3): `_fn_init` fills the last two with the parsed options and positional arguments. The `-h/--help` and `-v/--version` options are added automatically from the function metadata; their output goes to stdout, so `fn --help | less` works.
 
 
 ```zsh
@@ -101,7 +101,7 @@ name|description|required_marker|type
 
 ### Rules
 
-- Required arguments must come before optional arguments
+- Required arguments must come before optional arguments; the opposite order is a definition error
 - Arguments are matched by position
 - Access values via `${args[name]}`
 
@@ -155,6 +155,25 @@ if (( ${+opts[force]} )); then
 fi
 ```
 
+### Option Syntax
+
+For an option with a value (`num|n|Number|n|integer`) and a flag (`force|f|Force`):
+
+| Input | Result |
+|-------|--------|
+| `--num 5`, `--num=5`, `-n 5`, `-n5`, `-n=5` | The value `5` |
+| `-fn5` | The flag and the value: short options can be grouped, and the first one with a value takes the rest of the word |
+| `--num -5`, `--text -fn`, `--text --foo=bar` | The whole next word is the value, also when it looks like an option |
+| `--text=`, `--text ""` | An empty value; valid only for `string` |
+| `-n 2 --num 7` | `7`: the last one wins, in either form |
+| `--force=no`, `-f=1` | Error: a flag takes no value |
+| `--num5`, `--nu 5` | Error: a long name is never shortened, and its value needs a space or `=` |
+| `--num`, `--num -- 5` | Error: the value is missing |
+| `-` | A positional argument, usually stdin; options can follow it |
+| `-5`, `-.5` | Positional arguments, unless the digit is a short option (as in `myip -6`) |
+
+`--help` and `--version` (and their short forms), as separate words before `--`, win over everything else, also in the place of a value: `--text --help` shows the help, while `--text=--help` passes the text.
+
 ### The `--` Separator
 
 Everything after the first `--` is a positional argument, exactly as given: options, `--help`, empty strings, and also another `--`.
@@ -162,8 +181,6 @@ Everything after the first `--` is a positional argument, exactly as given: opti
 ```zsh
 ftype -- --help      # the argument "--help", not the help
 ```
-
-An option that needs a value cannot take it from behind the separator: `myfunc --cycles -- 5` is a usage error.
 
 ## Examples (_fn_examples)
 
@@ -192,7 +209,7 @@ local -a _fn_commands=(
 )
 ```
 
-Format: `command_name|description`
+Format: `command_name|description`. A name consists of letters, digits, `_`, `-`, `.` and `:`, begins with a letter, digit or `_`, and cannot repeat.
 
 Commands are displayed in help between the Arguments and Options sections. Useful when your function accepts a command/action as its first argument.
 
@@ -350,6 +367,8 @@ Use interval notation to constrain numeric values or string lengths:
 | `(;b]`     | Maximum only: `x <= b`         |
 | `(;b)`     | Maximum exclusive: `x < b`     |
 
+A missing bound means no limit on that side. The bounds of `integer` are integers, and those of `string` non-negative integers. A range that contains no value, such as `integer(3;4)`, and a range of any other type are definition errors.
+
 ### Examples
 
 ```zsh
@@ -392,6 +411,8 @@ local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 ```
 
+It checks, in this order: the definitions, help and version, the options, the number of arguments, the command, the types (all wrong values are reported together), and the [required commands](#required-commands). So a wrong definition is reported even with `--help`, while help, version and usage errors do not depend on installed programs. `opts` and `args` are filled only when everything is correct.
+
 ### Return Values
 
 | Code | Meaning |
@@ -401,13 +422,13 @@ _fn_init "$@" || return $REPLY
 | `2` | Usage or input validation error |
 | `3` | Function definition error |
 
-`_fn_init` may internally return a non-zero status to stop further execution after displaying help or version. Always use `_fn_init "$@" || return $REPLY` to propagate the intended final exit code.
+These are the values of `REPLY`. The status of `_fn_init` itself only says whether to continue: it is non-zero also after help or version, which end the command with 0. Always use `_fn_init "$@" || return $REPLY` to propagate the intended final exit code.
 
 ## Complete Examples
 
 ### Smallest functional example (recommended minimum)
 
-This function accepts no arguments and defines no custom options. The `--help` and `--version` options are added automatically from the function metadata. Even though no arguments, options, commands, or examples are defined, declaring the corresponding arrays explicitly keeps them local to the function and prevents values from other functions or the global scope from being reused accidentally.
+This function accepts no arguments and defines no custom options. The `--help` and `--version` options are added automatically from the function metadata. The empty arrays are optional: they only show that the command has no arguments, options, commands or examples.
 
 
 ```zsh
@@ -429,7 +450,7 @@ print "Hello, world!"
 
 ### Extended example with arguments, options, and examples
 
-For demonstration purposes, `gzip` is declared as a required command even though it is only used when the `--compress` option is enabled. The function accepts positional arguments rather than subcommands, but explicitly declaring an empty local `_fn_commands=()` array prevents command definitions from another function or the global scope from being reused accidentally.
+For demonstration purposes, `gzip` is declared as a required command even though it is only used when the `--compress` option is enabled.
 
 
 ```zsh
@@ -603,8 +624,8 @@ _FN_TYPE_DESC[uuid]="UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)"
 The library collects all validation errors and displays them together:
 
 ```
-Invalid value for option --cycles: 'abc' is not integer.
-Invalid value for argument <count>: '999' is not integer >= 1 and <= 100.
+Invalid value for option --cycles: 'abc' is not integer number.
+Invalid value for argument <count>: '999' is not integer number ≥ 1 and ≤ 100.
 Usage: myfunc [options] <source> [destination]
 For more information use `myfunc --help`
 ```
@@ -617,5 +638,4 @@ For more information use `myfunc --help`
 4. **Add examples** - helps users understand common usage patterns
 5. **Use `[notes]`** - for important caveats or additional information
 6. **Check flag presence with `${+opts[flag]}`** - not `${opts[flag]}`
-7. **Always declare `_fn_args`, `_fn_opts`, `_fn_commands`, and `_fn_examples` locally** - define unused arrays as empty, for example `local -a _fn_opts=()`, so that the function shows its whole interface. `_fn_init` ignores an array that the function does not assign, even if a calling command or the global scope defines it
-
+7. **Declare the arrays in the command itself**, as `local -a _fn_opts=(...)` before `_fn_init`. An array that the command does not declare is empty: `_fn_init` ignores one that a calling command or the global scope defines

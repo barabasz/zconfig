@@ -345,3 +345,23 @@ assert_ok eval '[[ $out == *"Interactive Login"* ]]'
 
 rm -rf -- $box
 unfunction _mli
+
+## y2j: options after "-" work, and a flag with a value never overwrites a file
+autoload -Uz y2j
+local y2j_dir=$(mktemp -d)
+mkdir $y2j_dir/bin $y2j_dir/work
+print -l '#!/bin/sh' "echo ran >> $y2j_dir/log" 'echo "$*"' > $y2j_dir/bin/yq
+chmod +x $y2j_dir/bin/yq
+print old > $y2j_dir/work/out
+print 'a: 1' > $y2j_dir/work/false
+_y2j() { ( path=($y2j_dir/bin $path); cd $y2j_dir/work && y2j "$@" </dev/null 2>/dev/null ) }
+assert_out "-oj" _y2j - -c
+assert_out "-oj" _y2j - --compact
+assert_out "-oj" _y2j -c -
+assert_eq "${(j: :)${(f)"$(print -rl -- $y2j_dir/work/*(N:t))"}}" "false out" "y2j - -c creates no file"
+rm -f $y2j_dir/log
+assert_rc 2 _y2j --force=false out
+assert_eq "$(cat $y2j_dir/work/out)" old "y2j --force=false changes nothing"
+assert_fail test -e $y2j_dir/log
+unfunction _y2j
+rm -rf $y2j_dir
