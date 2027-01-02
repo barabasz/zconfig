@@ -363,7 +363,7 @@ for color_arg in --help --version --unknown extra; do
     assert_eq "${color_out//[^$'\e']/}" "" "no color codes outside a terminal: $color_arg"
 done
 zmodload zsh/zpty
-_contains() { [[ $1 == *"$2"* ]] }
+_fn_has() { [[ $1 == *"$2"* ]] }
 # Usage: _fn_on_tty <command>   Prints what it writes to a terminal
 _fn_on_tty() {
     local tty_out tty_part
@@ -372,11 +372,46 @@ _fn_on_tty() {
     zpty -d fntty
     print -r -- "$tty_out"
 }
-assert_ok _contains "$(_fn_on_tty 'fncolor --help')" $'\e[0;36mtext'
-assert_ok _contains "$(_fn_on_tty 'fncolor --unknown')" $'\e[0;31m!'
-assert_fail _contains "$(_fn_on_tty 'NO_COLOR=1 fncolor --help')" $'\e['
-assert_ok _contains "$(_fn_on_tty 'NO_COLOR= fncolor --help')" $'\e[0;36mtext'
+assert_ok _fn_has "$(_fn_on_tty 'fncolor --help')" $'\e[0;36mtext'
+assert_ok _fn_has "$(_fn_on_tty 'fncolor --unknown')" $'\e[0;31m!'
+assert_fail _fn_has "$(_fn_on_tty 'NO_COLOR=1 fncolor --help')" $'\e['
+assert_ok _fn_has "$(_fn_on_tty 'NO_COLOR= fncolor --help')" $'\e[0;36mtext'
 # The stream that is printed to decides
-assert_fail _contains "$(_fn_on_tty 'fncolor --help | cat')" $'\e['
-unfunction fncolor _fn_on_tty _contains
+assert_fail _fn_has "$(_fn_on_tty 'fncolor --help | cat')" $'\e['
+unfunction fncolor _fn_on_tty
 unset r g y c p x ICO_ERROR
+
+## fn.zsh: options that exclude each other
+fnconflict() {
+    local -A _fn=([info]="x" [version]="1.0.0")
+    local -a _fn_args=("file|File|r")
+    local -a _fn_opts=("json|j" "yaml|y" "csv" "out|o|Output|file" "quiet|q")
+    local -a _fn_conflicts=("json|yaml|csv" "quiet|out")
+    local -A opts=() args=()
+    _fn_init "$@" || return $REPLY
+    print -r -- ${(ok)opts}
+}
+assert_out "json quiet" fnconflict -jq x
+assert_out "json" fnconflict -j --json x
+assert_out "csv out" fnconflict --csv -o "" x
+assert_ok _fn_has "$(fnconflict --csv -j x 2>&1)" "Use only one of: --json, --csv"
+assert_rc 2 fnconflict -yj x
+assert_rc 2 fnconflict --out=f -q x
+# Before the number of arguments, and help wins
+assert_ok _fn_has "$(fnconflict -yj 2>&1)" "--json, --yaml"
+assert_rc 0 fnconflict -yj --help
+assert_ok _fn_has "$(fnconflict --help)" "Use only one of: --quiet, --out"
+local conflict_spec
+for conflict_spec in "json" "json|nope" "json|json" "json|" "-j|json"; do
+    functions[fnconflict_bad]=${functions[fnconflict]/json|yaml|csv/$conflict_spec}
+    assert_eq "$(fnconflict_bad --help >/dev/null 2>&1; print $status)" 3 "conflicts: $conflict_spec"
+done
+# The groups of a calling command do not count
+fnconflict_child() {
+    local -A _fn=([info]="x") opts=() args=()
+    local -a _fn_opts=("json|j" "yaml|y")
+    _fn_init "$@" || return $REPLY
+}
+fnconflict_parent() { local -a _fn_conflicts=("json|yaml"); fnconflict_child -j -y }
+assert_rc 0 fnconflict_parent
+unfunction _fn_has fnconflict fnconflict_bad fnconflict_child fnconflict_parent

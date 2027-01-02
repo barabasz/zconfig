@@ -98,7 +98,11 @@ assert_out "message" _tab "sslinfo -p "
 assert_out "notes.txt" _tab "tabuser -p no"
 assert_out "notes.txt" _tab "tabuser -fp no"
 # An option given in one form is not offered again in the other
-assert_out "--brew --help --quiet --test --version" _tab "zapp -a --"
+assert_out "--help --quiet --test --version" _tab "zapp -a --"
+# Nor one that cannot be used with it
+assert_out "--cafile --debug --file --help --port --resolve --timeout --version --warn" _tab "sslinfo -i --"
+assert_out "--help --no-reload --quiet --version" _tab "zsync -d "
+assert_out "--help --quiet --test --version install link list remove show status unlink upgrade verify" _tab "zapp -b "
 
 ## A command of the user with its own completions
 assert_out "alpha beta" _tab "tabuser "

@@ -25,6 +25,7 @@ This command already understands `--help`, `--version` and wrong input. `zconfig
 | `local -A _fn` | [Description of the command](#description-_fn) | Yes |
 | `local -a _fn_args` | [Arguments](#arguments-_fn_args) | No |
 | `local -a _fn_opts` | [Options](#options-_fn_opts) | No |
+| `local -a _fn_conflicts` | [Options that exclude each other](#options-that-exclude-each-other-_fn_conflicts) | No |
 | `local -a _fn_commands` | [Subcommands](#subcommands-_fn_commands) | No |
 | `local -a _fn_examples` | [Examples](#examples-_fn_examples) | No |
 | `local -A _fn_complete` | [Values offered by Tab](#completion) | No |
@@ -99,6 +100,16 @@ For an option with a value (`num|n|Number|n|integer`) and a flag (`force|f|Force
 | `-- --help` | Everything after the first `--` is an argument, exactly as given |
 
 `--help` and `--version` (and their short forms), as separate words before `--`, win over everything else, also in the place of a value: `--text --help` shows the help, while `--text=--help` passes the text.
+
+### Options That Exclude Each Other (_fn_conflicts)
+
+`long|long|...`, one entry per group:
+
+```zsh
+local -a _fn_conflicts=("json|yaml|csv")
+```
+
+At most one option of a group can be used, in the short or long form. `_fn_init` reports the others as an error, the help lists the group below the options, and Tab no longer offers them.
 
 ## Types
 
@@ -197,7 +208,7 @@ It only helps while typing: `_fn_init` does not check the value against it. To f
 
 ## Checks and Exit Codes
 
-`_fn_init` checks, in this order: the declarations, help and version, the options, the number of arguments, the subcommand, the types (all wrong values are reported together), and the required commands. So a wrong declaration is reported even with `--help`, and help works without the required commands. `opts` and `args` are filled only when everything is correct.
+`_fn_init` checks, in this order: the declarations, help and version, the options and their conflicts, the number of arguments, the subcommand, the types (all wrong values are reported together), and the required commands. So a wrong declaration is reported even with `--help`, and help works without the required commands. `opts` and `args` are filled only when everything is correct.
 
 | `$REPLY` | Meaning |
 |----------|---------|

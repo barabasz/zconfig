@@ -35,6 +35,10 @@ local -a _fn_opts=(
     "date|d|Add today's date"
 )
 
+## Options that cannot be used together: "long|long|..."
+
+# local -a _fn_conflicts=("json|yaml")
+
 ## Completion with Tab: [name of an argument or option]=what to offer
 # Without an entry the type decides, and for any text these are files. A list, a
 # function that prints one value per line, or a completion function (_files -g "*.txt")

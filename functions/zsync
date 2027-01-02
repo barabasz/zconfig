@@ -10,9 +10,9 @@ local -A _fn=(
             on top of the downloaded ones, and pushes. With ${p}-d${x}/${p}--download${x} it only
             downloads, and with ${p}-c${x}/${p}--check${x} it changes nothing.
             Changes of your zconfig settings are applied to the current shell."
-    [version]="0.1.2"
+    [version]="0.1.3"
     [created]="2026-12-30"
-    [modified]="2027-01-01"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="git"
@@ -31,6 +31,7 @@ local -a _fn_opts=(
     "no-reload|n|Do not reload your lib/ and functions/ in the current shell"
     "quiet|q|Quieter output (suppress verbose messages)"
 )
+local -a _fn_conflicts=("check|download")
 local -a _fn_commands=()
 
 local -a _fn_examples=(
@@ -41,11 +42,6 @@ local -a _fn_examples=(
 
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
-
-if (( ${+opts[check]} && ${+opts[download]} )); then
-    printe "--check changes nothing: use it without --download."
-    return 2
-fi
 
 # A shell started before an update that added these files
 if (( ! ${+functions[_autocheck_record]} )); then

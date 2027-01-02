@@ -65,7 +65,7 @@ _fn_read_definitions() {
 # Completion function of all commands built on fn.zsh
 _fn_completer() {
     # Set by _fn_init, when called from _fn_read_definitions
-    local -a def_args=() def_opts=() def_commands=()
+    local -a def_args=() def_opts=() def_conflicts=() def_commands=()
     local -A def_names=() def_complete=()
     if ! _fn_read_definitions $service; then
         _default
@@ -73,7 +73,7 @@ _fn_completer() {
     fi
 
     local spec text names action
-    local -a fld specs=()
+    local -a fld reply specs=()
     for spec in "${(@)def_opts}"; do
         fld=("${(@s:|:)spec}")
         # Special characters of _arguments
@@ -83,7 +83,9 @@ _fn_completer() {
         if [[ ${fld[1]} == (help|version) && -z ${fld[4]} ]]; then
             names="(- *)"
         else
-            names="(${fld[2]:+-${fld[2]} }--${fld[1]})"
+            # No longer offered after this option: itself and those in conflict
+            _fn_complete_excluded ${fld[1]}
+            names="($reply)"
         fi
         # The short form is known but not offered ("!"), or the list would have
         # every option twice
@@ -113,6 +115,21 @@ _fn_completer() {
     _arguments -s -S : "${(@)specs}"
 }
 
+# Names, short and long, of an option and of those that cannot be used with it
+# Usage: _fn_complete_excluded <long_name>
+# Sets: reply
+_fn_complete_excluded() {
+    local name group
+    local -a longs=($1)
+    for group in "${(@)def_conflicts}"; do
+        [[ "|$group|" != *"|$1|"* ]] || longs+=(${(s:|:)group})
+    done
+    reply=()
+    for name in ${(ok)def_names}; do
+        (( ! ${longs[(Ie)${def_names[$name]}]} )) || reply+=($name)
+    done
+}
+
 # Choose how to complete a value: as the command declares in _fn_complete, or by type
 # Usage: _fn_complete_action <name> <type>
 # Sets: REPLY (an action of _arguments)
@@ -137,7 +154,7 @@ _fn_complete_action() {
 
 # Complete the names in _fn_commands, followed by the options not used yet
 _fn_complete_commands() {
-    local -a commands_list=("${(@)def_commands/|/:}") options_list=() fld
+    local -a commands_list=("${(@)def_commands/|/:}") options_list=() excluded=() fld reply
     local -a used=("${(@)words[2,CURRENT-1]}")
     local spec
     local -i ret=1
@@ -147,10 +164,15 @@ _fn_complete_commands() {
     [[ $PREFIX != -* ]] && (( ! ${used[(I)--]} )) || return ret
     for spec in "${(@)def_opts}"; do
         fld=("${(@s:|:)spec}")
-        (( ${used[(I)--${fld[1]}(|=*)]} )) && continue
         # Short options may be joined, as in -tq
-        [[ -n ${fld[2]} ]] && (( ${used[(I)-(|[^-]*)${fld[2]}*]} )) && continue
-        options_list+=("--${fld[1]}:${fld[3]}")
+        (( ${used[(I)--${fld[1]}(|=*)]} )) ||
+            { [[ -n ${fld[2]} ]] && (( ${used[(I)-(|[^-]*)${fld[2]}*]} )) } || continue
+        _fn_complete_excluded ${fld[1]}
+        excluded+=($reply)
+    done
+    for spec in "${(@)def_opts}"; do
+        fld=("${(@s:|:)spec}")
+        (( ${excluded[(Ie)--${fld[1]}]} )) || options_list+=("--${fld[1]}:${fld[3]}")
     done
     # Not the tag "options": zsh offers it only after "-" (style prefix-needed)
     _describe -t command-options option options_list && ret=0

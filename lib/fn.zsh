@@ -336,7 +336,7 @@ _fn_check_required() {
 _fn_find_own() {
     local name own="" body=""
     local -a words
-    for name in _fn_args _fn_opts _fn_commands _fn_examples; do
+    for name in _fn_args _fn_opts _fn_conflicts _fn_commands _fn_examples; do
         (( ${(P)+name} )) || continue
         # A local array can only be its own when nothing called the command:
         # the stack holds this function, _fn_init and the command
@@ -547,6 +547,33 @@ _fn_validate_opts() {
     return 0
 }
 
+# _fn_validate_conflicts - Validate _fn_conflicts definitions (internal, called by _fn_init)
+# Reads the local of _fn_init: opt_names
+# Returns: 0 if valid, 1 if errors found
+_fn_validate_conflicts() {
+    local -i idx=0
+    local spec error long
+    local -a group
+    for spec in "${(@)_fn_conflicts}"; do
+        (( idx++ ))
+        group=("${(@s:|:)spec}")
+        error=""
+        (( ${#group} > 1 )) || error="at least two options are required"
+        for long in "${(@)group}"; do
+            if (( ! ${+opt_names[--$long]} )); then
+                error="unknown option '$long' (use the long names of _fn_opts)"
+            elif (( ${group[(ie)$long]} != ${group[(Ie)$long]} )); then
+                error="duplicate option '$long'"
+            fi
+        done
+        if [[ -n $error ]]; then
+            _fn_def_error _fn_conflicts $idx "$error" "$spec"
+            return 1
+        fi
+    done
+    return 0
+}
+
 # _fn_validate_commands - Validate _fn_commands definitions (internal, called by _fn_init)
 # Returns: 0 if valid, 1 if errors found
 _fn_validate_commands() {
@@ -687,7 +714,7 @@ _fn_color_example() {
 }
 
 # _fn_usage - Generate and print full usage/help message
-# Reads: _fn, _fn_args, _fn_opts, _fn_commands, _fn_examples
+# Reads: _fn, _fn_args, _fn_opts, _fn_conflicts, _fn_commands, _fn_examples
 _fn_usage() {
     _fn_print _fn_usage_text
 }
@@ -699,6 +726,7 @@ _fn_usage_text() {
     local -a reply
     _fn_owns _fn_args || local -a _fn_args=()
     _fn_owns _fn_opts || local -a _fn_opts=(${(f)_fn[_opts]})
+    _fn_owns _fn_conflicts || local -a _fn_conflicts=()
     _fn_owns _fn_commands || local -a _fn_commands=()
     _fn_owns _fn_examples || local -a _fn_examples=()
     local name=${_fn[name]}
@@ -845,6 +873,9 @@ _fn_usage_text() {
             # Calculate padding (max_width - actual length)
             _opt_pad=$(( _max_width - ${#_opt_disp} ))
             printf "  %s%*s%s%s\n" "$_opt_disp_colored" "$_opt_pad" "" "$_opt_desc" "$_opt_meta"
+        done
+        for _opt_spec in "${(@)_fn_conflicts}"; do
+            print "  Use only one of: ${p}--${_opt_spec//|/${x}, ${p}--}${x}"
         done
     fi
 
@@ -993,14 +1024,14 @@ _fn_version_text() {
 #   local -A args=()
 #   _fn_init "$@" || return $REPLY
 #
-# Order: definitions, help and version, options, number of arguments, types,
-# required commands. The syntax of options is described in docs/FN.md.
+# Order: definitions, help and version, options and their conflicts, number of
+# arguments, types, required commands. The syntax of options is described in docs/FN.md.
 #
 # Return codes (via $REPLY when _fn_init returns non-zero):
 #   0 - clean exit (help/version was shown)
 #   1 - a required command is missing
 #   2 - user input error (invalid option, missing argument, wrong type)
-#   3 - definition error (invalid _fn, opts, args, _fn_args, _fn_opts or _fn_commands)
+#   3 - definition error (invalid _fn, opts, args, or one of the _fn_* arrays)
 #
 # Modifies caller's: opts (assoc array), args (assoc array)
 _fn_init() {
@@ -1032,10 +1063,12 @@ _fn_init() {
     _fn_find_own
     _fn_owns _fn_args || local -a _fn_args=()
     _fn_owns _fn_opts || local -a _fn_opts=()
+    _fn_owns _fn_conflicts || local -a _fn_conflicts=()
     _fn_owns _fn_commands || local -a _fn_commands=()
     _fn_owns _fn_examples || local -a _fn_examples=()
     # Empty specifications are skipped
-    _fn_args=($_fn_args) _fn_opts=($_fn_opts) _fn_commands=($_fn_commands)
+    _fn_args=($_fn_args) _fn_opts=($_fn_opts)
+    _fn_conflicts=($_fn_conflicts) _fn_commands=($_fn_commands)
 
     ## Definitions
 
@@ -1043,7 +1076,7 @@ _fn_init() {
     local -A opt_types=()       # long -> type, only for options with a value
     local -a arg_names=() arg_types=()
     local -i min_args=0
-    if ! { _fn_validate_args && _fn_validate_opts && _fn_validate_commands }; then
+    if ! { _fn_validate_args && _fn_validate_opts && _fn_validate_conflicts && _fn_validate_commands }; then
         REPLY=3; return 3
     fi
 
@@ -1071,7 +1104,8 @@ _fn_init() {
 
     # Tab completion only reads the definitions (lib/fncomplete.zsh)
     if (( ${+_fn_describe} )); then
-        def_args=($_fn_args) def_opts=($_fn_opts) def_commands=($_fn_commands)
+        def_args=($_fn_args) def_opts=($_fn_opts)
+        def_conflicts=($_fn_conflicts) def_commands=($_fn_commands)
         def_names=("${(@kv)opt_names}")
         [[ ${(t)_fn_complete} != association* ]] || def_complete=("${(@kv)_fn_complete}")
         return 1
@@ -1157,6 +1191,15 @@ _fn_init() {
         else
             positional+=("$arg")
         fi
+    done
+
+    local -a given=(${(k)parsed_opts})
+    for arg in "${(@)_fn_conflicts}"; do
+        # The options of the group that were given, in its order
+        declared=(${${(s:|:)arg}:*given})
+        (( ${#declared} > 1 )) || continue
+        _fn_input_error "Use only one of: --${(j:, --:)declared}"
+        return 2
     done
 
     ## Number of arguments

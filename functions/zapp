@@ -11,7 +11,7 @@ local -A _fn=(
 
             remove and unlink never remove or modify real files: only a verified
             symlink to your dotfiles is removed."
-    [version]="0.4.2"
+    [version]="0.4.3"
     [created]="2026-10-04"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -32,6 +32,8 @@ local -a _fn_opts=(
     "brew|b|Force Homebrew for system package operations"
     "apt|a|Force apt for system package operations"
 )
+
+local -a _fn_conflicts=("brew|apt")
 
 local -a _fn_commands=(
     "install|Install the application and apply its recipe"
@@ -82,10 +84,6 @@ case $action in
         ;;
 esac
 
-if (( ${+opts[brew]} && ${+opts[apt]} )); then
-    printe "Cannot use both ${c}--brew${x} and ${c}--apt${x} at the same time."
-    return 2
-fi
 (( ${+opts[brew]} )) && force_method=brew
 (( ${+opts[apt]} )) && force_method=apt
 
