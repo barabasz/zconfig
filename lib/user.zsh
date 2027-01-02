@@ -295,13 +295,19 @@ get_user_status() {
 ## Creation
 
 # Create a user file from its template in templates/user/
+# A command has two templates: the minimal one, and with "full" one that shows all of fn.zsh
 # Never overwrites a file. Missing directories are created inside $ZCONFDIR, which
 # can be a symlink, e.g. to a dotfiles repository; a broken symlink is an error.
-# Usage: create_user_file <kind> [<name>]
+# Usage: create_user_file <kind> [<name>] [full]
 # Example: create_user_file function hello -> ~/.config/zconfig/functions/hello
 # Output: the path; also sets REPLY
 # Returns: 0 created, 1 it exists already, 2 invalid usage or error
 create_user_file() {
+    local full=""
+    if (( ARGC == 3 )) && [[ $1 == function && $3 == full ]]; then
+        full=-full
+        shift -p
+    fi
     get_user_file "$@" >/dev/null || return 2
     local file=$REPLY template name
     if [[ -L $file && ! -e $file ]]; then
@@ -314,7 +320,7 @@ create_user_file() {
         return 1
     fi
     case $1 in
-        function) template=function name=${file:t} ;;
+        function) template=function$full name=${file:t} ;;
         app|lib)  template=$1.zsh name=${file:t:r} ;;
         recipe)   template=recipe.kdl name=${file:t:r} ;;
         *)        template=${file:t} ;;

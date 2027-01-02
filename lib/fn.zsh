@@ -583,11 +583,10 @@ _fn_has_help() {
     return 1
 }
 
-# _fn_usage_line - Build usage line string
-# Returns usage line via stdout
+# _fn_usage_line - Print how to call the command: its name, options and arguments
 _fn_usage_line() {
     local name=${_fn[name]}
-    local usage="${y}Usage: ${g}${name}${x}"
+    local usage="${g}${name}${x}"
 
     _fn_has_opts && usage+=" ${p}[options]${x}"
 
@@ -615,6 +614,7 @@ _fn_usage_short() {
 
     # Show usage line if we have any args or opts defined
     if _fn_has_opts || _fn_has_args; then
+        print -n "${y}Usage:${x} "
         _fn_usage_line
     fi
 
@@ -677,7 +677,8 @@ _fn_usage() {
         print "$g$name$x - ${_fn[info]}"
     fi
 
-    # Usage line
+    _fn_section "Usage"
+    print -n "  "
     _fn_usage_line
 
     # Long description

@@ -6,15 +6,7 @@
 
 local -A _fn=(
     [info]="One-line description"
-    [version]="0.1.0"
-    [created]="@DATE@"
 )
-
-local -a _fn_args=()     # No arguments defined
-local -a _fn_opts=()     # No options defined
-local -a _fn_commands=() # No commands defined
-local -a _fn_examples=() # No examples defined
-
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 

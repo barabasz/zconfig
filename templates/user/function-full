@@ -1,0 +1,64 @@
+# @NAME@: one-line description
+# Your own command, autoloaded from $ZCONFDIR/functions: write the body only,
+# with no function declaration. This template shows everything fn.zsh can do:
+# keep what you need and delete the rest. All of it is described in: zdoc fn
+# See: zdoc user, or https://github.com/barabasz/zconfig/blob/main/docs/USER.md#extensions
+
+## Description, shown by --help and --version; only what you set is shown
+
+local -A _fn=(
+    [info]="One-line description"
+    [desc]="Longer description.
+            It can have several lines."
+    [version]="0.1.0"
+    [author]="Your Name"
+    [created]="@DATE@"
+    [modified]="@DATE@"
+    [license]="MIT"
+    [required]="date"
+    [notes]="Shown at the end of the help."
+)
+
+## Arguments: "name|description|r or o|type" (r: required, the default; o: optional)
+# Types: string, char, digit, integer, float, bool, date, time, datetime, ipv4,
+# ipv6, email, domain, url. With limits: integer[1;10], float(0;1), string[1;20],
+# url[http,https]
+
+local -a _fn_args=(
+    "name|Who to greet|o|string[1;50]"
+)
+
+## Options: "long|short|description|value name|type" (no value name: a flag)
+
+local -a _fn_opts=(
+    "count|n|How many times (default: 1)|number|integer[1;10]"
+    "date|d|Add today's date"
+)
+
+## Subcommands: "name|description", for an argument called "command"
+# As its only argument, and required, it is checked before your code runs:
+# local -a _fn_args=("command|What to do|r")
+# local -a _fn_commands=(
+#     "start|Start something"
+#     "stop|Stop something"
+# )
+
+## Examples: "command|description"
+
+local -a _fn_examples=(
+    "@NAME@|Greet the world"
+    "@NAME@ -n 3 Anna|Greet Anna three times"
+)
+
+## From here on, opts and args hold checked values
+
+local -A opts=() args=()
+_fn_init "$@" || return $REPLY
+
+local name=${args[name]:-world} greeting
+greeting="Hello $name from @NAME@"
+(( ${+opts[date]} )) && greeting+=", $(date +%Y-%m-%d)"
+
+repeat ${opts[count]:-1}; do
+    print -r -- $greeting
+done

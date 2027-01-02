@@ -12,9 +12,9 @@ local -A _fn=(
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The state of the whole installation is shown by ${g}zinfo${x}.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="2.3.2"
+    [version]="2.4.0"
     [created]="2025"
-    [modified]="2026-12-29"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -88,9 +88,30 @@ _zconfig_ask() {
     yesno "$1 $2"
 }
 
+# Ask whether to create a command, and from which template
+# Usage: _zconfig_ask_template <message>
+# Sets: REPLY to "full", or empty for the minimal template
+# Returns: 0 create (m, f, or y for minimal), 1 any other answer or no terminal
+_zconfig_ask_template() {
+    if [[ ! -t 0 ]]; then
+        printe "$1"
+        return 1
+    fi
+    local key=""
+    read -k 1 "key?${y}$1 Create it? [m]inimal, [f]ull or [N]o: ${x}"
+    [[ $key == $'\n' ]] || print
+    REPLY=""
+    case $key in
+        [mMyY]) ;;
+        [fF])   REPLY=full ;;
+        *)      return 1 ;;
+    esac
+}
+
 # Usage: _zconfig_edit <kind> [<name>]
 _zconfig_edit() {
-    local kind=$1 name file
+    local kind=$1 name file question
+    local -a full=()
     local -i created=0
     # 1. The name, so that nothing below sees one pointing outside $ZCONFDIR
     get_user_file "$@" >/dev/null || return 1
@@ -113,9 +134,15 @@ _zconfig_edit() {
         name=${file:t}
         [[ $kind == function ]] || name=${name:r}
         get_tilde_path ${file:h} >/dev/null
-        _zconfig_ask "${labels[$kind]} '$name' does not exist in $REPLY." "Create it?" || return 1
+        question="${labels[$kind]} '$name' does not exist in $REPLY."
+        if [[ $kind == function ]]; then
+            _zconfig_ask_template "$question" || return 1
+            full=($REPLY)
+        else
+            _zconfig_ask "$question" "Create it?" || return 1
+        fi
     fi
-    create_user_file "$@" >/dev/null
+    create_user_file "$@" $full >/dev/null
     case $status in
         0) created=1 ;;
         1) ;;

@@ -79,7 +79,7 @@ _zc_tty() {
         while zpty -rt zc chunk 2>/dev/null; do
             out+=$chunk
         done
-        if (( ! asked )) && [[ $out == *"[y/N]"* ]]; then
+        if (( ! asked )) && [[ $out == *("[y/N]"|"[N]o:")* ]]; then
             zpty -w -n zc $answer
             asked=1
         fi
@@ -154,10 +154,25 @@ assert_eq "$(cat $EDLOG)" "$file" "function opens the new file"
 assert_fail _has "$(cat $file)" "@NAME@"
 assert_fail _has "$(cat $file)" "@DATE@"
 local today=${(%):-%D{%Y-%m-%d}}
-assert_ok _has "$(cat $file)" "[created]=\"$today\"" "# hello: one-line"
+assert_ok _has "$(cat $file)" "# hello: one-line"
 assert_ok zsh -n $file
 assert_eq "$(fpath=($ZCONFDIR/functions $fpath); autoload -Uz hello; hello)" "Hello from hello" "function template runs"
 assert_eq "$(fpath=($ZCONFDIR/functions $fpath); autoload -Uz hello; hello --help 2>&1 | head -1)" "hello - One-line description" "function template has --help"
+# The full template: every field and array, and its own examples work
+out=$(_zc_tty f function full-one)
+assert_ok _has "$out" "rc=0"
+file=$ZCONFDIR/functions/full-one
+assert_fail _has "$(cat $file)" "@NAME@"
+assert_fail _has "$(cat $file)" "@DATE@"
+assert_ok _has "$(cat $file)" "[created]=\"$today\"" "_fn_args=(" "_fn_opts=(" "_fn_commands=(" "_fn_examples=("
+assert_ok zsh -n $file
+for line in "full-one:Hello world from full-one" "full-one -n 2 Anna:"$'Hello Anna from full-one\nHello Anna from full-one' \
+            "full-one -d:Hello world from full-one, $today"; do
+    assert_eq "$(fpath=($ZCONFDIR/functions $fpath); autoload -Uz full-one; ${=line%%:*})" "${line#*:}" "${line%%:*}"
+done
+assert_rc 2 eval '(fpath=($ZCONFDIR/functions $fpath); autoload -Uz full-one; full-one -n 99)'
+assert_rc 2 create_user_file lib tools full
+rm -f $file
 _zc_tty y app fzf.zsh >/dev/null
 assert_ok test -f $ZCONFDIR/apps/fzf.zsh
 assert_ok _has "$(cat $ZCONFDIR/apps/fzf.zsh)" $'\nis_installed fzf || return' "apps/fzf.zsh"
@@ -187,10 +202,18 @@ assert_ok _has "$out" "No files in ~/.config/zconfig/lib" "zconfig lib <name>"
 ## A name the user typed is created only after a question
 _zc_reset
 out=$(_zc_tty y function abc)
-assert_ok _has "$out" "Function 'abc' does not exist in ~/.config/zconfig/functions. Create it? [y/N]"
+assert_ok _has "$out" "Function 'abc' does not exist in ~/.config/zconfig/functions. Create it? [m]inimal, [f]ull or [N]o:"
 assert_ok _has "$out" "rc=0"
 assert_ok test -f $ZCONFDIR/functions/abc
 assert_eq "$(cat $EDLOG)" "$ZCONFDIR/functions/abc" "y: the new file is opened"
+# m is the same as y, and anything else creates nothing
+out=$(_zc_tty m function abm)
+assert_eq "$(cat $ZCONFDIR/functions/abm)" "${"$(cat $ZCONFDIR/functions/abc)"//abc/abm}" "m: the minimal template"
+for name in n x $'\n'; do
+    out=$(_zc_tty "$name" function abq)
+    assert_ok _has "$out" "rc=1"
+    assert_fail test -e $ZCONFDIR/functions/abq
+done
 : > $EDLOG
 out=$(_zc_tty n app abc)
 assert_ok _has "$out" "App 'abc' does not exist in ~/.config/zconfig/apps. Create it?" "rc=1"
@@ -203,7 +226,7 @@ out=$(_zc lib abc)
 assert_ok _has "$out" "Library 'abc' does not exist in ~/.config/zconfig/lib."$'\n'"rc=1"
 out=$(_zc function abd)
 assert_ok _has "$out" "Function 'abd' does not exist" "rc=1"
-assert_fail _has "$out" "[y/N]"
+assert_fail _has "$out" "Create it?"
 assert_fail test -e $ZCONFDIR/functions/abd
 assert_eq "$(cat $EDLOG)" "" "without a terminal: no editor"
 # An existing file opens at once, on a terminal or not
@@ -211,7 +234,7 @@ out=$(_zc function abc)
 assert_ok _has "$out" "rc=0"
 out=$(_zc_tty n function abc)
 assert_ok _has "$out" "rc=0"
-assert_fail _has "$out" "[y/N]"
+assert_fail _has "$out" "Create it?"
 assert_eq "$(cat $EDLOG)" "$ZCONFDIR/functions/abc"$'\n'"$ZCONFDIR/functions/abc" "an existing file opens without a question"
 # Fixed names and init create files without a question
 out=$(_zc_tty n rc)

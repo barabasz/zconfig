@@ -97,7 +97,7 @@ assert_eq "${wrong_dates[*]}" "" "commands modified before they were created"
 
 ## Commands declare what _fn_init reads and fills: zsh can't tell whose variables they are
 local -a undeclared_fn=()
-for file in $REPO_DIR/functions/^*.zwc(N.) $REPO_DIR/templates/user/function; do
+for file in $REPO_DIR/functions/^*.zwc(N.) $REPO_DIR/templates/user/function*(N.); do
     lines=("${(@f)$(<$file)}")
     [[ -n ${(M)lines:#local -A _fn=*} && -n ${(M)lines:#local -A opts=\(\) args=\(\)*} ]] || undeclared_fn+=(${file:t})
 done
@@ -146,7 +146,7 @@ done
 assert_eq "${no_doc_link[*]}" "" "templates without a link to docs/USER.md"
 local -a templates=($REPO_DIR/templates/user/*(N.:t))
 assert_eq "${(oj: :)templates}" \
-    "app.zsh function lib.zsh recipe.kdl zconfig.zsh zlogin.zsh zlogout.zsh zshenv.zsh zshrc.zsh" "templates of user files"
+    "app.zsh function function-full lib.zsh recipe.kdl zconfig.zsh zlogin.zsh zlogout.zsh zshenv.zsh zshrc.zsh" "templates of user files"
 
 ## Only README.md and CLAUDE.md live in the root; all other docs are in docs/
 local -a root_docs=($REPO_DIR/*.md(N.:t))

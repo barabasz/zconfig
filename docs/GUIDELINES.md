@@ -38,7 +38,7 @@ See also:
 | `plugins/*.zsh` | By the plugin loader | No | `#!/bin/zsh` | Plugin wrappers (sourced) |
 | `functions/*` | No | Yes | License header | Commands (autoloaded) |
 | `tests/*.test.zsh` | No | No | License header | Test files |
-| `templates/user/*` | No | Only `function` | A comment | Templates of the user's files, copied by `zconfig` (never loaded) |
+| `templates/user/*` | No | Only `function` and `function-full` | A comment | Templates of the user's files, copied by `zconfig` (never loaded) |
 
 Files in `functions/` are autoloaded, not sourced, so they must not use file tracking. For the tracking system, see [ZFILES.md](ZFILES.md).
 
