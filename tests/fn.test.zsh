@@ -442,3 +442,14 @@ fncommand_bad() {
 }
 assert_eq "$(fncommand_bad --help >/dev/null 2>&1; print $status)" 3 "type command is for arguments"
 unfunction fncommand fncommand_bad
+
+## fn types: the day of a date has to exist
+local date_value
+for date_value in 2024-02-29 2000-02-29 2026-02-28 2026-04-30 2026-12-31 0800-08-09; do
+    assert_ok _fn_validate_type $date_value date
+    assert_ok _fn_validate_type ${date_value}T23:59:59 datetime
+done
+for date_value in 2026-02-29 1900-02-29 2026-02-31 2026-04-31 2026-13-01 2026-00-10 2026-01-00; do
+    assert_fail _fn_validate_type $date_value date
+    assert_fail _fn_validate_type ${date_value}T12:00:00 datetime
+done

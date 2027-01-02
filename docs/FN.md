@@ -119,7 +119,7 @@ At most one option of a group can be used, in the short or long form. `_fn_init`
 | `char`, `digit` | One character, one digit |
 | `integer`, `float` | `-5`, `+5`; also `1.5`, `.5`, `1e3` for `float` |
 | `bool` | `true`, `false`, `yes`, `no`, `1`, `0` |
-| `date`, `time`, `datetime` | `YYYY-MM-DD`, `HH:MM:SS`, `YYYY-MM-DDTHH:MM:SS`; only the form is checked, so `2026-02-31` is accepted |
+| `date`, `time`, `datetime` | `YYYY-MM-DD`, `HH:MM:SS`, `YYYY-MM-DDTHH:MM:SS`; the day must exist, so `2026-02-31` is refused |
 | `ipv4`, `ipv6`, `domain`, `email` | An address or a name; only the form is checked |
 | `command` | A name from [`_fn_commands`](#subcommands-_fn_commands); only for arguments |
 | `url` | A URL of any scheme; `url[http,https]` allows only these |

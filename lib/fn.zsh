@@ -8,7 +8,7 @@ zfile_track_start ${0:A}
 # Function metadata and argument parsing library
 # Provides standardized help generation, option parsing, argument validation, and type checking.
 # Depends on: print.zsh (printe, printi), color variables ($r, $g, $y, $c, $p, $x),
-#             strings.zsh (clean_ansi), zsh/parameter (functions_source);
+#             strings.zsh (clean_ansi), date.zsh (days_in_month), zsh/parameter (functions_source);
 #             optional: git.zsh (get_git_version)
 # Documentation: docs/FN.md
 ##
@@ -168,6 +168,13 @@ _fn_validate_type() {
 
     # Match against base type pattern
     [[ "$value" =~ $pattern ]] || return 1
+
+    # The pattern accepts up to 31 days in every month
+    if [[ $base_type == (date|datetime) ]]; then
+        local REPLY
+        days_in_month ${value[6,7]} ${value[1,4]} >/dev/null
+        (( 10#${value[9,10]} <= REPLY )) || return 1
+    fi
 
     # Check range constraints
     if [[ -n "$min_val" || -n "$max_val" ]]; then
