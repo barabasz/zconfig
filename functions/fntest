@@ -7,7 +7,7 @@ local -A _fn=(
     [info]="Test function demonstrating fn.zsh library"
     [desc]="fntest function. This function is intended to showcase how to use the
             fn.zsh library for parsing command-line options and arguments in Zsh scripts."
-    [version]="0.3.1"
+    [version]="0.3.2"
     [created]="2025"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -67,33 +67,33 @@ for opt in ${(k)opts}; do
 done
 
 printc "Options:" $y
-print "  Number of possible options: $y${#_fn_opts}$x"
-print "  Number of used options: $y${#given}$x"
+printc "  Number of possible options: $y${#_fn_opts}$x"
+printc "  Number of used options: $y${#given}$x"
 
 if (( #opts )); then
     print "  Options and their values:"
     for opt in ${(ok)opts}; do
-        print -n -- "    ${y}•$x $c$opt$x"
+        printc -n -- "    ${y}•$x $c$opt$x"
         if (( ${flags[(Ie)$opt]} )); then
             print " (flag)"
             continue
         fi
         # An option that can repeat holds all its values, split by the flag (0);
         # the quotes and (@) keep the empty ones
-        print -rn -- " => $y'$x$c${(j:', ':)${(@0)opts[$opt]}}$x$y'$x"
+        printc -n -r -- " => $y'$x$c${(j:', ':)${(@0)opts[$opt]}}$x$y'$x"
         (( ${given[(Ie)$opt]} )) && print || print " (default)"
     done
 fi
 
 printc "Arguments:" $y
-print "  Number of possible arguments: $y${#_fn_args}$x"
-print "  Number of required arguments: $y${#_fn_args:#*\|*\|o*}$x"
-print "  Number of used arguments: $y${#args}$x"
+printc "  Number of possible arguments: $y${#_fn_args}$x"
+printc "  Number of required arguments: $y${#_fn_args:#*\|*\|o*}$x"
+printc "  Number of used arguments: $y${#args}$x"
 
 if (( #args )); then
     print "  Used arguments and their values:"
     for arg in ${(ok)args}; do
-        print -r -- "    ${y}•$x $c$arg$x => $y'$x$c${(j:', ':)${(@0)args[$arg]}}$x$y'$x"
+        printc -r -- "    ${y}•$x $c$arg$x => $y'$x$c${(j:', ':)${(@0)args[$arg]}}$x$y'$x"
     done
 fi
 

@@ -646,7 +646,7 @@ scan_ports() {
     printi "Scanning $host..."
     for port in $common_ports; do
         if _tcp_probe "$host" $port 1; then
-            print -r -- "Port $port: ${g}OPEN${x}"
+            printc -r -- "Port $port: ${g}OPEN${x}"
             (( found++ ))
         fi
     done

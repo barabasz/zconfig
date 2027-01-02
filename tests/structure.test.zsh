@@ -47,6 +47,22 @@ for file in $REPO_DIR/{lib,inc,apps}/*.zsh(N.) $REPO_DIR/functions/^*.zwc(N.) \
 done
 assert_eq "${violations[*]}" "" "forbidden constructs"
 
+## Text with colors is printed by lib/print.zsh, which knows where they are allowed
+# (docs/ZSH.md#colors). fn.zsh cleans its whole help at once, and zdemo is a toy.
+violations=()
+for file in $REPO_DIR/{lib,inc,apps,plugins}/*.zsh~*/(print|fn).zsh(N.) $REPO_DIR/functions/^(*.zwc|zdemo)(N.) \
+            $REPO_DIR/templates/user/**/*(N.) $REPO_DIR/.z(shenv|shrc|profile|login|logout)(N.); do
+    n=0
+    for line in "${(@f)$(cat $file)}"; do
+        (( n++ ))
+        [[ $line == [[:space:]]#\#* ]] && continue
+        [[ $line =~ '(^|[[:space:];{(&|])(print|printf)[[:space:]].*\$(\{?[rgybpcwx]([^a-zA-Z0-9_]|$)|\{?ICO_)' ||
+           $line =~ '(^|[[:space:];{(&|])(print|printf|echotc)[[:space:]].*(\\033|\\e\[[0-9;]*m)' ]] &&
+            violations+=("${file:t}:$n")
+    done
+done
+assert_eq "${violations[*]}" "" "colors printed without printc"
+
 ## Each public function has a Usage: line in its header
 local -a no_usage=()
 for file in $REPO_DIR/lib/*.zsh(N.); do

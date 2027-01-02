@@ -7,7 +7,7 @@ local -A _fn=(
     [info]="Measure zsh startup performance across different shell modes"
     [desc]="Performs measurement runs (alternating forward/reverse order) to minimize
             cache effects, then displays the average, min, and max time for each mode."
-    [version]="0.7.8"
+    [version]="0.7.9"
     [created]="2025"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -59,7 +59,7 @@ local -a modes=(
 
 ## Warm-up and measurement
 
-print "\n${y}Zsh startup performance analysis$x\n"
+printc "\n${y}Zsh startup performance analysis$x\n"
 
 local tmpresults="${TMPDIR:-/tmp}/zspeed.$$"
 
@@ -120,10 +120,10 @@ rm -f "$tmpresults"
 ## Display results
 
 if (( show_info )); then
-    printf "${g}%-22s  %9s %9s %9s   %s$x\n" "mode" "average" "min" "max" "files sourced"
+    printc -f "${y}%-22s  %9s %9s %9s   %s$x\n" "mode" "average" "min" "max" "files sourced"
     printl $g "" 80
 else
-    printf "${g}%-22s  %9s %9s %9s$x\n" "mode" "average" "min" "max"
+    printc -f "${y}%-22s  %9s %9s %9s$x\n" "mode" "average" "min" "max"
     printl $g "" 52
 fi
 
@@ -138,13 +138,13 @@ for mode in $modes; do
         avg=0 min=0 max=0
     fi
     if (( show_info )); then
-        printf "%-22s ${y}%9.3f %9.3f %9.3f$x   ${c}%s$x\n" "$mode" $avg $min $max "${file_map[$mode]}"
+        printc -f "%-22s ${y}%9.3f %9.3f %9.3f$x   ${c}%s$x\n" "$mode" $avg $min $max "${file_map[$mode]}"
     else
-        printf "%-22s ${y}%9.3f %9.3f %9.3f$x\n" "$mode" $avg $min $max
+        printc -f "%-22s ${y}%9.3f %9.3f %9.3f$x\n" "$mode" $avg $min $max
     fi
 done
 
 print
 if (( show_info )); then
-    printf "Total time taken (%d cycles): ${y}%.3f$x ms\n\n" $cycles $total_time
+    printc -f "Total time taken (%d cycles): ${y}%.3f$x ms\n\n" $cycles $total_time
 fi

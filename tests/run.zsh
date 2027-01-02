@@ -87,6 +87,8 @@ _tests_load_lib() {
     # explicit assignment, because a bare typeset keeps values inherited from
     # the environment (inc/colors.zsh exports them)
     typeset -g r= g= y= b= p= c= w= x=
+    # The user's own choice of colors must not change the results
+    unset NO_COLOR FORCE_COLOR
     local file
     for file in $ZSH_LIB_DIR/*.zsh(N.on); do
         if ! source $file; then

@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Query multiple DNS servers and display results in a table"
     [desc]="Queries a domain against multiple DNS servers simultaneously and displays
             results sorted by response time with color-coded timing."
-    [version]="0.5.3"
+    [version]="0.5.4"
     [created]="2025"
-    [modified]="2026-12-28"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="dig"
@@ -55,9 +55,6 @@ fi
 local -ri time_green=30
 local -ri time_yellow=60
 
-# Hide cursor for cleaner output
-echotc vi 2>/dev/null
-
 # Collect results with progress feedback
 local name ip output time_ms answer
 local -a results records
@@ -66,7 +63,7 @@ local -i current=0
 
 for name ip in ${(kv)dns_servers}; do
     (( current++ ))
-    printf "\r\033[K${y}⏳${x} Querying ${b}%s${x} (%d/%d)..." "$name" "$current" "$total"
+    printwait "Querying ${c}$name${x} ($current/$total)..."
 
     output=$(dig @$ip $domain +noall +answer +stats +time=2 +tries=1 2>/dev/null)
 
@@ -86,13 +83,10 @@ for name ip in ${(kv)dns_servers}; do
 done
 
 # Clear progress line
-printf "\r\033[K"
-
-# Restore cursor
-echotc ve 2>/dev/null
+printwait
 
 # Header
-printf "${b}%-28s %-14s %s${x}\n" "DNS" "Time (ms)" "Answer"
+printc -f "${y}%-28s %-14s %s${x}\n" "DNS" "Time (ms)" "Answer"
 
 # Sort numerically by time and print
 local line tc sort_time
@@ -124,5 +118,5 @@ for line in ${(n)results}; do
     local -i pad_len=$((28 - visible_len))
     (( pad_len > 0 )) && col1+="${(l:pad_len:: :)}"
 
-    printf "%s ${tc}%-14s${x} %s\n" "$col1" "$sort_time" "$answer"
+    printc -f "%s ${tc}%-14s${x} %s\n" "$col1" "$sort_time" "$answer"
 done

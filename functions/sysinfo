@@ -5,9 +5,9 @@
 
 local -A _fn=(
     [info]="Display system information summary"
-    [version]="0.5.0"
+    [version]="0.5.1"
     [created]="2024-02-20"
-    [modified]="2026-02-02"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -23,5 +23,5 @@ local uptime=$(get_uptime)
 local version=$(os_version)
 local codename=$(os_codename)
 
-print -n -- "This is ${icon} ${y}${os}${x} ${version} (${codename}) "
-print -- "with ${y}zsh${x} ${shell_v} running on ${y}${arch}${x} for ${c}${uptime}${x}"
+printc -n -- "This is ${icon} ${y}${os}${x} ${version} (${codename}) "
+printc -- "with ${y}zsh${x} ${shell_v} running on ${y}${arch}${x} for ${c}${uptime}${x}"

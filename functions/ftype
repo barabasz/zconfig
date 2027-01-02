@@ -8,9 +8,9 @@ local -A _fn=(
     [desc]="Determines the exact type of a file, directory, symlink, or special file.
             Can distinguish between regular files, directories, symlinks (and their targets),
             block/character devices, pipes, and sockets."
-    [version]="0.5.1"
+    [version]="0.5.2"
     [created]="2025"
-    [modified]="2026-12-29"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -58,7 +58,7 @@ local -A type_desc=(
 if (( ${+opts[list]} )); then
     local key
     for key in ${(ok)type_desc}; do
-        printf "${c}%-12s${x} ${y}→${x} %s\n" "$key" "${type_desc[$key]}"
+        printc -f "${c}%-12s${x} ${y}→${x} %s\n" "$key" "${type_desc[$key]}"
     done
     return 0
 fi
@@ -129,12 +129,12 @@ if (( ${+opts[long]} )); then
     [[ "$ftype" == "other" ]] && article="an"
 
     if [[ "$ftype" == "not_found" ]]; then
-        print "${c}${path_abs}${x} ${desc}"
+        printc "${c}${path_abs}${x} ${desc}"
     else
-        print -n "${c}${path_abs}${x} is ${article} ${g}${desc}${x}"
+        printc -n "${c}${path_abs}${x} is ${article} ${g}${desc}${x}"
         if (( is_link )); then
             [[ "$ftype" == "link_broken" ]] && print -n " to"
-            print " ${c}${link_target}${x}"
+            printc " ${c}${link_target}${x}"
         else
             print
         fi

@@ -13,7 +13,7 @@ local -A _fn=(
             Sets \$REPLY and \$reply array for scripting:
               reply[1]=version, reply[2]=path, reply[3]=description,
               reply[4]=definition of the alias (file:line)"
-    [version]="0.12.2"
+    [version]="0.12.3"
     [created]="2025"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -92,7 +92,7 @@ if [[ $cmd_type == none ]]; then
         lines=("$line")
     fi
     REPLY=${(F)lines}
-    (( quiet )) || print -r -- "$REPLY"
+    (( quiet )) || printc -r -- "$REPLY"
     return 1
 fi
 
@@ -137,7 +137,7 @@ elif (( show_ver )); then
 elif (( show_desc )); then
     REPLY=$desc
     if (( show_source && ! quiet )) && [[ -n $desc_source ]]; then
-        print -r -- "$desc ${d}[$desc_source]${x}"
+        printc -r -- "$desc ${w}[$desc_source]${x}"
         return 0
     fi
 else
@@ -156,7 +156,7 @@ else
         reserved) line+=" is a ${p}reserved word${x}" ;;
         *)        line+=" is a ${p}${cmd_type}${x}" ;;
     esac
-    [[ -n $cmd_size_fmt ]] && line+=" ${d}(${cmd_size_fmt})${x}"
+    [[ -n $cmd_size_fmt ]] && line+=" ${w}(${cmd_size_fmt})${x}"
 
     if (( show_short )); then
         lines=()
@@ -173,5 +173,5 @@ else
     lines+=("$line")
     REPLY=${(F)lines}
 fi
-(( quiet )) || print -r -- "$REPLY"
+(( quiet )) || printc -r -- "$REPLY"
 return 0

@@ -12,9 +12,9 @@ local -A _fn=(
             same order. ${p}-r${x} gives plain ${c}key: value${x} lines for diff, of every
             section unless some are chosen. Only the data of zconfig is shown,
             never the whole environment, and paths under the home directory as ~."
-    [version]="1.2.4"
+    [version]="1.2.5"
     [created]="2026"
-    [modified]="2026-12-30"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="See also: zcheck (health), zupdate -c (the current update state)."
@@ -437,11 +437,9 @@ else
     sections=(zconfig) summary=1 hint=summary
 fi
 (( raw )) && hint=""
-# Colors only on a terminal, and never with --raw
-if (( raw )) || [[ ! -t 1 ]]; then
-    plain=1
-    local r="" g="" y="" b="" p="" c="" w="" x=""
-fi
+(( raw )) || [[ ! -t 1 ]] && plain=1
+# No colors with --raw, also on a terminal
+(( raw )) && local r="" g="" y="" b="" p="" c="" w="" x=""
 # Numbers as the locale has them, like zfiles and zconfig status, but with --raw
 # the same in every locale, e.g. for diff (LC_ALL, if set, would win over
 # LC_NUMERIC); the user's own values are kept for the locale section
@@ -478,7 +476,7 @@ for (( i = 1; i <= ${#keys}; i++ )); do
         if (( raw )); then
             print -r -- "[$prev]"
         else
-            print -r -- "$y${titles[$prev]}$x"
+            printc -r -- "$y${titles[$prev]}$x"
             width=0
             for entry in ${keys[${secs[(i)$prev]},${secs[(I)$prev]}]}; do
                 (( ${#entry} > width )) && width=${#entry}
@@ -503,7 +501,7 @@ for (( i = 1; i <= ${#keys}; i++ )); do
     else
         # A list such as path: one entry per line, aligned under the first
         rows=("${(@f)value}")
-        print -r -- "  $c${(r:width:)keys[i]}$x  ${rows[1]}"
+        printc -r -- "  $c${(r:width:)keys[i]}$x  ${rows[1]}"
         (( ${#rows} > 1 )) && print -rl -- "${(l:width+4:)}"${^rows[2,-1]}
     fi
 done
@@ -515,9 +513,9 @@ if [[ $hint == summary ]]; then
 else
     text="For the current update state, run ${g}zupdate -c${x}."
 fi
-# The icons of printi have colors of their own
+# An icon would only be noise in a file
 if (( plain )); then
-    print -r -- "$text"
+    printc -r -- "$text"
 else
     printi "$text"
 fi

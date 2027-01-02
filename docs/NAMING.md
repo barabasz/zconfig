@@ -47,6 +47,7 @@ Part of [zconfig](../README.md) documentation. Conventions for naming functions,
 - Single letter: `r`, `g`, `y`, `b`, `p`, `c`, `w` (defined in `inc/colors.zsh`)
 - Reset: `x`
 - There are no bright variants; use the basic colors
+- Their meaning is in [ZSH.md](ZSH.md#colors)
 
 **Icon Variables:**
 - Prefix: `ICO_`, uppercase

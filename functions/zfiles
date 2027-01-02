@@ -10,9 +10,9 @@ local -A _fn=(
             Files of the user, from \$ZCONFDIR, have the directory 'user' or 'user/<subdir>'.
             Color-coded by load time: green (<1ms), white (1-5ms), yellow (5-10ms), red (>10ms).
             Returns 1 when a file did not load to the end, e.g. one with a syntax error."
-    [version]="0.10.3"
+    [version]="0.10.4"
     [created]="2024-06-15"
-    [modified]="2027-01-01"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Requires ZFILES_ORDER, ZFILES, and ZFILES_TIME arrays populated by zfile_track_start/end."
@@ -82,14 +82,14 @@ for filepath in $ZFILES_ORDER; do
     fi
 
     # Print line
-    printf "${w}%${width}d.${x} %s ${name_color}%-${name_width}s${x} ${time_color}%6.2f ms${x}  ${folder_color}%-5s${x}\n" \
+    printc -f "${w}%${width}d.${x} %s ${name_color}%-${name_width}s${x} ${time_color}%6.2f ms${x}  ${folder_color}%-5s${x}\n" \
         "$i" "$icon" "${indent}${filename}" "$time_ms" "$folder"
 done
 
 # Footer: the startup files only, as each includes the files it sources;
 # aligned with the time column: number, dot, space, icon, space, name, space
 get_startup_time >/dev/null
-printf "${y}%$(( width + 5 + name_width ))s%6.2f ms  %s$x\n" "" "$REPLY" "total"
+printc -f "${y}%$(( width + 5 + name_width ))s%6.2f ms  %s$x\n" "" "$REPLY" "total"
 
 # Error reporting
 if (( errors > 0 )); then

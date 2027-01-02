@@ -93,4 +93,20 @@ printi a >/dev/null
 yesno a </dev/null &>/dev/null
 assert_eq "$REPLY" kept "messages and questions keep REPLY"
 assert_fail is_color_output
+# FORCE_COLOR turns colors on also in a pipe, NO_COLOR wins
+assert_eq "$(FORCE_COLOR=1; printc a $g)" "${g}a$x" "FORCE_COLOR: codes in a pipe"
+assert_eq "$(FORCE_COLOR=1 NO_COLOR=1; printc a $g)" a "NO_COLOR goes before FORCE_COLOR"
+
+## printc: the options of print, and a format like printf
+assert_eq "$(printc -n "${g}a$x"; printc -r -- 'b\tc')" $'ab\\tc' "printc -n and -r"
+assert_eq "$(printc -f "$g%-4s$x|%d\n" a 1 b 2)" $'a   |1\nb   |2' "printc -f"
+assert_eq "$(printc -u2 a 2>/dev/null)" "" "printc -u2"
+assert_eq "$(printc -- -n)" "-n" "printc --"
+assert_rc 2 printc
+assert_rc 2 printc -f
+
+## printwait: a line on the terminal only, never in the output
+assert_eq "$(printwait "Fetching..." 2>&1; printwait 2>&1)" "" "printwait without a terminal"
+assert_ok _has_codes "$(on_tty 'NO_COLOR=; printwait Fetching >/dev/null; printwait')"
+assert_eq "${$(on_tty 'NO_COLOR=1 COLUMNS=20; printwait "${(l:50::x:)}"')##*⏳ }" "xxxxxxxxxxxxxx…" "printwait cuts a long text"
 assert_rc 2 is_color_output out

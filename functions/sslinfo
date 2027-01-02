@@ -10,7 +10,7 @@ local -A _fn=(
             the result of chain and host name verification, TLS version and cipher,
             SANs, key, validity and days left, with warnings for weak parameters.
             Other modes print a single field or the openssl text dump."
-    [version]="1.1.5"
+    [version]="1.1.6"
     [created]="2024-08-15"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -83,17 +83,6 @@ setopt localoptions extendedglob
 
 # The icons hold \u escapes for print, so they are expanded once with (g::)
 local ico_ok=${(g::)ICO_OK} ico_warn=${(g::)ICO_WARN} ico_err=${(g::)ICO_ERROR}
-
-# Plain output for NO_COLOR and for pipes or files; the locals hide the
-# exported colors and the colored icons from this function and from the
-# helpers it calls, such as printe
-if ! is_color_output; then
-    local r= g= y= b= c= p= w= x=
-    clean_ansi "$ico_ok" >/dev/null; ico_ok=$REPLY
-    clean_ansi "$ico_warn" >/dev/null; ico_warn=$REPLY
-    clean_ansi "$ico_err" >/dev/null; ico_err=$REPLY
-    local ICO_OK=$ico_ok ICO_WARN=$ico_warn ICO_ERROR=$ico_err
-fi
 
 local file=${opts[file]:-} input=${args[host]:-} cafile=${opts[cafile]:-}
 local -i debug=${+opts[debug]} timeout=${opts[timeout]} warn_days=${opts[warn]}
@@ -275,7 +264,7 @@ fi
 ## Summary
 
 local -i rc=0
-local label_fmt="${b}%-8s${x} "
+local label_fmt="${c}%-8s${x} "
 
 # Subject and issuer as RFC 2253 strings, which openssl and LibreSSL print
 # the same way (their default formats differ)
@@ -300,64 +289,64 @@ done
 
 # Header
 if [[ -n $file ]]; then
-    print -r -- "${c}${file}${x}${${(M)format:#DER}:+  (DER)}"
+    printc -r -- "${c}${file}${x}${${(M)format:#DER}:+  (DER)}"
 else
-    print -r -- "${c}${host}:${port}${x}  ${ip}"
+    printc -r -- "${c}${host}:${port}${x}  ${ip}"
 fi
 
 # Chain as sent, with warnings about its shape
 local -i i n=${#certs}
 for (( i = 1; i <= n; i++ )); do
-    printf "$label_fmt" "${${(M)i:#1}:+Chain}"
+    printc -f "$label_fmt" "${${(M)i:#1}:+Chain}"
     if [[ -z $subjects[i] ]]; then
-        print -r -- "$(( i - 1 ))  ${ico_err}  ${r}unreadable certificate (damaged block)${x}"
+        printc -r -- "$(( i - 1 ))  ${ico_err}  ${r}unreadable certificate (damaged block)${x}"
         rc=1
         continue
     fi
     print -r -- "$(( i - 1 ))  ${subject_cns[i]}"
-    printf "$label_fmt" ""
-    print -r -- "   ${w}issuer:${x} ${issuer_cns[i]}"
+    printc -f "$label_fmt" ""
+    printc -r -- "   ${w}issuer:${x} ${issuer_cns[i]}"
 done
 if (( markers > n )); then
-    printf "$label_fmt" ""
+    printc -f "$label_fmt" ""
     str_plural $(( markers - n )) "damaged BEGIN CERTIFICATE line" >/dev/null
-    print -r -- "${ico_err}  ${r}$REPLY skipped${x}"
+    printc -r -- "${ico_err}  ${r}$REPLY skipped${x}"
     rc=1
 fi
 # Each certificate must be issued by the next one; servers and bundles
 # sometimes send them in the wrong order or mix in unrelated ones
 for (( i = 1; i < n; i++ )); do
     [[ -n $subjects[i] && -n $subjects[i+1] && $issuers[i] != "$subjects[i+1]" ]] || continue
-    printf "$label_fmt" ""
-    print -r -- "${ico_warn}  ${y}Wrong order: #$(( i - 1 )) is not issued by #${i}${x}"
+    printc -f "$label_fmt" ""
+    printc -r -- "${ico_warn}  ${y}Wrong order: #$(( i - 1 )) is not issued by #${i}${x}"
 done
 # Nothing more can be read without the leaf
 [[ -n $subjects[1] ]] || return 1
 local -i leaf_self_signed=0
 [[ $subjects[1] == "$issuers[1]" ]] && leaf_self_signed=1
 if (( leaf_self_signed )); then
-    printf "$label_fmt" ""
-    print -r -- "${ico_warn}  ${y}Leaf certificate is self-signed${x}"
+    printc -f "$label_fmt" ""
+    printc -r -- "${ico_warn}  ${y}Leaf certificate is self-signed${x}"
 else
     for (( i = 2; i <= n; i++ )); do
         [[ $subjects[i] == "$issuers[i]" ]] || continue
-        printf "$label_fmt" ""
-        print -r -- "${ico_warn}  ${y}Root certificate sent (#$(( i - 1 ))), not needed in the chain${x}"
+        printc -f "$label_fmt" ""
+        printc -r -- "${ico_warn}  ${y}Root certificate sent (#$(( i - 1 ))), not needed in the chain${x}"
     done
     if (( n == 1 )); then
-        printf "$label_fmt" ""
-        print -r -- "${ico_warn}  ${y}Only one certificate sent, the intermediate is missing${x}"
+        printc -f "$label_fmt" ""
+        printc -r -- "${ico_warn}  ${y}Only one certificate sent, the intermediate is missing${x}"
     fi
 fi
 
 # Chain verification, as reported by s_client (not available for a file)
 if [[ -z $file ]]; then
     local verify=${${(M)lines:#*Verify return code:*}[-1]##*Verify return code: }
-    printf "$label_fmt" "Verify"
+    printc -f "$label_fmt" "Verify"
     if [[ $verify == 0\ * ]]; then
-        print -r -- "${ico_ok}  ${verify}"
+        printc -r -- "${ico_ok}  ${verify}"
     else
-        print -r -- "${ico_err}  ${r}${verify:-no result from openssl}${x}"
+        printc -r -- "${ico_err}  ${r}${verify:-no result from openssl}${x}"
         rc=1
     fi
 
@@ -367,12 +356,12 @@ if [[ -z $file ]]; then
     local cipher=${session##*Cipher is }
     local proto=${${${(M)lines:#[[:space:]]#Protocol[[:space:]]#:*}[1]#*:}##[[:space:]]#}
     [[ -n $proto ]] || proto=${${session#New, }%%,*}
-    printf "$label_fmt" "TLS"
+    printc -f "$label_fmt" "TLS"
     if [[ -z $session ]]; then
         print -r -- "unknown"
     elif [[ $proto == (SSLv*|TLSv1|TLSv1.[01]) ]]; then
         # openssl names TLS 1.0 just "TLSv1"
-        print -r -- "${ico_warn}  ${y}${proto}  ${cipher} (below TLS 1.2)${x}"
+        printc -r -- "${ico_warn}  ${y}${proto}  ${cipher} (below TLS 1.2)${x}"
     else
         print -r -- "${proto#TLSv}  ${cipher}"
     fi
@@ -397,16 +386,16 @@ if [[ -z $file ]]; then
         esac
         [[ -n $matched ]] && break
     done
-    printf "$label_fmt" "Name"
+    printc -f "$label_fmt" "Name"
     if [[ -n $matched ]]; then
-        print -r -- "${ico_ok}  ${host} matches ${matched}"
+        printc -r -- "${ico_ok}  ${host} matches ${matched}"
     else
-        print -r -- "${ico_err}  ${r}${host} is not in the certificate's SANs${x}"
+        printc -r -- "${ico_err}  ${r}${host} is not in the certificate's SANs${x}"
         rc=1
     fi
 fi
 
-printf "$label_fmt" "SAN"
+printc -f "$label_fmt" "SAN"
 (( ${#sans} )) && print -r -- "${(j:, :)${(@)sans#DNS:}}" || print -r -- none
 
 # Key: algorithm, then size or curve
@@ -430,9 +419,9 @@ case $alg in
     ED448)          key="Ed448" ;;
     *)              key="${alg:-unknown} $bits" ;;
 esac
-printf "$label_fmt" "Key"
+printc -f "$label_fmt" "Key"
 if [[ $alg == rsa* ]] && (( ${bits:-0} < 2048 )); then
-    print -r -- "${ico_warn}  ${y}${key} (below 2048 bits)${x}"
+    printc -r -- "${ico_warn}  ${y}${key} (below 2048 bits)${x}"
 else
     print -r -- "$key"
 fi
@@ -440,8 +429,8 @@ fi
 # Signature of the leaf; SHA-1 and MD5 are broken for certificates
 local sig=${${(M)tlines:#*Signature Algorithm:*}[1]##*: }
 if [[ ${(L)sig} == *(sha1|md5)* ]]; then
-    printf "$label_fmt" "Sign"
-    print -r -- "${ico_warn}  ${y}${sig} (weak signature)${x}"
+    printc -f "$label_fmt" "Sign"
+    printc -r -- "${ico_warn}  ${y}${sig} (weak signature)${x}"
 fi
 
 # Validity: openssl prints "Jun 24 13:59:09 2027 GMT"; %b needs the C locale
@@ -463,21 +452,21 @@ if (( ${#ts} != 4 )); then
 fi
 local -i from=$ts[1] until=$ts[3] now=$EPOCHSECONDS days
 local plural=s color=$g icon=$ico_ok
-printf "$label_fmt" "From"
+printc -f "$label_fmt" "From"
 if (( from > now )); then
-    print -r -- "${r}${ts[2]} (not valid yet)${x}"
+    printc -r -- "${r}${ts[2]} (not valid yet)${x}"
     rc=1
 else
     print -r -- "$ts[2]"
 fi
-printf "$label_fmt" "Until"
+printc -f "$label_fmt" "Until"
 print -r -- "$ts[4]"
 
-printf "$label_fmt" "Expires"
+printc -f "$label_fmt" "Expires"
 if (( until <= now )); then
     (( days = (now - until) / 86400 ))
     (( days == 1 )) && plural=""
-    print -r -- "${ico_err}  ${r}expired ${days} day${plural} ago${x}"
+    printc -r -- "${ico_err}  ${r}expired ${days} day${plural} ago${x}"
     rc=1
 else
     (( days = (until - now) / 86400 ))
@@ -490,7 +479,7 @@ else
         fi
         (( rc == 0 )) && rc=4
     fi
-    print -r -- "${icon}  ${color}in ${days} day${plural}${x}"
+    printc -r -- "${icon}  ${color}in ${days} day${plural}${x}"
 fi
 
 return $rc

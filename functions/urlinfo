@@ -7,7 +7,7 @@ local -A _fn=(
     [info]="Query URL and display detailed connection, SSL, and timing information"
     [desc]="Fetches a URL and displays comprehensive information including HTTP status,
             IP geolocation, SSL certificate details, response headers, and timing metrics."
-    [version]="1.0.13"
+    [version]="1.0.14"
     [created]="2023-07-11"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -124,9 +124,8 @@ local hdr_file="$tmp_dir/headers"
 local body_file="$tmp_dir/body"
 trap "rm -rf $tmp_dir" EXIT
 
-# Hide cursor and show progress
-echotc vi 2>/dev/null
-printf "${y}⏳${x} Fetching ${b}%s${x}..." "$url"
+# Show progress
+printwait "Fetching ${c}$url${x}..."
 
 # Setup curl arguments
 local -a curl_args=(
@@ -158,10 +157,9 @@ output=$(curl "${curl_args[@]}" -w "$fmt" "$url" 2>/dev/null)
 local -i curl_status=$status
 
 # Clear progress line
-printf "\r\033[K"
+printwait
 
 if (( curl_status != 0 )); then
-    echotc ve 2>/dev/null
     local curl_error
     case $curl_status in
         6)  curl_error="Could not resolve host - domain does not exist or DNS failure" ;;
@@ -204,14 +202,14 @@ local http_version=$data[18]
 local ssl_subject="" ssl_issuer="" ssl_start="" ssl_expire=""
 
 if [[ $scheme == HTTPS ]]; then
-    printf "${y}⏳${x} Fetching SSL info..."
+    printwait "Fetching SSL info..."
 
     local ssl_output
     local -a ssl_args=(-s -v --head --connect-timeout 3)
     (( ${+opts[insecure]} )) && ssl_args+=(-k)
     ssl_output=$(curl $ssl_args "$url_effective" 2>&1)
 
-    printf "\r\033[K"
+    printwait
 
     local ssl_line
     for ssl_line in "${(@f)ssl_output}"; do
@@ -232,7 +230,6 @@ if [[ $scheme == HTTPS ]]; then
 fi
 
 # Restore cursor
-echotc ve 2>/dev/null
 
 # Mute mode - exit early
 if (( ${+opts[mute]} )); then
@@ -254,22 +251,22 @@ done
 # Verbose curl info
 if (( ${+opts[curl]} )); then
     printh "cURL info"
-    print "HTTP code:       $http_code"
-    print "Effective URL:   $url_effective"
-    print "Scheme:          $scheme"
-    print "HTTP version:    $http_version"
-    print "Remote:          $remote_ip:$remote_port"
-    print "Local:           $local_ip:$local_port"
-    print "Redirects:       $num_redirects"
-    print "Size download:   $size_download"
-    print "Speed download:  $speed_download"
-    print "Content type:    $content_type"
-    print "DNS lookup:      $t_dns"
-    print "Connect time:    $t_con"
-    print "App connect:     $t_app"
-    print "Pre-transfer:    $t_pre"
-    print "Start transfer:  $t_start"
-    print "Total time:      $t_total"
+    printc "${c}HTTP code:${x}       $http_code"
+    printc "${c}Effective URL:${x}   $url_effective"
+    printc "${c}Scheme:${x}          $scheme"
+    printc "${c}HTTP version:${x}    $http_version"
+    printc "${c}Remote:${x}          $remote_ip:$remote_port"
+    printc "${c}Local:${x}           $local_ip:$local_port"
+    printc "${c}Redirects:${x}       $num_redirects"
+    printc "${c}Size download:${x}   $size_download"
+    printc "${c}Speed download:${x}  $speed_download"
+    printc "${c}Content type:${x}    $content_type"
+    printc "${c}DNS lookup:${x}      $t_dns"
+    printc "${c}Connect time:${x}    $t_con"
+    printc "${c}App connect:${x}     $t_app"
+    printc "${c}Pre-transfer:${x}    $t_pre"
+    printc "${c}Start transfer:${x}  $t_start"
+    printc "${c}Total time:${x}      $t_total"
     print ""
 fi
 
@@ -279,7 +276,7 @@ if (( ${+opts[headers]} )); then
     local hdr
     for hdr in ${(ko)headers}; do
         [[ $hdr == set-cookie || $hdr == content-security-policy ]] && continue
-        print "$hdr: $headers[$hdr]"
+        printkv "$hdr" "$headers[$hdr]"
     done
     print ""
 fi
@@ -289,14 +286,14 @@ local ip_org="" ip_city="" ip_region="" ip_country="" ip_hostname="" ip_bogon=""
 local ip_json=""
 
 if [[ -n $remote_ip ]]; then
-    printf "${y}⏳${x} Fetching IP info..."
+    printwait "Fetching IP info..."
 
     local ip_url="https://ipinfo.io/${remote_ip}"
     [[ -n $IPINFO_TOKEN ]] && ip_url+="?token=$IPINFO_TOKEN"
 
     ip_json=$(curl -s --connect-timeout 2 --max-time 5 "$ip_url" 2>/dev/null)
 
-    printf "\r\033[K"
+    printwait
 
     if [[ -n $ip_json ]]; then
         ip_error=$(_urlinfo_json_val "$ip_json" "error")
@@ -321,7 +318,7 @@ fi
 # Request
 local display_url=$url_effective
 (( ${#display_url} > 80 )) && display_url="${display_url:0:77}..."
-print "Request:\t${c}GET${x}: ${c}${display_url}${x}"
+printc "${c}Request:${x}\t${c}GET${x}: ${c}${display_url}${x}"
 
 # Connection
 local scheme_display
@@ -330,7 +327,7 @@ if [[ $scheme == HTTPS ]]; then
 else
     scheme_display="${y}HTTP${x}/$http_version"
 fi
-print "Connection:\t${y}${local_ip}${x}:${y}${local_port}${x} → ${scheme_display} → ${y}${remote_ip}${x}:${y}${remote_port}${x}"
+printc "${c}Connection:${x}\t${y}${local_ip}${x}:${y}${local_port}${x} → ${scheme_display} → ${y}${remote_ip}${x}:${y}${remote_port}${x}"
 
 # Response
 local code_color=$r
@@ -340,62 +337,62 @@ local code_color=$r
 local status_text=$(_urlinfo_status_text $http_code)
 local response_detail=""
 [[ -n $headers[status] ]] && response_detail=" ($headers[status])"
-print "Response:\t${code_color}${http_code}${x} ${status_text}${response_detail}"
+printc "${c}Response:${x}\t${code_color}${http_code}${x} ${status_text}${response_detail}"
 
 # Redirect count
-(( num_redirects > 0 )) && print "Redirects:\t${y}${num_redirects}${x} followed"
+(( num_redirects > 0 )) && printc "${c}Redirects:${x}\t${y}${num_redirects}${x} followed"
 
 # IP Info
 if [[ -n $ip_error ]]; then
-    print "IP info:\t${r}API error${x}"
+    printc "${c}IP info:${x}\t${r}API error${x}"
 elif [[ $ip_bogon == true ]]; then
-    print "IP info:\tprivate/bogon IP address"
+    printc "${c}IP info:${x}\tprivate/bogon IP address"
 elif [[ -n $ip_org ]]; then
-    print "IP info:\tcompany ${y}${ip_org}${x} from ${y}${ip_city}${x} (${ip_region}, ${ip_country})"
+    printc "${c}IP info:${x}\tcompany ${y}${ip_org}${x} from ${y}${ip_city}${x} (${ip_region}, ${ip_country})"
 fi
 
-[[ -n $ip_hostname ]] && print "IP hostname:\t${y}${ip_hostname}${x}"
+[[ -n $ip_hostname ]] && printc "${c}IP hostname:${x}\t${y}${ip_hostname}${x}"
 
 # Server Info
 if [[ -n $headers[server] || -n $headers[date] ]]; then
-    print -n "Server info:\t"
-    [[ -n $headers[server] ]] && print -n "name ${y}$headers[server]${x} "
+    printc -n "${c}Server info:${x}\t"
+    [[ -n $headers[server] ]] && printc -n "name ${y}$headers[server]${x} "
     if [[ -n $headers[date] ]]; then
         local formatted_date=$(_urlinfo_fmt_date "$headers[date]")
-        print -n "date ${y}${formatted_date}${x}"
+        printc -n "date ${y}${formatted_date}${x}"
     fi
     print ""
 fi
 
 # Proxy Info
-[[ -n $headers[via] ]] && print "Proxy info:\tvia ${y}$headers[via]${x}"
+[[ -n $headers[via] ]] && printc "${c}Proxy info:${x}\tvia ${y}$headers[via]${x}"
 
 # Cache Info
 if [[ -n $headers[cache-control] || -n $headers[pragma] ]]; then
-    print -n "Cache info:\t"
-    [[ -n $headers[cache-control] ]] && print -n "cache-control ${y}$headers[cache-control]${x} "
-    [[ -n $headers[pragma] ]] && print -n "pragma ${y}$headers[pragma]${x}"
+    printc -n "${c}Cache info:${x}\t"
+    [[ -n $headers[cache-control] ]] && printc -n "cache-control ${y}$headers[cache-control]${x} "
+    [[ -n $headers[pragma] ]] && printc -n "pragma ${y}$headers[pragma]${x}"
     print ""
 fi
 
 # SSL Info
 if [[ $scheme == HTTPS ]]; then
-    print "SSL subject:\tfor ${y}${ssl_subject:-unknown}${x} by ${y}${ssl_issuer:-unknown}${x}"
-    print "SSL validity:\tfrom ${y}${ssl_start:-unknown}${x} until ${y}${ssl_expire:-unknown}${x}"
+    printc "${c}SSL subject:${x}\tfor ${y}${ssl_subject:-unknown}${x} by ${y}${ssl_issuer:-unknown}${x}"
+    printc "${c}SSL validity:${x}\tfrom ${y}${ssl_start:-unknown}${x} until ${y}${ssl_expire:-unknown}${x}"
 fi
 
 # Other Flags
 local flags=""
 [[ -n $headers[strict-transport-security] ]] && flags+="HSTS ${y}$headers[strict-transport-security]${x} "
 [[ -n $headers[x-frame-options] ]] && flags+="X-Frame-Options ${y}${headers[x-frame-options]:l}${x} "
-[[ -n $flags ]] && print "Other flags:\t$flags"
+[[ -n $flags ]] && printc "${c}Other flags:${x}\t$flags"
 
 # Content Info
 local ctype_main=${content_type%%;*}
 local ctype_charset=""
 [[ $content_type == *charset=* ]] && ctype_charset=" charset ${y}${${content_type#*charset=}%%[;[:space:]]*}${x}"
 
-print -n "Content type:\t${y}${ctype_main}${x}${ctype_charset}"
+printc -n "${c}Content type:${x}\t${y}${ctype_main}${x}${ctype_charset}"
 
 if [[ -n $headers[content-encoding] ]]; then
     local enc_desc=""
@@ -405,14 +402,14 @@ if [[ -n $headers[content-encoding] ]]; then
         deflate) enc_desc="(zlib with deflate)" ;;
         br) enc_desc="(Brotli)" ;;
     esac
-    print " encoded with ${y}$headers[content-encoding]${x} $enc_desc"
+    printc " encoded with ${y}$headers[content-encoding]${x} $enc_desc"
 else
-    print -n " as ${y}plain text${x}"
-    (( ${+opts[plain]} )) && print -n " (${r}forced${x})"
+    printc -n " as ${y}plain text${x}"
+    (( ${+opts[plain]} )) && printc -n " (${r}forced${x})"
     print ""
 fi
 
-print "Content size:\t${y}$(format_bytes $size_download)${x} downloaded at ${y}$(format_bytes $speed_download)/s${x}"
+printc "${c}Content size:${x}\t${y}$(format_bytes $size_download)${x} downloaded at ${y}$(format_bytes $speed_download)/s${x}"
 
 # Timing Info
 local -F t_tcp=$(( t_con - t_dns ))
@@ -420,15 +417,15 @@ local -F t_ssl=$(( t_app - t_con ))
 local -F t_ttfb=$(( t_start - t_pre ))
 local -F t_trans=$(( t_total - t_start ))
 
-print -n "Pretransfer:\tDNS lookup ${y}$(format_time $t_dns)${x}"
-print -n " TCP handshake ${y}$(format_time $t_tcp)${x}"
+printc -n "${c}Pretransfer:${x}\tDNS lookup ${y}$(format_time $t_dns)${x}"
+printc -n " TCP handshake ${y}$(format_time $t_tcp)${x}"
 if (( t_app > 0 )); then
-    print " SSL handshake ${y}$(format_time $t_ssl)${x}"
+    printc " SSL handshake ${y}$(format_time $t_ssl)${x}"
 else
-    print " ${y}no SSL (HTTP)${x}"
+    printc " ${y}no SSL (HTTP)${x}"
 fi
 
-print "Transfer:\ttime to first byte ${y}$(format_time $t_ttfb)${x} transfer time ${y}$(format_time $t_trans)${x} total time ${y}$(format_time $t_total)${x}"
+printc "${c}Transfer:${x}\ttime to first byte ${y}$(format_time $t_ttfb)${x} transfer time ${y}$(format_time $t_trans)${x} total time ${y}$(format_time $t_total)${x}"
 
 # Body content
 if (( ${+opts[body]} )); then
@@ -448,5 +445,5 @@ fi
 if (( ${+opts[time]} )); then
     local -F elapsed=$(( EPOCHREALTIME - start_time ))
     print ""
-    print "Script time:\t${c}$(format_time $elapsed)${x}"
+    printc "${c}Script time:${x}\t${c}$(format_time $elapsed)${x}"
 fi

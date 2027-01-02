@@ -13,9 +13,9 @@ local -A _fn=(
 
             By default shows section summaries with errors and warnings.
             Use -v/--verbose for detailed per-item output."
-    [version]="0.6.3"
+    [version]="0.6.4"
     [created]="2026-02-08"
-    [modified]="2027-01-01"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -542,7 +542,7 @@ printl "$x" "─" 40
 str_plural $fail error >/dev/null
 local _errors=$REPLY
 str_plural $warn warning >/dev/null
-print "${g}${pass} passed${x}, ${r}${_errors}${x}, ${y}${REPLY}${x}"
+printc "${g}${pass} passed${x}, ${r}${_errors}${x}, ${y}${REPLY}${x}"
 
 # Cleanup helper functions
 unfunction _ok _fail _warn 2>/dev/null

@@ -11,7 +11,7 @@ local -A _fn=(
 
             remove and unlink never remove or modify real files: only a verified
             symlink to your dotfiles is removed."
-    [version]="0.4.3"
+    [version]="0.4.4"
     [created]="2026-10-04"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -120,7 +120,7 @@ _zapp_kv() {
             print -r -- "$indent  $line"
         done
     else
-        print -r -- "$indent$b$1$x: $2"
+        printc -r -- "$indent$c$1$x: $2"
     fi
 }
 
@@ -915,7 +915,7 @@ _zapp_table() {
     done
     for row in "$@"; do
         fields=("${(@s:|:)row}")
-        print -r -- "$c${(r:first:)fields[1]}$x  ${(r:second:)fields[2]}  ${(j:|:)fields[3,-1]}"
+        printc -r -- "$c${(r:first:)fields[1]}$x  ${(r:second:)fields[2]}  ${(j:|:)fields[3,-1]}"
     done
 }
 

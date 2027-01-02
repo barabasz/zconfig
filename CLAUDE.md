@@ -52,7 +52,7 @@ A new file in `lib/`, `apps/` or `functions/` loads automatically: `source_zsh_d
 | `templates/user/` | Templates of the user's files, which the `zconfig` command copies to `$ZCONFDIR` | Never loaded; not linted as code; each links to `docs/USER.md` |
 | `$ZCONFDIR` | The user's settings files and `lib/`, `functions/`, `apps/`, `recipes/` (not in the repository) | Optional; written only on request (`zconfig`, `zdotfiles`, the installer); tracked; not linted or compiled |
 
-- **Style in one line:** `ARGC`, `status`, `(( ))` for numbers, `[[ ]]` for strings and files, `print` instead of `echo`, path modifiers and expansion flags instead of external tools, `REPLY`/`reply` instead of subshells.
+- **Style in one line:** `ARGC`, `status`, `(( ))` for numbers, `[[ ]]` for strings and files, `print` instead of `echo`, path modifiers and expansion flags instead of external tools, `REPLY`/`reply` instead of subshells. Text with colors only through `lib/print.zsh` ([docs/ZSH.md](docs/ZSH.md#colors)).
 - **Comments:** `## Section name` for sections, `# Text` for comments, explaining why rather than what. No `# ---` or `# ===` banners. Details are in [docs/ZSH.md](docs/ZSH.md#comments).
 
 ## Where To Look

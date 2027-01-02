@@ -5,9 +5,9 @@
 
 local -A _fn=(
     [info]="Display system memory (RAM) usage statistics"
-    [version]="0.5.1"
+    [version]="0.5.2"
     [created]="2025"
-    [modified]="2026-12-29"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -34,5 +34,5 @@ local free_pct=$(( (free * 100) / total ))
 
 printc "Memory Info" $y
 printkv "Total" "$(format_bytes $total)"
-printkv "Used"  "$(format_bytes $used) ($used_pct%)" $y
-printkv "Free"  "$(format_bytes $free) ($free_pct%)" $g
+printkv "Used"  "$(format_bytes $used) ($used_pct%)" $c $y
+printkv "Free"  "$(format_bytes $free) ($free_pct%)" $c $g

@@ -121,6 +121,10 @@ An alias in `zshrc.zsh` replaces one of zconfig with the same name, and `unalias
 alias_if code vsc='code' # Visual Studio Code
 ```
 
+### Colors
+
+Commands print colors on a terminal, and plain text in files and pipes. `NO_COLOR=1` turns colors off on a terminal too, and `FORCE_COLOR=1` keeps them in a pipe, e.g. `FORCE_COLOR=1 zman | less -R`. Set `FORCE_COLOR` for one command only: exported, it would put color codes in every file and pipe. Your own commands get the same with [`printc`](ZSH.md#colors).
+
 ## Configuration Variables
 
 All configuration variables are defined in `inc/zconfig.zsh` with sensible defaults. Set your own values in [`zconfig.zsh`](#settings-files), or for one shell before it starts (e.g., `ZSH_DEBUG=0 zsh`).

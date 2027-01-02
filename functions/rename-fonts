@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Rename font files based on their internal font names"
     [desc]="Scans the current directory for .otf and .ttf font files and renames
             them using the font name stored in the file metadata."
-    [version]="0.5.2"
+    [version]="0.5.3"
     [created]="2025"
-    [modified]="2027-01-01"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Requires exiftool to be installed. Operates on the current directory only.
@@ -62,7 +62,7 @@ for file in $fonts; do
     fi
 
     if mv -- "$file" "$target"; then
-        print "${b}${file}${x} ${y}→${x} ${g}${target}${x}"
+        printc "${c}${file}${x} ${y}→${x} ${g}${target}${x}"
         (( count++ ))
     else
         printe "Cannot rename ${file}"

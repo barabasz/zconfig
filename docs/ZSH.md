@@ -262,9 +262,44 @@ Say what is known at that moment, and no more:
 - The result tells a change from no change: `updated` or `already up to date`. Never report a success without checking the exit codes, and never leave a failure without a message and a non-zero exit code.
 - A summary is only for more than one step; a single step has already said how it ended.
 - Results use `prints`, information `printi`, warnings `printw` and errors `printe`. In a function whose output is a value, messages go to stderr.
-- `printe`, `printi` and the other functions of `lib/print.zsh` print no color codes when their stream is not a terminal (a file, a pipe, `$(...)`), or when [`NO_COLOR`](https://no-color.org) is set to any text. A plain `print` with color variables does not check this, so ask `is_color_output [fd]` first.
 - A sentence ends with a period. A text that ends with a value after a colon (`File not found: $file`), a path or a command to copy does not, and neither do the short labels of a checklist (`zcheck`).
 - Count with `str_plural`, not with `file(s)`.
+
+---
+
+## Colors
+
+Commands of zconfig are colorful and readable on a terminal, and leave no color codes in files and pipes. One rule covers both: **text with color variables or icons is printed by a function of `lib/print.zsh`, never by the plain `print` or `printf`.** `tests/structure.test.zsh` checks it.
+
+| To print | Use |
+|----------|-----|
+| A message | `printe`, `printw`, `printi`, `prints`, `printd` |
+| A heading | `printh` (underlined), or `printc "Title" $y` |
+| `Label: value` | `printkv` |
+| Any other text with colors | `printc`, which takes `-n`, `-r`, `-u<fd>` and `-f <format>` like `print` |
+| What the command is waiting for | `printwait "Fetching..."`, and `printwait` to clear it: on stderr, only on a terminal |
+| A question | `yesno`, `confirm`, `printq` |
+| Plain text, or a value for other commands | `print` |
+
+```zsh
+printc "Run ${g}zupdate${x} to update."
+printc -r -- "${c}$file${x}"                    # A path may hold backslashes
+printc -f "${c}%-12s${x} %s\n" "$name" "$value" # Columns, like printf
+```
+
+They all follow `is_color_output [fd]`: colors only on a terminal, never with [`NO_COLOR`](https://no-color.org), and always with [`FORCE_COLOR`](https://force-color.org), e.g. `FORCE_COLOR=1 zman | less -R`. The codes are removed from the finished text, so a command builds its text with colors and does not check anything itself. Ask `is_color_output` only when more than colors depends on it.
+
+Each color has one meaning:
+
+| Color | Meaning |
+|-------|---------|
+| `y` yellow | Headings, questions, highlighted values, warnings |
+| `c` cyan | Labels, names, paths, addresses |
+| `g` green | Commands to run, success |
+| `p` purple | Options of commands, states that need no action |
+| `r` red | Errors |
+| `w` white | Less important details |
+| `b` blue | Only decoration, such as bullets: it is hard to read on a dark background |
 
 ---
 
@@ -273,9 +308,8 @@ Say what is known at that moment, and no more:
 Use `print` instead of `echo`. More predictable, more options.
 
 ```zsh
-# Errors to stderr
-print -u2 "Error message"
-print -u2 -- "Error: $msg"     # Safe with variables starting with -
+# To stderr (errors for the user: printe)
+print -u2 -- "$details"        # Safe with variables starting with -
 
 # Safe printing (prevents -flags interpretation)
 local input="-v"
@@ -497,7 +531,7 @@ esac
 - Use `(( ))` for all numeric comparisons
 - Use `[[ ]]` for file and string tests
 - Use `ARGC` for argument count, `argv` for argument array
-- Use `print` for output, `print -u2` for errors
+- Use `print` for plain output, and [`printc`, `printe` and the like](#colors) for colors and messages
 - Use expansion flags instead of pipes (`${(s:,:)str}` not `echo $str | cut`)
 - Use path modifiers (`${file:t}` not `basename $file`)
 - Use glob qualifiers (`*(/)` not `find -type d`)

@@ -392,13 +392,13 @@ confirm() {
 argsinfo() {
     (( ARGC >= 1 )) || { printe "No arguments provided."; return 2 }
 
-    print "Number of arguments: ${y}${ARGC}${x}"
+    printc "Number of arguments: ${y}${ARGC}${x}"
     print "List of arguments:"
 
     local -i i=0
     local arg
     for arg in "$@"; do
-        print -r -- "${y}#$(( ++i ))${x}: $arg"
+        printc -r -- "${y}#$(( ++i ))${x}: $arg"
     done
 }
 
