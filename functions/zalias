@@ -1,16 +1,16 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# List aliases of zconfig and yours, with what they need
+# List aliases of zconfig and the user, with what they need
 # Use 'zalias --help' for more information.
 
 local -A _fn=(
-    [info]="List aliases of zconfig and yours, with what they need"
+    [info]="List aliases of zconfig and the user, with what they need"
     [desc]="Shows the aliases of this shell by section: what each one runs and its
             description. Aliases of zconfig that are not active are listed too, with
             the program they need."
-    [version]="0.1.0"
+    [version]="0.1.1"
     [created]="2026-12-28"
-    [modified]="2026-12-28"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Zsh does not remember where an alias was defined, so the files of zconfig
@@ -94,7 +94,7 @@ for (( i = 1; i <= ${#zdefs}; i += 7 )); do
             local -i at=${user_at[$name]}
             where="${udefs[at]}:${udefs[at+1]}"
             [[ -n ${udefs[at+6]} ]] && desc=${udefs[at+6]}
-            note="changed by you"
+            note="changed by user"
         elif (( ! ${+matching[$name]} )); then
             where=""
             note="changed"
@@ -117,7 +117,7 @@ for (( i = 1; i <= ${#udefs}; i += 7 )); do
         _zalias_missing "${udefs[i+3]}"
         note=$REPLY
     fi
-    _zalias_row Yours "$name" "${live[$name]-${udefs[i+5]}}" "${udefs[i+6]}" "$note" "${udefs[i]}:${udefs[i+1]}"
+    _zalias_row User "$name" "${live[$name]-${udefs[i+5]}}" "${udefs[i+6]}" "$note" "${udefs[i]}:${udefs[i+1]}"
 done
 
 for name in ${(ko)live}; do

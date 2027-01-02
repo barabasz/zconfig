@@ -315,7 +315,7 @@ _cmdinfo_try_zconfig() {
         if get_command_file_info "$func_file" >/dev/null; then
             description=$REPLY
             source_name=zconfig
-            [[ $func_file == $zsh_dir/* ]] || source_name=yours
+            [[ $func_file == $zsh_dir/* ]] || source_name=user
             return 0
         fi
     fi
@@ -325,7 +325,7 @@ _cmdinfo_try_zconfig() {
     _cmd_func_file "$real_cmd" || return 1
     [[ $REPLY == *.zsh ]] || return 1
     local origin=zconfig
-    [[ -n ${ZCONFDIR:-} && $REPLY == $ZCONFDIR/* ]] && origin=yours
+    [[ -n ${ZCONFDIR:-} && $REPLY == $ZCONFDIR/* ]] && origin=user
 
     # First line of the comment block directly above "name() {"
     setopt localoptions extendedglob

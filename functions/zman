@@ -1,20 +1,20 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# List functions of zconfig and yours, from lib/ and functions/
+# List functions of zconfig and the user, from lib/ and functions/
 # Use 'zman --help' for more information.
 
 local -A _fn=(
-    [info]="List functions of zconfig and yours, from lib/ and functions/"
+    [info]="List functions of zconfig and the user, from lib/ and functions/"
     [desc]="Scans lib/ and functions/ of zconfig and of \$ZCONFDIR for function definitions
             and displays them with their descriptions. Supports filtering and grouping.
-            The location of your functions is marked with 'yours'."
-    [version]="0.8.1"
+            The location of user functions is marked with 'user'."
+    [version]="0.9.0"
     [created]="2025"
-    [modified]="2027-01-01"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Functions starting with _ are excluded from the listing.
-            A command of yours with the name of one in zconfig is marked with 'hidden',
+            A user command with the name of one in zconfig is marked with 'hidden',
             because it is not used.
             Aliases created with functions[new]=\$functions[old] are listed as \"Alias for old\"."
 )
@@ -25,13 +25,13 @@ local -a _fn_args=(
 
 local -a _fn_opts=(
     "group|g|Group functions by source file/directory"
-    "yours|y|Show only your functions, from \$ZCONFDIR"
+    "user|u|Show only user functions, from \$ZCONFDIR"
 )
 
 local -a _fn_examples=(
     "zman|List all functions"
     "zman array|Filter functions containing 'array'"
-    "zman -y|Only your functions"
+    "zman -u|Only user functions"
     "zman -g -group --group group file--group.txt|Group by source file"
 )
 
@@ -45,15 +45,15 @@ local -a funcs=() sources=() descs=()
 # Commands: one file each, those of zconfig first
 local file fname desc line src_name
 local -a dirs=()
-(( ${+opts[yours]} )) || dirs=($ZDOTDIR)
+(( ${+opts[user]} )) || dirs=($ZDOTDIR)
 dirs+=(${ZCONFDIR:-})
 for file in $^dirs/functions/[^_.]*(N-.); do
     fname=${file:t}
     [[ $fname == *.zwc ]] && continue
     src_name=functions
     if [[ $file != $ZDOTDIR/* ]]; then
-        src_name="functions (yours)"
-        get_user_conflicts $fname >/dev/null && src_name="functions (yours, hidden)"
+        src_name="functions (user)"
+        get_user_conflicts $fname >/dev/null && src_name="functions (user, hidden)"
     fi
     get_command_file_info $file >/dev/null
     funcs+=("$fname")
@@ -65,7 +65,7 @@ done
 local -a comment_block=()
 for file in $^dirs/lib/*.zsh(N-.); do
     src_name=${file:t}
-    [[ $file == $ZDOTDIR/* ]] || src_name+=" (yours)"
+    [[ $file == $ZDOTDIR/* ]] || src_name+=" (user)"
     comment_block=()
 
     while IFS= read -r line; do

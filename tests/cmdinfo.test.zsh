@@ -95,10 +95,10 @@ ulib() { print hi }" > $ZCONFDIR/lib/u.zsh
     fpath+=($ZCONFDIR/functions)
     autoload -Uz ucmd uplain ubare zman
     source $ZCONFDIR/lib/u.zsh
-    assert_eq "$(get_cmd_info ucmd local; print $reply)" $'Mine with info\nyours' "info of a user command"
+    assert_eq "$(get_cmd_info ucmd local; print $reply)" $'Mine with info\nuser' "info of a user command"
     assert_out 4.5.6 get_cmd_version ucmd
     assert_out "only a comment" get_cmd_info uplain local
-    assert_eq "$(get_cmd_info ulib local; print $reply)" $'My helper\nyours' "info of a user function"
+    assert_eq "$(get_cmd_info ulib local; print $reply)" $'My helper\nuser' "info of a user function"
     assert_fail get_command_file_info $ZCONFDIR/functions/ubare
     assert_rc 2 get_command_file_info
     out=$(zwhat ucmd)
@@ -116,11 +116,11 @@ ulib() { print hi }" > $ZCONFDIR/lib/u.zsh
 
     # zman
     print -r -- "# Hidden" > $ZCONFDIR/functions/zapp
-    out=$(ZDOTDIR=$REPO_DIR ZSH_FUNCS_DIR=$REPO_DIR/functions; zman -y)
-    assert_ok eval '[[ $out == *ucmd*"functions (yours)"*"Mine with info"* && $out == *ulib*"u.zsh (yours)"*"My helper"* ]]'
-    assert_ok eval '[[ $out == *zapp*"functions (yours, hidden)"* && $out == *"Total: 5 functions" ]]'
+    out=$(ZDOTDIR=$REPO_DIR ZSH_FUNCS_DIR=$REPO_DIR/functions; zman -u)
+    assert_ok eval '[[ $out == *ucmd*"functions (user)"*"Mine with info"* && $out == *ulib*"u.zsh (user)"*"My helper"* ]]'
+    assert_ok eval '[[ $out == *zapp*"functions (user, hidden)"* && $out == *"Total: 5 functions" ]]'
     out=$(ZDOTDIR=$REPO_DIR; zman -g ucmd)
-    assert_ok eval '[[ $out == *"functions (yours) (1)"*ucmd* ]]'
+    assert_ok eval '[[ $out == *"functions (user) (1)"*ucmd* ]]'
     fpath=(${fpath:#$ZCONFDIR/functions})
     unfunction ucmd uplain ubare ulib
 }

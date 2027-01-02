@@ -13,9 +13,9 @@ local -A _fn=(
             Sets \$REPLY and \$reply array for scripting:
               reply[1]=version, reply[2]=path, reply[3]=description,
               reply[4]=definition of the alias (file:line)"
-    [version]="0.12.0"
+    [version]="0.12.1"
     [created]="2025"
-    [modified]="2026-12-30"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Uses helpers: get_cmd_path, get_cmd_version, get_cmd_info, get_cmd_size,
@@ -158,7 +158,7 @@ else
 
     if (( show_short )); then
         lines=()
-    elif (( show_info )) || [[ $desc_source == (zconfig|yours) ]]; then
+    elif (( show_info )) || [[ $desc_source == (zconfig|user) ]]; then
         # Always for zconfig and the user's functions, or with -i for the others
         [[ -n $desc && $desc != "No description available" ]] && lines+=("$desc")
 
