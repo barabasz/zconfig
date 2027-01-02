@@ -21,6 +21,16 @@ local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 '"touch $tab_dir/ran" > $tab_dir/user/functions/tabuser
 
+# Subcommands in the second argument, and a choice of them in _fn_complete
+local tab_deploy='local -A _fn=([info]="Deploy")
+local -a _fn_args=("env|Environment|r|enum[dev,prod]" "action|Action|r|command")
+local -a _fn_opts=("force|f|Force")
+local -a _fn_commands=("start|Start" "stop|Stop")
+local -A opts=() args=()'
+print -r -- "$tab_deploy"$'\n_fn_init "$@" || return $REPLY' > $tab_dir/user/functions/tabdeploy
+print -r -- "$tab_deploy"$'\nlocal -A _fn_complete=([action]="(start)")\n_fn_init "$@" || return $REPLY' > $tab_dir/user/functions/tabchoice
+print -r -- "$tab_deploy"$'\nlocal -A _fn_complete=([action]="")\n_fn_init "$@" || return $REPLY' > $tab_dir/user/functions/tabnothing
+
 # An interactive zsh, where ^T completes the line and reports what was offered
 print -r -- "
 REPO_DIR=${(q)REPO_DIR} TAB_DIR=${(q)tab_dir}"'
@@ -123,6 +133,16 @@ assert_out "" _tab "tabuser --dir sub --di"
 assert_out "link sub" _tab "rmln link "
 # After -- there are no options
 assert_out "" _tab "tabuser -- --"
+
+## Subcommands belong to their argument, and _fn_complete comes first
+assert_out "dev prod" _tab "tabdeploy "
+assert_out "--force --help start stop" _tab "tabdeploy dev "
+assert_out "start" _tab "tabchoice dev "
+assert_out "message" _tab "tabnothing dev "
+# Options in conflict, in separate groups
+assert_out "" _tab "sslinfo -F a --re"
+assert_out "" _tab "sslinfo -F a --ca"
+assert_out "--resolve" _tab "sslinfo -C b --re"
 
 ## Without declarations: files, and the command never runs
 assert_out "link notes.txt sub" _tab "tabplain "

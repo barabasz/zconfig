@@ -32,7 +32,7 @@ This command already understands `--help`, `--version` and wrong input. `zconfig
 | `local -A _fn_complete` | [Values offered by Tab](#completion) | No |
 | `local -A opts=() args=()` | The results, filled by `_fn_init` | Yes |
 
-Declare them in the command itself, before `_fn_init`. An optional array that you leave out is empty: one of a calling command or of the global scope is never used.
+Declare them in the command itself, before `_fn_init`. An optional array that you leave out is empty: one of a calling command or of the global scope is never used. `opts` and `args` are required also in a command that takes neither: without its own, it would overwrite those of the calling command, so this is an error.
 
 ## Description (_fn)
 
@@ -78,7 +78,15 @@ for file in ${(0)args[files]}; do
 done
 ```
 
-Without quotes empty values are skipped; `"${(@0)args[files]}"` keeps them.
+Without quotes empty values are skipped. To keep them, and to tell an empty value from none at all when the argument is optional, check that there is one and quote the expansion:
+
+```zsh
+if (( ${+args[files]} )); then
+    for file in "${(@0)args[files]}"; do
+        print -r -- "$file"
+    done
+fi
+```
 
 ## Options (_fn_opts)
 
@@ -92,7 +100,7 @@ local -a _fn_opts=(
 )
 ```
 
-The results always use the long name:
+The long name must differ from the names of the arguments, because defaults, completion and `_fn_given` take either by its name. The results always use the long name:
 
 ```zsh
 (( ${+opts[force]} )) && print "Force mode"
@@ -139,7 +147,7 @@ At most one option of a group can be used, in the short or long form. `_fn_init`
 local -A _fn_defaults=([port]=443 [format]=json)
 ```
 
-When the user gives no value, `opts` or `args` holds the default, so the code needs no `${opts[port]:-443}`. The help and Tab add `(default: 443)` to the description, so do not write it there (a default with `|` is not shown). A default is checked against the type like any other value.
+When the user gives no value, `opts` or `args` holds the default, so the code needs no `${opts[port]:-443}`. The help and Tab add `(default: 443)` to the description, so do not write it there (a default with `|` is not shown). A default is checked against the type like any other value. It gives way to an option of the user that [excludes](#options-that-exclude-each-other-_fn_conflicts) it, so two options of one group cannot both have a default.
 
 `${+opts[port]}` is then always 1. To learn whether the user gave the value, ask `_fn_given port`, for an option or an argument.
 
@@ -250,7 +258,9 @@ local -A _fn_complete=(
 )
 ```
 
-It only helps while typing: `_fn_init` does not check the value against it. To find the declarations, zsh reads the statements before `_fn_init` that assign them, and never runs the command, so write them as plain `local` statements. A completion that you set for your command with `compdef` in `zshrc.zsh` takes precedence.
+An entry in `_fn_complete` comes first, also an empty one. Without it, the [subcommands](#subcommands-_fn_commands) are offered for the argument of the type `command`, or, when there is none, for the first argument if it has no type. Everything else completes by type.
+
+It only helps while typing: `_fn_init` does not check the value against it. To find the declarations, zsh reads the statements before `_fn_init` that assign them, and never runs the command, so write them as plain `local` statements. A substitution in them runs at every Tab: `[info]="$(get_description)"` calls `get_description`. Keep the declarations free of such calls, and use a function in `_fn_complete` for values that change. A completion that you set for your command with `compdef` in `zshrc.zsh` takes precedence.
 
 ## Checks and Exit Codes
 
@@ -268,7 +278,7 @@ The status of `_fn_init` only says whether to continue: it is non-zero also afte
 Help goes to stdout, so `zget --help | less` works. Both the help and these errors have no color codes when they go to a file or a pipe, and when [`NO_COLOR`](https://no-color.org) is set to any text. What your command prints itself does not change. Errors go to stderr, with a short reminder:
 
 ```
-Invalid value for argument <times>: 'x' is not integer number.
+Invalid value for argument <times>: 'x' is not an integer.
 Usage: fntest [options] <input> <times> [output]
 For more information use `fntest --help`
 ```

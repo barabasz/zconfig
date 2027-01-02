@@ -94,6 +94,7 @@ print "not a certificate" > $tmp/bad.pem
 assert_rc 1 sslinfo -F $tmp/bad.pem
 assert_rc 2 sslinfo -F $tmp/leaf.pem localhost
 assert_rc 2 sslinfo -C $tmp/ca.pem -F $tmp/leaf.pem
+assert_rc 2 sslinfo -C $tmp/missing.pem -F $tmp/missing.pem
 assert_rc 1 sslinfo -C $tmp/missing.pem localhost
 
 ## --warn moves the threshold of code 4

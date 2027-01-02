@@ -7,7 +7,7 @@ local -A _fn=(
     [info]="Test function demonstrating fn.zsh library"
     [desc]="fntest function. This function is intended to showcase how to use the
             fn.zsh library for parsing command-line options and arguments in Zsh scripts."
-    [version]="0.3.0"
+    [version]="0.3.1"
     [created]="2025"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -54,21 +54,34 @@ _fn_init "$@" || return $REPLY
 
 ## Main logic - now it's simple!
 
+local opt arg
+local -a fld flags=() given=()
+for opt in $_fn_opts; do
+    # The fourth field is the value name, and a flag has none
+    fld=("${(@s:|:)opt}")
+    [[ -n ${fld[4]} ]] || flags+=(${fld[1]})
+done
+# A default is not given by the user
+for opt in ${(k)opts}; do
+    ! _fn_given $opt || given+=($opt)
+done
+
 printc "Options:" $y
 print "  Number of possible options: $y${#_fn_opts}$x"
-print "  Number of used options: $y${#opts}$x"
+print "  Number of used options: $y${#given}$x"
 
 if (( #opts )); then
-    print "  Used options and their values:"
-    for opt in "${(@k)opts}"; do
+    print "  Options and their values:"
+    for opt in ${(ok)opts}; do
         print -n -- "    ${y}•$x $c$opt$x"
-        # An option that can repeat holds all its values, split by the flag (0)
-        if [[ -n ${opts[$opt]} ]]; then
-            print -n " => $y'$x$c${(j:', ':)${(0)opts[$opt]}}$x$y'$x"
-            _fn_given $opt && print || print " (default)"
-        else
-            print " (flag)$x"
+        if (( ${flags[(Ie)$opt]} )); then
+            print " (flag)"
+            continue
         fi
+        # An option that can repeat holds all its values, split by the flag (0);
+        # the quotes and (@) keep the empty ones
+        print -rn -- " => $y'$x$c${(j:', ':)${(@0)opts[$opt]}}$x$y'$x"
+        (( ${given[(Ie)$opt]} )) && print || print " (default)"
     done
 fi
 
@@ -79,8 +92,8 @@ print "  Number of used arguments: $y${#args}$x"
 
 if (( #args )); then
     print "  Used arguments and their values:"
-    for arg in "${(@k)args}"; do
-        print "    ${y}•$x $c$arg$x => $y'$x$c${(j:', ':)${(0)args[$arg]}}$x$y'$x"
+    for arg in ${(ok)args}; do
+        print -r -- "    ${y}•$x $c$arg$x => $y'$x$c${(j:', ':)${(@0)args[$arg]}}$x$y'$x"
     done
 fi
 

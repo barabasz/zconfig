@@ -292,7 +292,7 @@ assert_fail _fn_validate_type 99999999999999999999 "integer[1;10]"
 assert_eq "$(_fn_validate_type 99999999999999999999 'integer[1;10]' 2>&1)" "" "a long number gives no warning"
 assert_fail _fn_validate_type "" "string(0;100]"
 _fn_type_error_msg n 11 "integer(;10]"
-assert_eq "$REPLY" "Invalid value for argument <n>: '11' is not integer number ≤ 10." "message without a lower bound"
+assert_eq "$REPLY" "Invalid value for argument <n>: '11' is not an integer ≤ 10." "message without a lower bound"
 for spec in "integer[3;3]" "integer(;10]" "float(0;]" "float(0;1)" "float[-.5;1.]" "string[1;)" "string[0;0]" \
             "url[http,https]" url ipv4 ""; do
     assert_ok _fn_validate_type_name "$spec"
@@ -373,12 +373,14 @@ _fn_on_tty() {
     zpty -d fntty
     print -r -- "$tty_out"
 }
-assert_ok _fn_has "$(_fn_on_tty 'fncolor --help')" $'\e[0;36mtext'
-assert_ok _fn_has "$(_fn_on_tty 'fncolor --unknown')" $'\e[0;31m!'
+# NO_COLOR is set or emptied in each, because the tests can run with it
+assert_ok _fn_has "$(_fn_on_tty 'NO_COLOR= fncolor --unknown')" $'\e[0;31m!'
 assert_fail _fn_has "$(_fn_on_tty 'NO_COLOR=1 fncolor --help')" $'\e['
 assert_ok _fn_has "$(_fn_on_tty 'NO_COLOR= fncolor --help')" $'\e[0;36mtext'
 # The stream that is printed to decides
-assert_fail _fn_has "$(_fn_on_tty 'fncolor --help | cat')" $'\e['
+assert_fail _fn_has "$(_fn_on_tty 'NO_COLOR= fncolor --help | cat')" $'\e['
+assert_fail _fn_has "$(_fn_on_tty 'NO_COLOR= fncolor --unknown 2>&1 | cat')" $'\e['
+assert_fail _fn_has "$(_fn_on_tty 'NO_COLOR=1 fncolor --unknown')" $'\e['
 unfunction fncolor _fn_on_tty
 unset r g y c p x ICO_ERROR
 
@@ -549,6 +551,10 @@ assert_rc 0 fnmany_bad a b c d
 bad_args=("one|One|r" "two...|Two|r")
 assert_ok _fn_has "$(fnmany_bad a 2>&1)" "Expected at least 2 arguments, got 1."
 bad_value=...;                    assert_out 3 _fn_bad
+# The same name for an argument and an option
+bad_args=("port|Port|r");         bad_value=port; assert_out 3 _fn_bad
+bad_args=("flag...|Flag|r");      assert_out 3 _fn_bad
+bad_args=("num|Number|r");        bad_value=num; assert_out 0 _fn_bad
 # Defaults of a calling command do not count
 fndefault_child() {
     local -A _fn=([info]="x") opts=() args=()
@@ -560,3 +566,95 @@ fndefault_parent() { local -A _fn_defaults=([port]=1); fndefault_child }
 assert_out none fndefault_parent
 rm -rf $disk
 unfunction _fn_disk _fn_bad _fn_has fnmany fnmany_bad fndefault_child fndefault_parent
+
+## fn.zsh: a default gives way to an option of the user that excludes it
+fnexclude() {
+    local -A _fn=([info]="x") opts=() args=()
+    local -a _fn_opts=("json|j|J|file" "yaml|y|Y|file" "raw|r|R" "out|o|O|file")
+    local -a _fn_conflicts=("json|yaml" "raw|json|out")
+    local -A _fn_defaults=([json]=a.json)
+    _fn_init "$@" || return $REPLY
+    local key
+    for key in ${(ok)opts}; do
+        print -rn -- "$key=${opts[$key]} "
+        ! _fn_given $key || print -rn -- "given "
+    done
+}
+assert_out "json=a.json " fnexclude
+assert_out "json=a.json given " fnexclude -j a.json
+assert_out "yaml=b given " fnexclude --yaml b
+assert_out "raw= given " fnexclude -r
+assert_out "raw= given yaml=b given " fnexclude -r -y b
+assert_rc 2 fnexclude -j a -y b
+functions[fnexclude]=${functions[fnexclude]/a.json/a.json \[yaml\]=b}
+assert_eq "$(fnexclude --help >/dev/null 2>&1; print $status)" 3 "two defaults that exclude each other"
+unfunction fnexclude
+
+## fn.zsh: a command without its own opts and args does not touch those of its caller
+# Usage: fnresults <command>
+fnresults() {
+    local -A _fn=([info]="x") opts=() args=()
+    local -a _fn_args=("item|Item|r") _fn_opts=("quiet|q|Quiet")
+    _fn_init -q hello || return $REPLY
+    "$1" 2>/dev/null
+    print -r -- "$status ${(kv)args} ${(k)opts}"
+}
+fnnone() { local -A _fn=([info]="opts=() args=()"); _fn_init || return $REPLY }
+fnnoargs() { local -A _fn=([info]="x") opts=(); _fn_init || return $REPLY }
+fnnoopts() { local -A _fn=([info]="x") args=(); _fn_init || return $REPLY }
+fnboth() { local -A _fn=([info]="x") opts args; _fn_init || return $REPLY }
+assert_out "3 item hello quiet" fnresults fnnone
+assert_out "3 item hello quiet" fnresults fnnoargs
+assert_out "3 item hello quiet" fnresults fnnoopts
+assert_out "0 item hello quiet" fnresults fnboth
+assert_rc 0 fnboth
+# Nor global ones
+typeset -gA opts=(keep 1) args=(keep 1)
+assert_rc 3 fnnone
+assert_eq "${opts[keep]}${args[keep]}" 11 "global results stay"
+unset opts args
+unfunction fnresults fnnone fnnoargs fnnoopts fnboth
+
+## fn types: integers of any length
+local big=100000000000000000
+local big_value
+for big_value in $big +$big 0$big 1 99999999999999999; do
+    assert_ok _fn_validate_type $big_value "integer[1;$big]"
+done
+for big_value in 100000000000000001 +100000000000000001 0100000000000000001 0 -$big; do
+    assert_fail _fn_validate_type $big_value "integer[1;$big]"
+done
+assert_ok _fn_validate_type -0$big "integer[-$big;-1]"
+assert_fail _fn_validate_type -100000000000000001 "integer[-$big;-1]"
+assert_fail _fn_validate_type -0100000000000000001 "integer[-$big;-1]"
+assert_fail _fn_validate_type -$big "integer(-$big;-1]"
+assert_fail _fn_validate_type $big "integer[1;$big)"
+assert_ok _fn_validate_type -0 "integer[0;0]"
+assert_ok _fn_validate_type -00 "integer[0;5]"
+assert_fail _fn_validate_type -0 "integer(0;5]"
+assert_ok _fn_validate_type 007 "integer[7;7]"
+assert_ok _fn_validate_type 99999999999999999999999999 "integer[1;]"
+assert_eq "$(_fn_validate_type 0100000000000000001 "integer[1;$big]" 2>&1)" "" "no warning about a long number"
+# A range has to contain a number
+for big_value in "[$big;$big]" "($big;100000000000000002)" "(-1;1)" "(99999999999999999998;100000000000000000000)" "(-100000000000000000001;-99999999999999999999)" "[-0;0]"; do
+    assert_ok _fn_validate_type_name "integer$big_value"
+done
+for big_value in "[100000000000000001;$big]" "($big;100000000000000001)" "(99999999999999999999;100000000000000000000)" "(-100000000000000000000;-99999999999999999999)" "(-1;0)" "(0;1)" "(-10;-9)" "[-1;-2]" "($big;$big]"; do
+    assert_fail _fn_validate_type_name "integer$big_value"
+done
+
+## fntest: empty values, defaults and flags
+fpath=($REPO_DIR/functions $fpath)
+autoload -Uz fntest
+# Usage: _fn_shows <text> <part...>
+_fn_shows() {
+    local part
+    for part in "${@[2,-1]}"; do [[ $1 == *"$part"* ]] || return 1; done
+}
+local test_out=$(fntest input.txt 3)
+assert_ok _fn_shows "$test_out" "used options: 0" "cycles => '1' (default)"
+test_out=$(fntest -l '' -f input.txt 3)
+assert_ok _fn_shows "$test_out" "used options: 2" "label => ''" "force (flag)"
+test_out=$(fntest -l A -l '' -l B input.txt 3 a '' b)
+assert_ok _fn_shows "$test_out" "label => 'A', '', 'B'" "output => 'a', '', 'b'"
+unfunction fntest _fn_shows

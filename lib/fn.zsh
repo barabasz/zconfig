@@ -40,19 +40,19 @@ typeset -gA _FN_TYPES=(
 # Human-readable type descriptions for error messages
 typeset -gA _FN_TYPE_DESC=(
     [string]="any text"
-    [char]="single character"
-    [digit]="single digit (0-9)"
-    [integer]="integer number"
-    [float]="decimal number"
-    [date]="date (YYYY-MM-DD)"
-    [time]="time (HH:MM:SS)"
-    [email]="email address"
-    [domain]="domain name"
-    [url]="URL"
-    [datetime]="datetime (YYYY-MM-DDTHH:MM:SS)"
-    [ipv4]="IPv4 address (e.g., 192.168.1.1)"
-    [ipv6]="IPv6 address (e.g., 2001:db8::1)"
-    [bool]="boolean (true/false, yes/no, 1/0)"
+    [char]="a single character"
+    [digit]="a single digit (0-9)"
+    [integer]="an integer"
+    [float]="a number"
+    [date]="a date (YYYY-MM-DD)"
+    [time]="a time (HH:MM:SS)"
+    [email]="an email address"
+    [domain]="a domain name"
+    [url]="a URL"
+    [datetime]="a date with time (YYYY-MM-DDTHH:MM:SS)"
+    [ipv4]="an IPv4 address (e.g., 192.168.1.1)"
+    [ipv6]="an IPv6 address (e.g., 2001:db8::1)"
+    [bool]="true/false, yes/no or 1/0"
     [file]="an existing, readable file"
     [directory]="an existing directory"
     [path]="an existing file or directory"
@@ -158,6 +158,46 @@ _fn_parse_ranged_type() {
     fi
 }
 
+# _fn_compare_integers - Compare two integers of any length as text
+# Arithmetic of zsh has 64 bits, and a float loses the last digits.
+# Usage: _fn_compare_integers <a> <b>
+# Sets: REPLY=-1 (a < b), 0 (equal) or 1 (a > b)
+_fn_compare_integers() {
+    emulate -L zsh
+    setopt extendedglob
+    # Without the sign and leading zeros; zero becomes empty and has no sign
+    local a=${${1#[-+]}##0#} b=${${2#[-+]}##0#}
+    local -i a_sign=1 b_sign=1
+    [[ $1 != -* || -z $a ]] || a_sign=-1
+    [[ $2 != -* || -z $b ]] || b_sign=-1
+    if (( a_sign != b_sign )); then
+        REPLY=$a_sign
+    elif [[ $a == $b ]]; then
+        REPLY=0
+    elif (( ${#a} != ${#b} )); then
+        REPLY=$(( ${#a} > ${#b} ? a_sign : -a_sign ))
+    else
+        [[ $a > $b ]] && REPLY=$a_sign || REPLY=$(( -a_sign ))
+    fi
+}
+
+# _fn_next_integer - Add 1 to an integer of any length
+# Usage: _fn_next_integer <integer>
+# Sets: REPLY
+_fn_next_integer() {
+    emulate -L zsh
+    setopt extendedglob
+    local digits=${${1#[-+]}##0#} kept
+    if [[ $1 == -* && -n $digits ]]; then
+        # Closer to zero: the zeros at the end become nines
+        kept=${digits%%0#}
+        REPLY=-${kept[1,-2]}$(( ${kept[-1]} - 1 ))${${digits#$kept}//0/9}
+    else
+        kept=${digits%%9#}
+        REPLY=${kept[1,-2]}$(( ${kept[-1]:-0} + 1 ))${${digits#$kept}//9/0}
+    fi
+}
+
 # _fn_validate_type - Validate value against type
 # Usage: _fn_validate_type "value" "type"
 # Supports ranged types: integer[min;max], float(min;max), string[min;max], url[schemas]
@@ -224,38 +264,26 @@ _fn_validate_type() {
     esac
 
     # Check range constraints
-    if [[ -n "$min_val" || -n "$max_val" ]]; then
-        local check_val
-        if [[ "$base_type" == "string" ]]; then
-            # For string, check length
-            check_val=${#value}
-        elif [[ "$base_type" == "integer" || "$base_type" == "float" ]]; then
-            # For numeric types, check value
-            check_val=$value
-            # Too long for an integer: compare as a float
-            (( ${#value} > 18 )) && [[ $value != *[.eE]* ]] && check_val+=.
-        else
-            return 0  # Other types don't support ranges
-        fi
-
-        # Check minimum
-        if [[ -n "$min_val" ]]; then
-            if (( min_inc )); then
-                (( check_val < min_val )) && return 1
-            else
-                (( check_val <= min_val )) && return 1
+    [[ -n $min_val$max_val ]] || return 0
+    case $base_type in
+        float)
+            [[ -z $min_val ]] || (( min_inc ? value >= min_val : value > min_val )) || return 1
+            [[ -z $max_val ]] || (( max_inc ? value <= max_val : value < max_val )) || return 1
+            ;;
+        integer|string)
+            # The limits of a text are those of its length
+            [[ $base_type == integer ]] || value=${#value}
+            local REPLY
+            if [[ -n $min_val ]]; then
+                _fn_compare_integers "$value" "$min_val"
+                (( min_inc ? REPLY >= 0 : REPLY > 0 )) || return 1
             fi
-        fi
-        # Check maximum
-        if [[ -n "$max_val" ]]; then
-            if (( max_inc )); then
-                (( check_val > max_val )) && return 1
-            else
-                (( check_val >= max_val )) && return 1
+            if [[ -n $max_val ]]; then
+                _fn_compare_integers "$value" "$max_val"
+                (( max_inc ? REPLY <= 0 : REPLY < 0 )) || return 1
             fi
-        fi
-    fi
-
+            ;;
+    esac
     return 0
 }
 
@@ -273,9 +301,9 @@ _fn_type_error_msg() {
         if [[ "${reply[1]}" == "url" ]]; then
             if [[ -n "${reply[2]}" ]]; then
                 local schemas_readable="${reply[2]//,/, }"
-                desc="URL with schema: ${schemas_readable}"
+                desc="a URL with schema: ${schemas_readable}"
             else
-                desc="URL"
+                desc="a URL"
             fi
             if [[ -n "$is_option" ]]; then
                 REPLY="Invalid value for option ${p}--${name}${x}: '${value//\\/\\\\}' is not ${desc}."
@@ -312,7 +340,7 @@ _fn_type_error_msg() {
         # For string, describe length constraint
         if [[ "$base_type" == "string" ]]; then
             if [[ -n "$constraint" ]]; then
-                desc="string with length ${constraint}"
+                desc="a text with length ${constraint}"
             fi
         else
             # For numeric types
@@ -382,11 +410,12 @@ _fn_check_required() {
 # zsh scoping is dynamic: an array that the current command does not assign may
 # come from a command higher in the call stack (lns called by zapp would accept
 # the options of zapp) or from the global scope.
+# So do opts and args, which would overwrite the results of that command.
 # Sets: _fn[_own], names of the arrays, read by _fn_owns
 _fn_find_own() {
     local name own="" body=""
     local -a words
-    for name in _fn_args _fn_opts _fn_conflicts _fn_defaults _fn_commands _fn_examples; do
+    for name in opts args _fn_args _fn_opts _fn_conflicts _fn_defaults _fn_commands _fn_examples; do
         (( ${(P)+name} )) || continue
         # A local array can only be its own when nothing called the command:
         # the stack holds this function, _fn_init and the command
@@ -397,7 +426,7 @@ _fn_find_own() {
                 body=${functions[${_fn[_caller]:-_}]:-}
                 words=(${(z)body%%$'\n\t'_fn_init *})
             fi
-            [[ -z $body ]] || (( ${words[(I)$name(|+)=*]} )) || continue
+            [[ -z $body ]] || (( ${words[(I)$name(|(|+)=*)]} )) || continue
         fi
         own+=" $name"
     done
@@ -522,9 +551,19 @@ _fn_validate_type_name() {
     [[ -n $min && -n $max ]] || return 0
     if [[ $base == float ]]; then
         (( min < max || (min == max && min_inc && max_inc) ))
-    else
-        (( min + !min_inc <= max - !max_inc ))
+        return
     fi
+    local REPLY
+    _fn_compare_integers $min $max
+    case $REPLY in
+        1) return 1 ;;
+        0) (( min_inc && max_inc )) ;;
+        # Between two neighbors that are both excluded there is nothing
+        *) (( min_inc || max_inc )) && return 0
+           _fn_next_integer $min
+           _fn_compare_integers $REPLY $max
+           (( REPLY < 0 )) ;;
+    esac
 }
 
 # _fn_validate_args - Validate _fn_args definitions (internal, called by _fn_init)
@@ -577,6 +616,7 @@ _fn_validate_args() {
 }
 
 # _fn_validate_opts - Validate _fn_opts definitions (internal, called by _fn_init)
+# Reads the local of _fn_init: arg_names (call _fn_validate_args first)
 # Sets the locals of _fn_init: opt_names, opt_types, opt_repeats
 # Returns: 0 if valid, 1 if errors found
 _fn_validate_opts() {
@@ -594,6 +634,9 @@ _fn_validate_opts() {
             error="long option name is required"
         elif [[ $long != [a-zA-Z][a-zA-Z0-9-]# ]]; then
             error="invalid long option name '$long'"
+        elif (( ${arg_names[(Ie)$long]} )); then
+            # _fn_given, _fn_defaults and _fn_complete take either by its name
+            error="option '$long' has the name of an argument"
         elif (( ${+opt_names[--$long]} )); then
             error="duplicate long option name '$long'"
         elif [[ -n $short && $short != [a-zA-Z0-9] ]]; then
@@ -672,6 +715,14 @@ _fn_validate_defaults() {
             _fn_def_error _fn_defaults "$name" "$error" "${_fn_defaults[$name]}"
             return 1
         fi
+    done
+    local group
+    local -a names=(${(k)_fn_defaults})
+    for group in "${(@)_fn_conflicts}"; do
+        types=(${${(s:|:)group}:*names})
+        (( ${#types} > 1 )) || continue
+        _fn_def_error _fn_defaults "${types[2]}" "'${types[1]}' excludes it (_fn_conflicts) and has a default too" ""
+        return 1
     done
     return 0
 }
@@ -1189,14 +1240,18 @@ _fn_init() {
         _fn_printe "Definition error: ${g}${caller}${x} has no ${c}local -A _fn=(...)${x} of its own."
         REPLY=3; return 3
     fi
-    opts=()
-    args=()
     _fn[_caller]=$caller
     : ${_fn[name]:=${caller:-unknown}}
 
     # An array that the command does not assign is empty, whatever a command
     # higher in the call stack or the global scope has in it
     _fn_find_own
+    if ! { _fn_owns opts && _fn_owns args }; then
+        _fn_printe "Definition error: ${g}${caller}${x} has no ${c}local -A opts=() args=()${x} of its own."
+        REPLY=3; return 3
+    fi
+    opts=()
+    args=()
     _fn_owns _fn_args || local -a _fn_args=()
     _fn_owns _fn_opts || local -a _fn_opts=()
     _fn_owns _fn_conflicts || local -a _fn_conflicts=()
@@ -1379,7 +1434,13 @@ _fn_init() {
 
     _fn[_given]=" ${(k)parsed_opts} ${(k)parsed_args} "
     for name in ${(k)_fn_defaults}; do
-        (( ! ${+opt_types[$name]} || ${+parsed_opts[$name]} )) || parsed_opts[$name]=${_fn_defaults[$name]}
+        if (( ${+opt_types[$name]} && ! ${+parsed_opts[$name]} )); then
+            # No default next to an option of the user that excludes it
+            for arg in "${(@)_fn_conflicts}"; do
+                [[ "|$arg|" != *"|$name|"* ]] || (( ! ${#${(@)${(s:|:)arg}:*given}} )) || continue 2
+            done
+            parsed_opts[$name]=${_fn_defaults[$name]}
+        fi
         (( ! ${opt_args[(Ie)$name]} || ${+parsed_args[$name]} )) || parsed_args[$name]=${_fn_defaults[$name]}
     done
 

@@ -28,7 +28,8 @@ register_completions() {
 }
 
 # Read the declarations of a command without running it: only the statements
-# before _fn_init that declare _fn and its arrays are used
+# before _fn_init that declare _fn and its arrays are used. A substitution in them,
+# as in [info]="$(get_text)", does run, each time.
 # Usage: _fn_read_definitions <command>
 # Sets: the locals of _fn_completer, through _fn_init (see there)
 # Returns: 0 success, 1 not a command built on fn.zsh, or a wrong declaration
@@ -101,12 +102,18 @@ _fn_completer() {
         fi
     done
 
-    local -i i=0
+    # The subcommands belong to the argument of the type command; without one, to
+    # the first argument, unless it has another type
+    local -i i=0 commands_at=0
+    if (( ${#def_commands} )); then
+        commands_at=${def_args[(i)*\|*\|*\|command]}
+        (( commands_at <= ${#def_args} )) || [[ ${def_args[1]} == *\|*\|*\|?* ]] || commands_at=1
+    fi
     for spec in "${(@)def_args}"; do
         (( i++ ))
         fld=("${(@s:|:)spec}")
         text=${fld[2]:-${fld[1]%...}}
-        if [[ ${fld[4]} == command ]] || (( i == 1 && ${#def_commands} )); then
+        if (( ! ${+def_complete[${fld[1]%...}]} )) && [[ $i == $commands_at ]]; then
             action=" _fn_complete_commands"
         else
             _fn_complete_action "${fld[1]%...}" "${fld[4]}"

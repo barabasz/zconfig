@@ -10,7 +10,7 @@ local -A _fn=(
             the result of chain and host name verification, TLS version and cipher,
             SANs, key, validity and days left, with warnings for weak parameters.
             Other modes print a single field or the openssl text dump."
-    [version]="1.1.4"
+    [version]="1.1.5"
     [created]="2024-08-15"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -52,6 +52,7 @@ local -a _fn_opts=(
 
 local -a _fn_conflicts=(
     "file|resolve"
+    "file|cafile"
     "most|all|alt|common|issuer|subject|dates|end|from|serial"
 )
 local -A _fn_defaults=([port]=443 [timeout]=10 [warn]=30)
@@ -102,7 +103,6 @@ local host="" port="" ip=""
 
 if [[ -n $file ]]; then
     [[ -z $input ]] || { printe "Give either a host or --file, not both."; return 2 }
-    [[ -z $cafile ]] || { printe "--cafile needs a host; a file is not verified."; return 2 }
 elif [[ -n $input ]]; then
     case $input in
         \[*\]:<->) host=${${input%:*}#\[}; host=${host%\]}; port=${input##*:} ;;
