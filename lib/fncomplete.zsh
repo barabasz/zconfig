@@ -85,11 +85,13 @@ _fn_completer() {
         else
             names="(${fld[2]:+-${fld[2]} }--${fld[1]})"
         fi
+        # The short form is known but not offered ("!"), or the list would have
+        # every option twice
         if [[ -n ${fld[4]} ]]; then
-            [[ -z ${fld[2]} ]] || specs+=("$names-${fld[2]}+[$text]$action")
+            [[ -z ${fld[2]} ]] || specs+=("!$names-${fld[2]}+[$text]$action")
             specs+=("$names--${fld[1]}=[$text]$action")
         else
-            [[ -z ${fld[2]} ]] || specs+=("$names-${fld[2]}[$text]")
+            [[ -z ${fld[2]} ]] || specs+=("!$names-${fld[2]}[$text]")
             specs+=("$names--${fld[1]}[$text]")
         fi
     done

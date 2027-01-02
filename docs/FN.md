@@ -179,7 +179,7 @@ local -a _fn_examples=(
 
 ## Completion
 
-Commands in `functions/`, those of zconfig and yours, complete with Tab from the same declarations: options with their descriptions, subcommands, and values. There is nothing to write for it.
+Commands in `functions/`, those of zconfig and yours, complete with Tab from the same declarations: options with their descriptions (by the long name only, so that none is listed twice), subcommands, and values. There is nothing to write for it.
 
 A value completes by its type: `domain` offers host names, `url` URLs, `bool` its words, any text files, and the other types show what is expected. `_fn_complete` changes that for an argument or option, by its (long) name:
 

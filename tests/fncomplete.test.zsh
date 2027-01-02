@@ -87,6 +87,11 @@ assert_out "tools" _tab "zconfig lib "
 assert_out "sub" _tab "zconfig link "
 assert_out "link sub" _tab "rmln "
 assert_out "notes.txt" _tab "y2j no"
+# Only the long names are offered, but the short ones work
+assert_out "--files --help --no-fetch --version" _tab "zgit -"
+assert_out "message" _tab "sslinfo -p "
+assert_out "notes.txt" _tab "tabuser -p no"
+assert_out "notes.txt" _tab "tabuser -fp no"
 # An option given in one form is not offered again in the other
 assert_out "--brew --help --quiet --test --version" _tab "zapp -a --"
 
