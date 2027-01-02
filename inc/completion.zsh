@@ -42,7 +42,7 @@ zstyle ':completion:*' auto-description 'specify: %d'
 # Completions with a cache (e.g. brew) would save it in $ZDOTDIR, the repository
 zstyle ':completion:*' cache-path "$ZSH_CACHE_DIR/zcompcache"
 zstyle ':completion:*' completer _expand _complete
-zstyle ':completion:*' format 'Completing %d'
+zstyle ':completion:*' format '[%d]'
 zstyle ':completion:*' group-name ''
 zstyle ':completion:*' list-colors ''
 zstyle ':completion:*' list-prompt %SAt %p: Hit TAB for more, or the character to insert%s
