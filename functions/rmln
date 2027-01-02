@@ -1,13 +1,13 @@
 # Part of zconfig · https://github.com/barabasz/zconfig · MIT License
 #
-# Remove a symbolic link only
+# Remove symbolic links only
 # Use 'rmln --help' for more information.
 
 local -A _fn=(
-    [info]="Remove a symbolic link only"
-    [desc]="Removes a file or directory only if it is a symbolic link.
-            Refuses to remove regular files, directories, or other objects."
-    [version]="0.5.2"
+    [info]="Remove symbolic links only"
+    [desc]="Removes files and directories only if they are symbolic links.
+            When one of them is not, nothing is removed."
+    [version]="0.6.0"
     [created]="2025"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -16,39 +16,25 @@ local -A _fn=(
 )
 
 local -a _fn_args=(
-    "path|Symbolic link to remove|r"
+    "path...|Symbolic link to remove|r|symlink"
 )
-
-local -A _fn_complete=([path]="_files -g '*(@)'")
 
 local -a _fn_examples=(
     "rmln ~/.zshrc|Remove symlink ~/.zshrc"
-    "rmln /tmp/mylink|Remove symlink /tmp/mylink"
+    "rmln /tmp/mylink /tmp/other|Remove two symlinks"
 )
 
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
-local link_path="${args[path]}"
-local full_path="${link_path:a}"
-
-# Check if exists (including broken symlinks)
-if [[ ! -e "$link_path" && ! -L "$link_path" ]]; then
-    printe "${c}${full_path}${x} does not exist."
-    return 1
-fi
-
-# Check if it's a symlink
-if [[ ! -L "$link_path" ]]; then
-    printe "${c}${full_path}${x} is not a symbolic link."
-    return 1
-fi
-
-# Remove the symlink
-if rm -f "$link_path"; then
-    prints "Symbolic link ${c}${full_path}${x} removed."
-    return 0
-else
-    printe "Failed to remove symbolic link ${c}${full_path}${x}."
-    return 1
-fi
+local link_path
+local -i failed=0
+for link_path in ${(0)args[path]}; do
+    if rm -f -- "$link_path"; then
+        prints "Symbolic link ${c}${link_path:a}${x} removed."
+    else
+        printe "Failed to remove symbolic link ${c}${link_path:a}${x}."
+        failed=1
+    fi
+done
+return $failed

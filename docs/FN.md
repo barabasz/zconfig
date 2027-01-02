@@ -25,6 +25,7 @@ This command already understands `--help`, `--version` and wrong input. `zconfig
 | `local -A _fn` | [Description of the command](#description-_fn) | Yes |
 | `local -a _fn_args` | [Arguments](#arguments-_fn_args) | No |
 | `local -a _fn_opts` | [Options](#options-_fn_opts) | No |
+| `local -A _fn_defaults` | [Default values](#default-values-_fn_defaults) | No |
 | `local -a _fn_conflicts` | [Options that exclude each other](#options-that-exclude-each-other-_fn_conflicts) | No |
 | `local -a _fn_commands` | [Subcommands](#subcommands-_fn_commands) | No |
 | `local -a _fn_examples` | [Examples](#examples-_fn_examples) | No |
@@ -60,6 +61,25 @@ local -a _fn_args=(
 
 `r` (required) is the default, and the default [type](#types) is `string`. Optional arguments come after the required ones. The values are in `${args[input]}` and so on.
 
+### Any Number of Values
+
+`...` after the name of the last argument accepts any number of values, and after the value name of an option lets that option repeat:
+
+```zsh
+local -a _fn_args=("files...|Files to read|r|file")      # one or more; with o also none
+local -a _fn_opts=("label|l|Add a label|text...")        # -l one -l two
+```
+
+The name in `args` and `opts` is without the dots. The values are separated with NUL, which the flag `(0)` of zsh splits, and each of them is checked against the type:
+
+```zsh
+for file in ${(0)args[files]}; do
+    print -r -- "$file"
+done
+```
+
+Without quotes empty values are skipped; `"${(@0)args[files]}"` keeps them.
+
 ## Options (_fn_opts)
 
 `long|short|description|value name|type`
@@ -76,7 +96,7 @@ The results always use the long name:
 
 ```zsh
 (( ${+opts[force]} )) && print "Force mode"
-print "Count: ${opts[count]:-1}"
+print "Count: ${opts[count]:-not given}"
 ```
 
 `-h`, `--help` and `-v`, `--version` are added for you. When your command uses `-h` or `-v` for something else, they become `-H` or `-V`, and if that is used too, only the long form remains.
@@ -91,7 +111,7 @@ For an option with a value (`num|n|Number|n|integer`) and a flag (`force|f|Force
 | `-fn5` | The flag and the value: short options can be grouped, and the first one with a value takes the rest of the word |
 | `--num -5`, `--text -fn`, `--text --foo=bar` | The whole next word is the value, also when it looks like an option |
 | `--text=`, `--text ""` | An empty value; valid only for `string` |
-| `-n 2 --num 7` | `7`: the last one wins, in either form |
+| `-n 2 --num 7` | `7`: the last one wins, in either form, unless the option [can repeat](#any-number-of-values) |
 | `--force=no`, `-f=1` | Error: a flag takes no value |
 | `--num5`, `--nu 5` | Error: a long name is never shortened, and its value needs a space or `=` |
 | `--num`, `--num -- 5` | Error: the value is missing |
@@ -111,6 +131,18 @@ local -a _fn_conflicts=("json|yaml|csv")
 
 At most one option of a group can be used, in the short or long form. `_fn_init` reports the others as an error, the help lists the group below the options, and Tab no longer offers them.
 
+### Default Values (_fn_defaults)
+
+`[name]=value`, for an option with a value (by its long name) or an optional argument:
+
+```zsh
+local -A _fn_defaults=([port]=443 [format]=json)
+```
+
+When the user gives no value, `opts` or `args` holds the default, so the code needs no `${opts[port]:-443}`. The help and Tab add `(default: 443)` to the description, so do not write it there (a default with `|` is not shown). A default is checked against the type like any other value.
+
+`${+opts[port]}` is then always 1. To learn whether the user gave the value, ask `_fn_given port`, for an option or an argument.
+
 ## Types
 
 | Type | Accepts |
@@ -121,10 +153,17 @@ At most one option of a group can be used, in the short or long form. `_fn_init`
 | `bool` | `true`, `false`, `yes`, `no`, `1`, `0` |
 | `date`, `time`, `datetime` | `YYYY-MM-DD`, `HH:MM:SS`, `YYYY-MM-DDTHH:MM:SS`; the day must exist, so `2026-02-31` is refused |
 | `ipv4`, `ipv6`, `domain`, `email` | An address or a name; only the form is checked |
+| `enum[json,yaml,csv]` | One of these words, exactly as written; Tab offers them |
+| `file` | An existing file that can be read |
+| `directory` | An existing directory |
+| `path` | An existing file or directory |
+| `symlink` | A symbolic link, also a broken one |
 | `command` | A name from [`_fn_commands`](#subcommands-_fn_commands); only for arguments |
 | `url` | A URL of any scheme; `url[http,https]` allows only these |
 
 An empty value is valid only for `string`.
+
+Use the types of files only for what has to exist, not for a file that the command will create. A missing one is no wrong call: when it is the only problem, the command ends with 1 and without the usage reminder.
 
 ### Limits
 
@@ -199,7 +238,7 @@ local -a _fn_examples=(
 
 Commands in `functions/`, those of zconfig and yours, complete with Tab from the same declarations: options with their descriptions (by the long name only, so that none is listed twice), subcommands, and values. Where a subcommand is expected, the options are listed below the subcommands; elsewhere they appear after `-`. There is nothing to write for it.
 
-A value completes by its type: `domain` offers host names, `url` URLs, `bool` its words, any text files, and the other types show what is expected. `_fn_complete` changes that for an argument or option, by its (long) name:
+A value completes by its type: `domain` offers host names, `url` URLs, `bool` and `enum` their words, `directory` directories, `symlink` symbolic links, any text and the other types of files all files, and the other types show what is expected. `_fn_complete` changes that for an argument or option, by its (long) name:
 
 ```zsh
 local -A _fn_complete=(
@@ -220,7 +259,7 @@ It only helps while typing: `_fn_init` does not check the value against it. To f
 | `$REPLY` | Meaning |
 |----------|---------|
 | `0` | Help or version was shown |
-| `1` | A required command is missing |
+| `1` | A required command, or a file named by the user, is missing |
 | `2` | Wrong input of the user |
 | `3` | Wrong declaration in the command |
 

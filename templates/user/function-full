@@ -22,17 +22,29 @@ local -A _fn=(
 ## Arguments: "name|description|r or o|type" (r: required, the default; o: optional)
 # Types: string, char, digit, integer, float, bool, date, time, datetime, ipv4,
 # ipv6, email, domain, url. With limits: integer[1;10], float(0;1), string[1;20],
-# url[http,https]
+# url[http,https]. Only these words: enum[json,yaml]. Something that exists: file,
+# directory, path, symlink
+# Any number of values: "files...|Files to read|r|file", as the last argument;
+# then: for file in ${(0)args[files]}; do ... done
 
 local -a _fn_args=(
     "name|Who to greet|o|string[1;50]"
 )
 
-## Options: "long|short|description|value name|type" (no value name: a flag)
+## Options: "long|short|description|value name|type" (no value name: a flag;
+## "text..." as the value name: the option can repeat)
 
 local -a _fn_opts=(
-    "count|n|How many times (default: 1)|number|integer[1;10]"
+    "count|n|How many times|number|integer[1;10]"
     "date|d|Add today's date"
+)
+
+## Defaults: [name of an option or optional argument]=value, shown in the help
+# _fn_given count tells whether the user gave the value
+
+local -A _fn_defaults=(
+    [name]=world
+    [count]=1
 )
 
 ## Options that cannot be used together: "long|long|..."
@@ -68,10 +80,10 @@ local -a _fn_examples=(
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
-local name=${args[name]:-world} greeting
+local name=${args[name]} greeting
 greeting="Hello $name from @NAME@"
 (( ${+opts[date]} )) && greeting+=", $(date +%Y-%m-%d)"
 
-repeat ${opts[count]:-1}; do
+repeat ${opts[count]}; do
     print -r -- $greeting
 done

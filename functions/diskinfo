@@ -5,9 +5,9 @@
 
 local -A _fn=(
     [info]="Display disk usage statistics"
-    [version]="0.5.1"
+    [version]="0.5.2"
     [created]="2025"
-    [modified]="2026-12-29"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
 )
@@ -15,6 +15,8 @@ local -A _fn=(
 local -a _fn_args=(
     "path|Directory or mount point to analyze|o"
 )
+
+local -A _fn_defaults=([path]=.)
 
 local -a _fn_examples=(
     "diskinfo|Show stats for current directory"
@@ -25,7 +27,7 @@ local -a _fn_examples=(
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
-local target="${args[path]:-.}"
+local target="${args[path]}"
 
 # Check dependencies
 (( ${+functions[_df_fields]} ))   || { printe "Missing _df_fields()"; return 1; }

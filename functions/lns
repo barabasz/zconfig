@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Create symbolic link safely"
     [desc]="Creates a symbolic link with safety checks. Validates that source exists,
             creates parent directories if needed, handles existing targets gracefully."
-    [version]="0.6.0"
+    [version]="0.6.1"
     [created]="2025"
-    [modified]="2026-12-28"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="If target exists as a symlink pointing elsewhere, it is replaced.
@@ -19,7 +19,7 @@ local -A _fn=(
 )
 
 local -a _fn_args=(
-    "source|Source file or directory|r"
+    "source|Source file or directory|r|path"
     "target|Target symlink path|r"
 )
 
@@ -34,12 +34,6 @@ _fn_init "$@" || return $REPLY
 local source="${args[source]:a}"
 local target="${args[target]:a}"
 local target_dir="${target:h}"
-
-# Validate: source must exist
-if [[ ! -e "$source" ]]; then
-    printe "Source does not exist: ${c}${source}${x}"
-    return 1
-fi
 
 # Validate: source and target must be different
 if [[ "$source" == "$target" ]]; then

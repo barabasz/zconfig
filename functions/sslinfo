@@ -10,7 +10,7 @@ local -A _fn=(
             the result of chain and host name verification, TLS version and cipher,
             SANs, key, validity and days left, with warnings for weak parameters.
             Other modes print a single field or the openssl text dump."
-    [version]="1.1.3"
+    [version]="1.1.4"
     [created]="2024-08-15"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -31,12 +31,12 @@ local -a _fn_args=(
 )
 
 local -a _fn_opts=(
-    "file|F|Use local certificate file (PEM or DER)|file"
-    "port|p|Port to connect to (default: 443)|port|integer[1;65535]"
-    "timeout|t|Connection timeout in seconds (default: 10)|sec|integer[1;300]"
+    "file|F|Use local certificate file (PEM or DER)|file|file"
+    "port|p|Port to connect to|port|integer[1;65535]"
+    "timeout|t|Connection timeout in seconds|sec|integer[1;300]"
     "resolve|r|Connect to this IP, keep SNI and name check for the host|ip"
-    "cafile|C|Verify against the CA certificates in this PEM file only (as curl --cacert)|file"
-    "warn|w|Days before expiry that return code 4 (default: 30)|days|integer[1;3650]"
+    "cafile|C|Verify against the CA certificates in this PEM file only (as curl --cacert)|file|file"
+    "warn|w|Days before expiry that return code 4|days|integer[1;3650]"
     "most|m|Print most info (skip modulus/exponent/hex)"
     "all|a|Print full certificate output"
     "alt|A|Print Subject Alternative Names (SANs)"
@@ -54,6 +54,7 @@ local -a _fn_conflicts=(
     "file|resolve"
     "most|all|alt|common|issuer|subject|dates|end|from|serial"
 )
+local -A _fn_defaults=([port]=443 [timeout]=10 [warn]=30)
 local -a _fn_commands=()
 
 local -A _fn_complete=([host]=_hosts [resolve]="")
@@ -94,7 +95,7 @@ if [[ -n ${NO_COLOR-} || ! -t 1 ]]; then
 fi
 
 local file=${opts[file]:-} input=${args[host]:-} cafile=${opts[cafile]:-}
-local -i debug=${+opts[debug]} timeout=${opts[timeout]:-10} warn_days=${opts[warn]:-30}
+local -i debug=${+opts[debug]} timeout=${opts[timeout]} warn_days=${opts[warn]}
 local host="" port="" ip=""
 
 ## Source: host or file
@@ -102,7 +103,6 @@ local host="" port="" ip=""
 if [[ -n $file ]]; then
     [[ -z $input ]] || { printe "Give either a host or --file, not both."; return 2 }
     [[ -z $cafile ]] || { printe "--cafile needs a host; a file is not verified."; return 2 }
-    [[ -f $file ]] || { printe "File not found: $file"; return 1 }
 elif [[ -n $input ]]; then
     case $input in
         \[*\]:<->) host=${${input%:*}#\[}; host=${host%\]}; port=${input##*:} ;;
@@ -111,18 +111,17 @@ elif [[ -n $input ]]; then
         [^:]##:<->) host=${input%:*}; port=${input##*:} ;;
         *)         host=$input ;;
     esac
-    if [[ -n $port && -n ${opts[port]:-} && $port != ${opts[port]} ]]; then
+    if [[ -n $port && $port != ${opts[port]} ]] && _fn_given port; then
         printe "Port given twice: ${c}${input}${x} and --port ${c}${opts[port]}${x}"
         return 2
     fi
-    port=${port:-${opts[port]:-443}}
+    port=${port:-${opts[port]}}
     [[ $port == <1-65535> ]] || { printe "Invalid port: $port"; return 2 }
 else
     printe "Missing host or --file option."
     _fn_usage_short >&2
     return 2
 fi
-[[ -z $cafile || -f $cafile ]] || { printe "CA file not found: $cafile"; return 1 }
 (( debug )) && print -u2 "DEBUG: host=$host port=$port file=$file timeout=$timeout"
 
 ## Fetch: one place for every mode, so all of them send SNI and use the timeout

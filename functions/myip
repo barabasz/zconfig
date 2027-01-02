@@ -9,7 +9,7 @@ local -A _fn=(
             With -l or -w, prints only that address without a label, for use in scripts.
             The public address comes from many DNS and HTTP services queried in parallel:
             the first valid answer wins and the remaining queries are cancelled."
-    [version]="1.0.2"
+    [version]="1.0.3"
     [created]="2024-02-26"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -28,9 +28,10 @@ local -a _fn_opts=(
     "ipv6|6|Show IPv6 addresses instead of IPv4"
     "interface|i|LAN: use this network interface|iface"
     "all|a|LAN: show all addresses of the interface"
-    "timeout|t|WAN: timeout in seconds (default: 2)|sec|integer[1;30]"
+    "timeout|t|WAN: timeout in seconds|sec|integer[1;30]"
     "verbose|V|WAN: show which service answered first and how fast"
 )
+local -A _fn_defaults=([timeout]=2)
 local -a _fn_commands=()
 local -A _fn_complete=([interface]=get_interfaces)
 
@@ -59,7 +60,7 @@ if (( ! lan )) && (( ${+opts[interface]} || ${+opts[all]} )); then
     _fn_usage_short >&2
     return 2
 fi
-if (( ! wan )) && (( ${+opts[timeout]} || ${+opts[verbose]} )); then
+if (( ! wan )) && { (( ${+opts[verbose]} )) || _fn_given timeout; }; then
     printe "Options -t and -V apply to the WAN address only."
     _fn_usage_short >&2
     return 2
@@ -87,7 +88,7 @@ fi
 ## WAN
 if (( wan )); then
     local -F start=$EPOCHREALTIME
-    get_public_ip $ip_opts -t ${opts[timeout]:-2} >/dev/null
+    get_public_ip $ip_opts -t ${opts[timeout]} >/dev/null
     case $status in
         0)
             if (( ${+opts[verbose]} )); then

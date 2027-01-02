@@ -328,7 +328,8 @@ for fn_cmd in ${fn_cmds:#*.zwc}; do
         [[ $fn_line == $fn_cmd(| *) && $fn_line != *[\|\>\<\&\;\$\`]* ]] || continue
         fn_words=("${(@Q)${(z)fn_line}}")
         (( fn_checked++ ))
-        ZDOTDIR= $fn_words >/dev/null 2>&1 || wrong_examples+=("$fn_line")
+        # 1 is only a file that does not exist here
+        ZDOTDIR= $fn_words >/dev/null 2>&1 || (( status == 1 )) || wrong_examples+=("$fn_line")
     done
     unfunction $fn_cmd
 done
@@ -414,7 +415,7 @@ fnconflict_child() {
 }
 fnconflict_parent() { local -a _fn_conflicts=("json|yaml"); fnconflict_child -j -y }
 assert_rc 0 fnconflict_parent
-unfunction _fn_has fnconflict fnconflict_bad fnconflict_child fnconflict_parent
+unfunction fnconflict fnconflict_bad fnconflict_child fnconflict_parent
 
 ## fn.zsh: the type command
 fncommand() {
@@ -453,3 +454,109 @@ for date_value in 2026-02-29 1900-02-29 2026-02-31 2026-04-31 2026-13-01 2026-00
     assert_fail _fn_validate_type $date_value date
     assert_fail _fn_validate_type ${date_value}T12:00:00 datetime
 done
+
+## fn types: enum, and files that have to exist
+assert_ok _fn_validate_type json "enum[json,yaml]"
+assert_fail _fn_validate_type JSON "enum[json,yaml]"
+assert_fail _fn_validate_type json,yaml "enum[json,yaml]"
+assert_fail _fn_validate_type "" "enum[json,yaml]"
+assert_fail _fn_validate_type "*" "enum[json,yaml]"
+assert_ok _fn_validate_type_name "enum[one]"
+local enum_type
+for enum_type in "enum" "enum[]" "enum[a,,b]" "enum[a,a]" "enum[a b]" "enum[a,b" "enum[a,]" "enum(a,b)"; do
+    assert_fail _fn_validate_type_name "$enum_type"
+done
+local disk=$(mktemp -d)
+: > $disk/file
+mkdir $disk/dir
+ln -s file $disk/link
+ln -s none $disk/broken
+# Usage: _fn_disk <type>   Which of the names in $disk are valid
+_fn_disk() {
+    local disk_name
+    for disk_name in file dir link broken none; do
+        ! _fn_validate_type $disk/$disk_name $1 || print -rn -- "$disk_name "
+    done
+}
+assert_out "file link " _fn_disk file
+assert_out "dir " _fn_disk directory
+assert_out "file dir link " _fn_disk path
+assert_out "link broken " _fn_disk symlink
+
+## fn.zsh: defaults, repeated options and any number of arguments
+fnmany() {
+    local -A _fn=([info]="x" [version]="1.0.0")
+    local -a _fn_args=("mode|Mode|o|command" "files...|Files|o|path")
+    local -a _fn_commands=("go|Go" "stop|Stop")
+    local -a _fn_opts=("port|p|Port|port|integer[1;99]" "text|t|Text|text..." "num|n|Number|n...|integer" "dir|d||dir|directory" "flag|f|Flag")
+    local -A _fn_defaults=([port]=44 [mode]=go [dir]=$disk/dir)
+    local -A opts=() args=()
+    _fn_init "$@" || return $REPLY
+    local key
+    for key in mode files port text num; do
+        ! _fn_given $key || print -rn -- "given "
+        [[ ! -v opts[$key] ]] || print -rn -- "$key=${(j:+:)${(@0)opts[$key]}} "
+        [[ ! -v args[$key] ]] || print -rn -- "$key=${(j:+:)${(@)${(@0)args[$key]}:t}} "
+    done
+}
+assert_out "mode=go port=44 " fnmany
+assert_out "given mode=stop given port=5 " fnmany -p 5 stop
+assert_out "given mode=go given files=dir port=44 " fnmany go $disk/dir
+assert_out "mode=go given port=7 " fnmany -p 5 --port=7
+assert_out "mode=go port=44 given text=a b++c given num=1+-2 " fnmany -t "a b" --text= -n1 --num -2 -t c
+assert_eq "$(fnmany go $disk/dir $disk/file)" "given mode=go given files=dir+file port=44 " "several arguments"
+assert_rc 2 fnmany nope
+assert_rc 2 fnmany -n 1 -n x
+# A missing file is no wrong call: 1, and no usage; together with one it is 2
+assert_rc 1 fnmany go $disk/file $disk/none
+assert_rc 1 fnmany -d $disk/file
+assert_fail _fn_has "$(fnmany go $disk/none 2>&1)" "Usage:"
+assert_rc 2 fnmany -p 100 go $disk/none
+assert_rc 2 fnmany go ""
+# In the help
+local many_help=$(fnmany --help)
+assert_ok _fn_has "$many_help" "fnmany [options] [mode] [files]..."
+assert_ok _fn_has "$many_help" "--text <text>..."
+assert_ok _fn_has "$many_help" "Port (default: 44) [integer[1;99]]"
+assert_ok _fn_has "$many_help" "Mode (default: go) [command]"
+# A default that stands for nothing, or that is wrong, and wrong uses of "..."
+fnmany_bad() {
+    local -A _fn=([info]="x") opts=() args=()
+    local -a _fn_args=("${bad_args[@]}") _fn_opts=("port|p|Port|${bad_value}|integer" "flag")
+    local -A _fn_defaults=("${(@kv)bad_defaults}")
+    _fn_init "$@" || return $REPLY
+}
+local -a bad_args=("one|One|r" "two|Two|o|date")
+local -A bad_defaults=()
+local bad_value=port
+# Usage: _fn_bad   Status of the help with these declarations
+_fn_bad() { fnmany_bad --help >/dev/null 2>&1; print -r -- $status }
+assert_out 0 _fn_bad
+bad_defaults=(port x);          assert_out 3 _fn_bad
+bad_defaults=(port "");         assert_out 3 _fn_bad
+bad_defaults=(flag 1);          assert_out 3 _fn_bad
+bad_defaults=(one x);           assert_out 3 _fn_bad
+bad_defaults=(none x);          assert_out 3 _fn_bad
+bad_defaults=(two 2026-02-30);  assert_out 3 _fn_bad
+bad_defaults=(two 2026-02-28 port 1); assert_out 0 _fn_bad
+bad_defaults=()
+bad_args=("one...|One|r" "two|Two|r"); assert_out 3 _fn_bad
+bad_args=("one|One|r" "one...|Two|r"); assert_out 3 _fn_bad
+bad_args=("...|One|r");           assert_out 3 _fn_bad
+bad_args=("one...|One|r");        assert_out 0 _fn_bad
+assert_rc 2 fnmany_bad
+assert_rc 0 fnmany_bad a b c d
+bad_args=("one|One|r" "two...|Two|r")
+assert_ok _fn_has "$(fnmany_bad a 2>&1)" "Expected at least 2 arguments, got 1."
+bad_value=...;                    assert_out 3 _fn_bad
+# Defaults of a calling command do not count
+fndefault_child() {
+    local -A _fn=([info]="x") opts=() args=()
+    local -a _fn_opts=("port|p|Port|port")
+    _fn_init "$@" || return $REPLY
+    print -r -- "${opts[port]-none}"
+}
+fndefault_parent() { local -A _fn_defaults=([port]=1); fndefault_child }
+assert_out none fndefault_parent
+rm -rf $disk
+unfunction _fn_disk _fn_bad _fn_has fnmany fnmany_bad fndefault_child fndefault_parent

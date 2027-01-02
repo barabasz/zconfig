@@ -14,7 +14,8 @@ print "touch $tab_dir/ran" > $tab_dir/user/functions/tabplain
 print -l "touch $tab_dir/ran" 'local -A _fn=([info]=x) opts=() args=()' '_fn_init "$@" || return' > $tab_dir/user/functions/tabrun
 print -r -- 'local -A _fn=([info]="Use [a] and a:b" [version]=1)
 local -a _fn_args=("mode|Mode: one|r" "file|File|o" "num|Number|o|integer")
-local -a _fn_opts=("flag|f|Flag [x]: y" "yes|y|Bool|value|bool" "path|p|Path|path" "kind||Kind|kind" "made|m|Made|made")
+local -a _fn_opts=("flag|f|Flag [x]: y" "yes|y|Bool|value|bool" "path|p|Path|path" "kind||Kind|kind" "made|m|Made|made"
+    "format|F|Format|format|enum[json,yaml]" "dir|d|Directory|dir|directory" "text|t|Text|text...")
 local -A _fn_complete=([mode]="(alpha beta)" [kind]=_tab_kinds [made]=tab_made)
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
@@ -112,7 +113,14 @@ assert_out "false no true yes" _tab "tabuser -y "
 assert_out "notes.txt" _tab "tabuser --path=no"
 assert_out "kind-one kind-two" _tab "tabuser --kind "
 assert_out "made-one made-two" _tab "tabuser -m "
-assert_out "--flag --help --kind --made --path --version --yes" _tab "tabuser --"
+assert_out "--dir --flag --format --help --kind --made --path --text --version --yes" _tab "tabuser --"
+assert_out "json yaml" _tab "tabuser -F "
+assert_out "sub" _tab "tabuser --dir="
+# An option that can repeat is offered again
+assert_out "--text" _tab "tabuser -t x --te"
+assert_out "" _tab "tabuser --dir sub --di"
+# Any number of arguments
+assert_out "link sub" _tab "rmln link "
 # After -- there are no options
 assert_out "" _tab "tabuser -- --"
 

@@ -30,6 +30,11 @@ typeset -gA _FN_TYPES=(
     [email]='^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
     [domain]='^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$'
     [url]='^[a-zA-Z][a-zA-Z0-9+.-]*://[^[:space:]]+$'
+    # These have to exist on disk, which _fn_validate_type checks
+    [file]='.'
+    [directory]='.'
+    [path]='.'
+    [symlink]='.'
 )
 
 # Human-readable type descriptions for error messages
@@ -48,6 +53,10 @@ typeset -gA _FN_TYPE_DESC=(
     [ipv4]="IPv4 address (e.g., 192.168.1.1)"
     [ipv6]="IPv6 address (e.g., 2001:db8::1)"
     [bool]="boolean (true/false, yes/no, 1/0)"
+    [file]="an existing, readable file"
+    [directory]="an existing directory"
+    [path]="an existing file or directory"
+    [symlink]="a symbolic link"
 )
 
 # _fn_print - Run a command that prints, without colors if they are not wanted
@@ -105,6 +114,32 @@ _fn_parse_url_schemas() {
     fi
 }
 
+# _fn_parse_enum - Parse a list of allowed words
+# Usage: _fn_parse_enum "enum[json,yaml]"
+# Sets: reply=(word...), empty if the type is not a correct enum
+# Returns: 0 if correct, 1 otherwise
+_fn_parse_enum() {
+    reply=()
+    [[ $1 == enum\[*\] ]] || return 1
+    local -a words=("${(@s:,:)${1#enum\[}%\]}")
+    local word
+    for word in "${(@)words}"; do
+        # Not empty, and nothing that Tab completion would take as syntax
+        [[ -n $word && $word != *[[:space:]\(\)\[\]\\:\;\"\'\`\$]* ]] || return 1
+    done
+    (( ${#words} == ${#${(@u)words}} )) || return 1
+    reply=($words)
+}
+
+# _fn_type_label - Name of a type as shown in the help
+# Usage: _fn_type_label <type>
+# Sets: REPLY
+_fn_type_label() {
+    local -a reply
+    REPLY=${1:-string}
+    ! _fn_parse_enum "$REPLY" || REPLY=${(j:|:)reply}
+}
+
 # _fn_parse_ranged_type - Parse type with optional range
 # Usage: _fn_parse_ranged_type "integer[3;9]" or "float(0;1]"
 # Sets: reply=(base min max min_inc max_inc)
@@ -132,6 +167,12 @@ _fn_validate_type() {
     [[ $type == string ]] && return 0
     local MATCH MBEGIN MEND
     local -a match mbegin mend reply
+
+    if [[ $type == enum\[* ]]; then
+        _fn_parse_enum "$type"
+        (( ${reply[(Ie)$value]} ))
+        return
+    fi
 
     # Check for URL with schema restrictions first
     if [[ $type == url || $type == url\[* ]]; then
@@ -169,12 +210,18 @@ _fn_validate_type() {
     # Match against base type pattern
     [[ "$value" =~ $pattern ]] || return 1
 
-    # The pattern accepts up to 31 days in every month
-    if [[ $base_type == (date|datetime) ]]; then
-        local REPLY
-        days_in_month ${value[6,7]} ${value[1,4]} >/dev/null
-        (( 10#${value[9,10]} <= REPLY )) || return 1
-    fi
+    case $base_type in
+        date|datetime)
+            # The pattern accepts up to 31 days in every month
+            local REPLY
+            days_in_month ${value[6,7]} ${value[1,4]} >/dev/null
+            (( 10#${value[9,10]} <= REPLY )) || return 1
+            ;;
+        file)      [[ -f $value && -r $value ]] || return 1 ;;
+        directory) [[ -d $value ]] || return 1 ;;
+        path)      [[ -e $value ]] || return 1 ;;
+        symlink)   [[ -L $value ]] || return 1 ;;
+    esac
 
     # Check range constraints
     if [[ -n "$min_val" || -n "$max_val" ]]; then
@@ -245,6 +292,7 @@ _fn_type_error_msg() {
     local min_inc="${reply[4]}" max_inc="${reply[5]}"
 
     desc="${_FN_TYPE_DESC[$base_type]:-$base_type}"
+    ! _fn_parse_enum "$type" || desc="one of: ${(j:, :)reply}"
 
     # Add range info to description in user-friendly format
     if [[ -n "$min_val" || -n "$max_val" ]]; then
@@ -279,13 +327,6 @@ _fn_type_error_msg() {
     else
         REPLY="Invalid value for argument ${c}<${name}>${x}: '${value//\\/\\\\}' is not ${desc}."
     fi
-}
-
-# _fn_type_error - Print type validation error
-# Usage: _fn_type_error "name" "value" "type" ["option"]
-_fn_type_error() {
-    _fn_type_error_msg "$@"
-    _fn_printe "$REPLY"
 }
 
 # _fn_cmd_error - Print unknown command error
@@ -345,7 +386,7 @@ _fn_check_required() {
 _fn_find_own() {
     local name own="" body=""
     local -a words
-    for name in _fn_args _fn_opts _fn_conflicts _fn_commands _fn_examples; do
+    for name in _fn_args _fn_opts _fn_conflicts _fn_defaults _fn_commands _fn_examples; do
         (( ${(P)+name} )) || continue
         # A local array can only be its own when nothing called the command:
         # the stack holds this function, _fn_init and the command
@@ -369,6 +410,14 @@ _fn_find_own() {
 # Returns: 0 if it does, 1 otherwise
 _fn_owns() {
     [[ ${_fn[_own]:-} == *" $1 "* ]]
+}
+
+# _fn_given - Check if the user gave an option or argument, rather than its default
+# For commands, after _fn_init.
+# Usage: _fn_given <name>
+# Returns: 0 if given, 1 otherwise
+_fn_given() {
+    [[ ${_fn[_given]:-} == *" $1 "* ]]
 }
 
 # _fn_has_args - Check if _fn_args is defined and non-empty
@@ -443,7 +492,10 @@ _fn_validate_type_name() {
     [[ -z $1 ]] || (( ${+_FN_TYPES[$1]} )) && return 0
 
     local -a reply
-    if [[ $1 == url\[* ]]; then
+    if [[ $1 == enum\[* ]]; then
+        _fn_parse_enum "$1"
+        return
+    elif [[ $1 == url\[* ]]; then
         _fn_parse_url_schemas "$1"
         [[ ${reply[1]} == url ]]
         return
@@ -476,7 +528,7 @@ _fn_validate_type_name() {
 }
 
 # _fn_validate_args - Validate _fn_args definitions (internal, called by _fn_init)
-# Sets the locals of _fn_init: arg_names, arg_types, min_args
+# Sets the locals of _fn_init: arg_names, arg_types, min_args, opt_args, arg_rest
 # Returns: 0 if valid, 1 if errors found
 _fn_validate_args() {
     local -i idx=0
@@ -486,13 +538,15 @@ _fn_validate_args() {
         (( idx++ ))
         fld=("${(@s:|:)spec}")
         error=""
-        if (( ${#fld} > 4 )); then
+        if [[ -n $arg_rest ]]; then
+            error="no argument can follow '$arg_rest...'"
+        elif (( ${#fld} > 4 )); then
             error="too many fields (max 4)"
         elif [[ -z ${fld[1]} ]]; then
             error="argument name is required"
-        elif [[ ${fld[1]} != [a-zA-Z_][a-zA-Z0-9_-]# ]]; then
+        elif [[ ${fld[1]} != [a-zA-Z_][a-zA-Z0-9_-]#(|...) ]]; then
             error="invalid argument name '${fld[1]}'"
-        elif (( ${arg_names[(Ie)${fld[1]}]} )); then
+        elif (( ${arg_names[(Ie)${fld[1]%...}]} )); then
             error="duplicate argument name '${fld[1]}'"
         elif [[ ${fld[3]} != (|r|o) ]]; then
             error="invalid required/optional marker '${fld[3]}' (use 'r' or 'o')"
@@ -507,10 +561,12 @@ _fn_validate_args() {
             _fn_def_error _fn_args $idx "$error" "$spec"
             return 1
         fi
-        arg_names+=(${fld[1]})
+        [[ ${fld[1]} != *... ]] || arg_rest=${fld[1]%...}
+        arg_names+=(${fld[1]%...})
         arg_types+=(${fld[4]:-string})
         if [[ ${fld[3]} == o ]]; then
             optional=${fld[1]}
+            opt_args+=(${fld[1]%...})
         else
             (( min_args++ ))
         fi
@@ -521,7 +577,7 @@ _fn_validate_args() {
 }
 
 # _fn_validate_opts - Validate _fn_opts definitions (internal, called by _fn_init)
-# Sets the locals of _fn_init: opt_names, opt_types
+# Sets the locals of _fn_init: opt_names, opt_types, opt_repeats
 # Returns: 0 if valid, 1 if errors found
 _fn_validate_opts() {
     local -i idx=0
@@ -544,6 +600,8 @@ _fn_validate_opts() {
             error="short option must be single character, got '$short'"
         elif [[ -n $short ]] && (( ${+opt_names[-$short]} )); then
             error="duplicate short option '$short'"
+        elif [[ ${fld[4]} == ... ]]; then
+            error="value name is required before '...'"
         elif [[ -n ${fld[5]} && -z ${fld[4]} ]]; then
             error="type '${fld[5]}' specified but no argument name (flags don't have types)"
         elif ! _fn_validate_type_name "${fld[5]}"; then
@@ -556,6 +614,7 @@ _fn_validate_opts() {
         opt_names[--$long]=$long
         [[ -z $short ]] || opt_names[-$short]=$long
         [[ -z ${fld[4]} ]] || opt_types[$long]=${fld[5]:-string}
+        [[ ${fld[4]} != *... ]] || opt_repeats+=($long)
     done
     return 0
 }
@@ -585,6 +644,59 @@ _fn_validate_conflicts() {
         fi
     done
     return 0
+}
+
+# _fn_validate_defaults - Validate _fn_defaults definitions (internal, called by _fn_init)
+# Reads the locals of _fn_init: arg_names, arg_types, opt_args, opt_types
+# Returns: 0 if valid, 1 if errors found
+_fn_validate_defaults() {
+    local name error type
+    local -a types
+    for name in ${(ok)_fn_defaults}; do
+        error=""
+        types=()
+        (( ! ${+opt_types[$name]} )) || types+=(${opt_types[$name]})
+        (( ! ${opt_args[(Ie)$name]} )) || types+=(${arg_types[${arg_names[(Ie)$name]}]})
+        if (( ! ${#types} )); then
+            error="no optional argument and no option with a value is called '$name'"
+        fi
+        for type in $types; do
+            case $type in
+                # What is on disk is checked when the default is used
+                file|directory|path|symlink) ;;
+                command) _fn_is_command "${_fn_defaults[$name]}" || error="unknown command" ;;
+                *)       _fn_validate_type "${_fn_defaults[$name]}" $type || error="not of the type $type" ;;
+            esac
+        done
+        if [[ -n $error ]]; then
+            _fn_def_error _fn_defaults "$name" "$error" "${_fn_defaults[$name]}"
+            return 1
+        fi
+    done
+    return 0
+}
+
+# _fn_show_defaults - Add the defaults to the descriptions (internal)
+# Changes: _fn_args and _fn_opts
+_fn_show_defaults() {
+    local -i i
+    local -a fld
+    local value
+    for (( i = 1; i <= ${#_fn_args}; i++ )); do
+        fld=("${(@s:|:)_fn_args[i]}")
+        value=${_fn_defaults[${fld[1]%...}]:-}
+        # A | would end the description
+        [[ -n $value && $value != *\|* ]] || continue
+        fld[2]+="${fld[2]:+ }(default: $value)"
+        _fn_args[i]="${(j:|:)fld}"
+    done
+    for (( i = 1; i <= ${#_fn_opts}; i++ )); do
+        fld=("${(@s:|:)_fn_opts[i]}")
+        value=${_fn_defaults[${fld[1]}]:-}
+        [[ -n $value && $value != *\|* ]] || continue
+        fld[3]+="${fld[3]:+ }(default: $value)"
+        _fn_opts[i]="${(j:|:)fld}"
+    done
 }
 
 # _fn_validate_commands - Validate _fn_commands definitions (internal, called by _fn_init)
@@ -656,11 +768,12 @@ _fn_usage_line() {
     if _fn_has_args; then
         local arg_spec
         for arg_spec in "${_fn_args[@]}"; do
-            local arg_name="${arg_spec%%|*}"
+            local arg_name="${arg_spec%%|*}" arg_more=""
+            [[ $arg_name != *... ]] || arg_more=... arg_name=${arg_name%...}
             if _fn_is_arg_optional "$arg_spec"; then
-                usage+=" ${c}[${arg_name}]${x}"
+                usage+=" ${c}[${arg_name}]${arg_more}${x}"
             else
-                usage+=" ${c}<${arg_name}>${x}"
+                usage+=" ${c}<${arg_name}>${arg_more}${x}"
             fi
         done
     fi
@@ -727,7 +840,7 @@ _fn_color_example() {
 }
 
 # _fn_usage - Generate and print full usage/help message
-# Reads: _fn, _fn_args, _fn_opts, _fn_conflicts, _fn_commands, _fn_examples
+# Reads: _fn, _fn_args, _fn_opts, _fn_conflicts, _fn_defaults, _fn_commands, _fn_examples
 _fn_usage() {
     _fn_print _fn_usage_text
 }
@@ -739,9 +852,13 @@ _fn_usage_text() {
     local -a reply
     _fn_owns _fn_args || local -a _fn_args=()
     _fn_owns _fn_opts || local -a _fn_opts=(${(f)_fn[_opts]})
+    _fn_owns _fn_defaults || local -A _fn_defaults=()
     _fn_owns _fn_conflicts || local -a _fn_conflicts=()
     _fn_owns _fn_commands || local -a _fn_commands=()
     _fn_owns _fn_examples || local -a _fn_examples=()
+    # Copies, because the defaults are added to them
+    local -a _fn_args=($_fn_args) _fn_opts=($_fn_opts)
+    _fn_show_defaults
     local name=${_fn[name]}
     local version=${_fn[version]:-""}
     local author=${_fn[author]:-""}
@@ -819,18 +936,21 @@ _fn_usage_text() {
             _fn_is_arg_optional "$_arg_spec" && _arg_is_req=0
 
             # Build metadata suffix: [required, type] or [type]
+            _fn_type_label "$_arg_type"
+            _arg_type=$REPLY
             _arg_meta=""
             if (( _arg_is_req )); then
-                _arg_meta=" ${y}[${r}required${y}, ${c}${_arg_type:-string}${y}]${x}"
+                _arg_meta=" ${y}[${r}required${y}, ${c}${_arg_type}${y}]${x}"
             else
-                _arg_meta=" ${y}[${c}${_arg_type:-string}${y}]${x}"
+                _arg_meta=" ${y}[${c}${_arg_type}${y}]${x}"
             fi
 
             if (( _arg_is_req )); then
-                _arg_label="<${_arg_name}>"
+                _arg_label="<${_arg_name%...}>"
             else
-                _arg_label="[${_arg_name}]"
+                _arg_label="[${_arg_name%...}]"
             fi
+            [[ $_arg_name != *... ]] || _arg_label+=...
             printf "  ${c}%-${_max_width}s${x}%s%s\n" "$_arg_label" "$_arg_desc" "$_arg_meta"
         done
     fi
@@ -851,7 +971,7 @@ _fn_usage_text() {
     # Options section
     if _fn_has_opts; then
         _fn_section "Options"
-        local _opt_spec _opt_long _opt_short _opt_desc _opt_arg _opt_type _opt_disp _opt_disp_colored _opt_meta _opt_pad
+        local _opt_spec _opt_long _opt_short _opt_desc _opt_arg _opt_type _opt_disp _opt_disp_colored _opt_meta _opt_pad _opt_more
         local -a _opt_fld=()
         for _opt_spec in "${_fn_opts[@]}"; do
             _opt_fld=( "${(@s:|:)_opt_spec}" )
@@ -860,6 +980,8 @@ _fn_usage_text() {
             _opt_desc="${_opt_fld[3]:-}"
             _opt_arg="${_opt_fld[4]:-}"
             _opt_type="${_opt_fld[5]:-}"
+            _opt_more=""
+            [[ $_opt_arg != *... ]] || _opt_more=... _opt_arg=${_opt_arg%...}
 
             # Build display string (plain, for width calculation)
             if [[ -n "$_opt_short" ]]; then
@@ -867,7 +989,7 @@ _fn_usage_text() {
             else
                 _opt_disp="    --${_opt_long}"
             fi
-            [[ -n "$_opt_arg" ]] && _opt_disp+=" <${_opt_arg}>"
+            [[ -n "$_opt_arg" ]] && _opt_disp+=" <${_opt_arg}>$_opt_more"
 
             # Build colored display string (options purple, arguments cyan)
             if [[ -n "$_opt_short" ]]; then
@@ -875,12 +997,13 @@ _fn_usage_text() {
             else
                 _opt_disp_colored="    ${p}--${_opt_long}${x}"
             fi
-            [[ -n "$_opt_arg" ]] && _opt_disp_colored+=" ${c}<${_opt_arg}>${x}"
+            [[ -n "$_opt_arg" ]] && _opt_disp_colored+=" ${c}<${_opt_arg}>$_opt_more${x}"
 
             # Build metadata suffix: [type] for options that take a value
             _opt_meta=""
             if [[ -n "$_opt_arg" ]]; then
-                _opt_meta=" ${y}[${c}${_opt_type:-string}${y}]${x}"
+                _fn_type_label "$_opt_type"
+                _opt_meta=" ${y}[${c}${REPLY}${y}]${x}"
             fi
 
             # Calculate padding (max_width - actual length)
@@ -1042,7 +1165,7 @@ _fn_version_text() {
 #
 # Return codes (via $REPLY when _fn_init returns non-zero):
 #   0 - clean exit (help/version was shown)
-#   1 - a required command is missing
+#   1 - a required command is missing, or a file named by the user
 #   2 - user input error (invalid option, missing argument, wrong type)
 #   3 - definition error (invalid _fn, opts, args, or one of the _fn_* arrays)
 #
@@ -1077,6 +1200,7 @@ _fn_init() {
     _fn_owns _fn_args || local -a _fn_args=()
     _fn_owns _fn_opts || local -a _fn_opts=()
     _fn_owns _fn_conflicts || local -a _fn_conflicts=()
+    _fn_owns _fn_defaults || local -A _fn_defaults=()
     _fn_owns _fn_commands || local -a _fn_commands=()
     _fn_owns _fn_examples || local -a _fn_examples=()
     # Empty specifications are skipped
@@ -1087,9 +1211,12 @@ _fn_init() {
 
     local -A opt_names=()       # -s and --long -> long
     local -A opt_types=()       # long -> type, only for options with a value
-    local -a arg_names=() arg_types=()
+    local -a opt_repeats=()     # long names of the options that can repeat
+    local -a arg_names=() arg_types=() opt_args=()
+    local arg_rest=""           # the last argument, if it takes any number of values
     local -i min_args=0
-    if ! { _fn_validate_args && _fn_validate_opts && _fn_validate_conflicts && _fn_validate_commands }; then
+    if ! { _fn_validate_args && _fn_validate_opts && _fn_validate_conflicts &&
+           _fn_validate_commands && _fn_validate_defaults }; then
         REPLY=3; return 3
     fi
 
@@ -1117,6 +1244,7 @@ _fn_init() {
 
     # Tab completion only reads the definitions (lib/fncomplete.zsh)
     if (( ${+_fn_describe} )); then
+        _fn_show_defaults
         def_args=($_fn_args) def_opts=($_fn_opts)
         def_conflicts=($_fn_conflicts) def_commands=($_fn_commands)
         def_names=("${(@kv)opt_names}")
@@ -1166,6 +1294,7 @@ _fn_init() {
                 _fn_input_error "Option $name requires a value."
                 return 2
             fi
+            (( ! ${opt_repeats[(Ie)$long]} || ! ${+parsed_opts[$long]} )) || value=${parsed_opts[$long]}$'\0'$value
             parsed_opts[$long]=$value
         elif [[ $arg == -?* ]] && { [[ $arg != -(|.)[0-9]* ]] || (( ${+opt_names[${arg[1,2]}]} )) }; then
             # One or more short options; a negative number is none, unless its
@@ -1198,6 +1327,7 @@ _fn_init() {
                     _fn_input_error "Option $name requires a value."
                     return 2
                 fi
+                (( ! ${opt_repeats[(Ie)$long]} || ! ${+parsed_opts[$long]} )) || value=${parsed_opts[$long]}$'\0'$value
                 parsed_opts[$long]=$value
                 rest=""
             done
@@ -1224,9 +1354,13 @@ _fn_init() {
     elif (( got_args == 0 && min_args == 1 )); then
         _fn_input_error "Missing argument: <${arg_names[1]}>"
         return 2
-    elif (( got_args < min_args || got_args > max_args )); then
+    elif (( got_args < min_args )) || { [[ -z $arg_rest ]] && (( got_args > max_args )) }; then
         local expected="$min_args to $max_args arguments"
-        (( min_args == max_args )) && expected="exactly $min_args argument${${min_args:#1}:+s}"
+        if [[ -n $arg_rest ]]; then
+            expected="at least $min_args arguments"
+        elif (( min_args == max_args )); then
+            expected="exactly $min_args argument${${min_args:#1}:+s}"
+        fi
         local problem="Too many arguments"
         (( got_args < min_args )) && problem="Not enough arguments"
         _fn_input_error "$problem. Expected $expected, got $got_args."
@@ -1235,29 +1369,46 @@ _fn_init() {
 
     ## Values
 
-    for (( i = 1; i <= got_args; i++ )); do
-        [[ ${arg_types[i]} != command ]] || _fn_is_command "${positional[i]}" && continue
-        _fn_cmd_error "${positional[i]}"
-        return 2
+    # Several values of one option or argument are separated with NUL, which no
+    # argument of a program can contain
+    local -A parsed_args=()
+    for (( i = 1; i <= got_args && i <= max_args; i++ )); do
+        parsed_args[${arg_names[i]}]=${positional[i]}
+    done
+    (( got_args <= max_args )) || parsed_args[$arg_rest]="${(pj:\0:)${(@)positional[max_args,-1]}}"
+
+    _fn[_given]=" ${(k)parsed_opts} ${(k)parsed_args} "
+    for name in ${(k)_fn_defaults}; do
+        (( ! ${+opt_types[$name]} || ${+parsed_opts[$name]} )) || parsed_opts[$name]=${_fn_defaults[$name]}
+        (( ! ${opt_args[(Ie)$name]} || ${+parsed_args[$name]} )) || parsed_args[$name]=${_fn_defaults[$name]}
+    done
+
+    for (( i = 1; i <= max_args; i++ )); do
+        name=${arg_names[i]}
+        [[ ${arg_types[i]} == command ]] && (( ${+parsed_args[$name]} )) || continue
+        for value in "${(@0)parsed_args[$name]}"; do
+            _fn_is_command "$value" && continue
+            _fn_cmd_error "$value"
+            return 2
+        done
     done
 
     # All wrong types are reported together
     local -a errors=()
+    local -i code=1
     for long in ${(ok)parsed_opts}; do
         (( ${+opt_types[$long]} )) || continue
-        _fn_validate_type "${parsed_opts[$long]}" "${opt_types[$long]}" && continue
-        _fn_type_error_msg "$long" "${parsed_opts[$long]}" "${opt_types[$long]}" option
-        errors+=("$REPLY")
+        _fn_check_values $long "${opt_types[$long]}" "${parsed_opts[$long]}" option
     done
-    for (( i = 1; i <= got_args; i++ )); do
-        _fn_validate_type "${positional[i]}" "${arg_types[i]}" && continue
-        _fn_type_error_msg "${arg_names[i]}" "${positional[i]}" "${arg_types[i]}"
-        errors+=("$REPLY")
+    for (( i = 1; i <= max_args; i++ )); do
+        name=${arg_names[i]}
+        [[ ${arg_types[i]} != command ]] && (( ${+parsed_args[$name]} )) || continue
+        _fn_check_values $name "${arg_types[i]}" "${parsed_args[$name]}"
     done
     if (( ${#errors} )); then
         for arg in "${(@)errors}"; do _fn_printe "$arg"; done
-        _fn_usage_short >&2
-        REPLY=2; return 2
+        (( code == 1 )) || _fn_usage_short >&2
+        REPLY=$code; return $code
     fi
 
     # Last, so that a usage error is reported also without the required commands
@@ -1265,8 +1416,20 @@ _fn_init() {
 
     # opts and args are filled only on success
     opts=("${(@kv)parsed_opts}")
-    for (( i = 1; i <= got_args; i++ )); do
-        args[${arg_names[i]}]=${positional[i]}
+    args=("${(@kv)parsed_args}")
+}
+
+# _fn_check_values - Check the values of one option or argument (internal)
+# Usage: _fn_check_values <name> <type> <values> [option]
+# Changes the locals of _fn_init: errors, and code, which stays 1 when the call
+# is correct and only something on disk is missing
+_fn_check_values() {
+    local value
+    for value in "${(@0)3}"; do
+        ! _fn_validate_type "$value" "$2" || continue
+        _fn_type_error_msg "$1" "$value" "$2" ${4:-}
+        errors+=("$REPLY")
+        [[ -n $value && $2 == (file|directory|path|symlink) ]] || code=2
     done
 }
 

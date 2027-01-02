@@ -79,13 +79,16 @@ _fn_completer() {
         # Special characters of _arguments
         text=${${fld[3]}//(#m)[\[\]\\]/\\$MATCH}
         _fn_complete_action "${fld[1]}" "${fld[5]}"
-        action=":${${fld[4]}//:/\\:}${fld[5]:+ (${${fld[5]}//:/\\:})}:$REPLY"
+        action=$REPLY
+        _fn_complete_type "${fld[5]}"
+        action=":${${fld[4]%...}//:/\\:}$REPLY:$action"
         if [[ ${fld[1]} == (help|version) && -z ${fld[4]} ]]; then
             names="(- *)"
         else
             # No longer offered after this option: itself and those in conflict
-            _fn_complete_excluded ${fld[1]}
+            _fn_complete_excluded "$spec"
             names="($reply)"
+            [[ ${fld[4]} != *... ]] || names+="*"
         fi
         # The short form is known but not offered ("!"), or the list would have
         # every option twice
@@ -102,28 +105,40 @@ _fn_completer() {
     for spec in "${(@)def_args}"; do
         (( i++ ))
         fld=("${(@s:|:)spec}")
-        text=${fld[2]:-${fld[1]}}
+        text=${fld[2]:-${fld[1]%...}}
         if [[ ${fld[4]} == command ]] || (( i == 1 && ${#def_commands} )); then
             action=" _fn_complete_commands"
         else
-            _fn_complete_action "${fld[1]}" "${fld[4]}"
+            _fn_complete_action "${fld[1]%...}" "${fld[4]}"
             action=$REPLY
         fi
-        specs+=("$i:${${fld[3]}/(#s)(r|)(#e)/}${text//:/\\:}:$action")
-        [[ ${fld[3]} != o ]] || specs[-1]="$i::${text//:/\\:}:$action"
+        if [[ ${fld[1]} == *... ]]; then
+            # Any number of values
+            specs+=("*:${text//:/\\:}:$action")
+        elif [[ ${fld[3]} == o ]]; then
+            specs+=("$i::${text//:/\\:}:$action")
+        else
+            specs+=("$i:${text//:/\\:}:$action")
+        fi
     done
     _arguments -s -S : "${(@)specs}"
 }
 
-# Names, short and long, of an option and of those that cannot be used with it
-# Usage: _fn_complete_excluded <long_name>
+# Names, short and long, that are not offered after an option: its own, unless it
+# can repeat, and of those that cannot be used with it
+# Usage: _fn_complete_excluded <specification>
 # Sets: reply
 _fn_complete_excluded() {
     local name group
-    local -a longs=($1)
+    local -a fld=("${(@s:|:)1}") longs=()
     for group in "${(@)def_conflicts}"; do
-        [[ "|$group|" != *"|$1|"* ]] || longs+=(${(s:|:)group})
+        [[ "|$group|" != *"|${fld[1]}|"* ]] || longs+=(${(s:|:)group})
     done
+    if [[ ${fld[4]} == *... ]]; then
+        longs=(${longs:#${fld[1]}})
+    else
+        longs+=(${fld[1]})
+    fi
     reply=()
     for name in ${(ok)def_names}; do
         (( ! ${longs[(Ie)${def_names[$name]}]} )) || reply+=($name)
@@ -143,13 +158,26 @@ _fn_complete_action() {
         esac
         return
     fi
+    local -a reply
     case ${2%%[\[\(]*} in
-        ""|string) REPLY=_files ;;
+        ""|string|file|path) REPLY=_files ;;
+        directory) REPLY=_directories ;;
+        symlink)   REPLY="_files -g '*(@)'" ;;
+        command)   REPLY=" _fn_complete_commands" ;;
+        enum)      _fn_parse_enum "$2"; REPLY="($reply)" ;;
         bool)      REPLY="(yes no true false)" ;;
         domain)    REPLY=_hosts ;;
         url)       REPLY=_urls ;;
         *)         REPLY=" " ;;
     esac
+}
+
+# Type of a value, as added to its name in the list
+# Usage: _fn_complete_type <type>
+# Sets: REPLY, empty without a type
+_fn_complete_type() {
+    _fn_type_label "$1"
+    REPLY=${1:+ (${REPLY//:/\\:})}
 }
 
 # Complete the names in _fn_commands, followed by the options not used yet
@@ -167,7 +195,7 @@ _fn_complete_commands() {
         # Short options may be joined, as in -tq
         (( ${used[(I)--${fld[1]}(|=*)]} )) ||
             { [[ -n ${fld[2]} ]] && (( ${used[(I)-(|[^-]*)${fld[2]}*]} )) } || continue
-        _fn_complete_excluded ${fld[1]}
+        _fn_complete_excluded "$spec"
         excluded+=($reply)
     done
     for spec in "${(@)def_opts}"; do

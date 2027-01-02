@@ -11,6 +11,13 @@ local rmln_dir=$(mktemp -d)
 ln -s /etc/hosts $rmln_dir/link
 assert_ok rmln $rmln_dir/link
 assert_eq "$(print -r -- $rmln_dir/link(N@))" "" "rmln removes the symlink"
+# Several at once, and none when one of them is no symlink
+ln -s /etc/hosts $rmln_dir/one
+ln -s none "$rmln_dir/two words"
+: > $rmln_dir/file
+assert_rc 1 rmln $rmln_dir/one $rmln_dir/file
+assert_rc 0 rmln $rmln_dir/one "$rmln_dir/two words"
+assert_eq "$(print -r -- $rmln_dir/*(N:t))" "file" "rmln with several symlinks"
 rm -rf $rmln_dir
 
 ## lns never overwrites an earlier backup, and replaces a link that only ends at the source

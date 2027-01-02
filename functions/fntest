@@ -7,7 +7,7 @@ local -A _fn=(
     [info]="Test function demonstrating fn.zsh library"
     [desc]="fntest function. This function is intended to showcase how to use the
             fn.zsh library for parsing command-line options and arguments in Zsh scripts."
-    [version]="0.2.2"
+    [version]="0.3.0"
     [created]="2025"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -19,7 +19,7 @@ local -A _fn=(
 local -a _fn_args=(
     "input|Input file|r"
     "times|How many times to run|r|integer"
-    "output|Output file|o"
+    "output...|Output files|o"
 )
 
 local -a _fn_opts=(
@@ -33,12 +33,18 @@ local -a _fn_opts=(
     "email|e|User email address|email|email"         # option with email validation
     "url|u|Generic URL|url|url"                      # option with URL validation and forced https schema
     "website|w|Website URL|www|url[https]"           # option with URL validation and forced https schema
+    "format|o|Output format|name|enum[text,json]"    # option with a list of allowed values
+    "label|l|Add a label|text..."                    # option that can be used many times
 )
+
+local -a _fn_conflicts=("force|quiet")
+
+local -A _fn_defaults=([cycles]=1)
 
 local -a _fn_examples=(
     "fntest input.txt 3|Basic usage with the required arguments only"
     "fntest -c 8 input.txt 3 output.txt"
-    "fntest --force --quiet data.csv 3 results.csv"
+    "fntest --force -l one -l two data.csv 3 results.csv more.csv"
 )
 
 ## Initialize
@@ -56,8 +62,10 @@ if (( #opts )); then
     print "  Used options and their values:"
     for opt in "${(@k)opts}"; do
         print -n -- "    ${y}•$x $c$opt$x"
+        # An option that can repeat holds all its values, split by the flag (0)
         if [[ -n ${opts[$opt]} ]]; then
-            print " => $y'$x$c${opts[$opt]}$x$y'$x"
+            print -n " => $y'$x$c${(j:', ':)${(0)opts[$opt]}}$x$y'$x"
+            _fn_given $opt && print || print " (default)"
         else
             print " (flag)$x"
         fi
@@ -72,7 +80,7 @@ print "  Number of used arguments: $y${#args}$x"
 if (( #args )); then
     print "  Used arguments and their values:"
     for arg in "${(@k)args}"; do
-        print "    ${y}•$x $c$arg$x => $y'$x$c${args[$arg]}$x$y'$x"
+        print "    ${y}•$x $c$arg$x => $y'$x$c${(j:', ':)${(0)args[$arg]}}$x$y'$x"
     done
 fi
 

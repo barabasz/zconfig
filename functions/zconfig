@@ -12,7 +12,7 @@ local -A _fn=(
             ${g}link${x} makes ${c}\$ZCONFDIR${x} a link to a folder, e.g. in your dotfiles.
             The state of the whole installation is shown by ${g}zinfo${x}.
             The files of zconfig itself are not edited here (see ${g}zdoc user${x})."
-    [version]="2.4.0"
+    [version]="2.4.1"
     [created]="2025"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -20,7 +20,7 @@ local -A _fn=(
 )
 
 local -a _fn_args=(
-    "command|Command to run (default: status)|o"
+    "command|Command to run|o"
     "name|Name of the command, app, lib or recipe file, or the folder to link|o"
 )
 
@@ -39,6 +39,8 @@ local -a _fn_commands=(
     "link|Make \$ZCONFDIR a link to a folder, e.g. in your dotfiles"
 )
 
+local -A _fn_defaults=([command]=status)
+
 local -A _fn_complete=([name]=_zconfig_names)
 
 local -a _fn_examples=(
@@ -54,7 +56,7 @@ local -a _fn_examples=(
 local -A opts=() args=()
 _fn_init "$@" || return $REPLY
 
-local cmd=${args[command]:-status} name=${args[name]:-}
+local cmd=${args[command]} name=${args[name]:-}
 # The name of a settings file works too, e.g. zshrc for rc
 local -A settings=($_USER_SETTINGS)
 cmd=${${(k)settings[(re)$cmd]}:-$cmd}
