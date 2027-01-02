@@ -52,6 +52,9 @@ zstyle ':completion:*' select-prompt %SScrolling active: current selection at %p
 zstyle ':completion:*' use-compctl false
 zstyle ':completion:*' verbose true
 zstyle ':completion:*:kill:*' command 'ps -u $USER -o pid,%cpu,tty,cputime,command'
+# fzf-tab: no dot before the matches, it looks bad next to an option (·--help);
+# the color shows the group
+zstyle ':fzf-tab:*' prefix ''
 
 # Shell files tracking - keep at the end
 zfile_track_end ${0:A}
