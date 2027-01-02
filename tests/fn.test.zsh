@@ -363,25 +363,16 @@ for color_arg in --help --version --unknown extra; do
     assert_ok test -n "$color_out"
     assert_eq "${color_out//[^$'\e']/}" "" "no color codes outside a terminal: $color_arg"
 done
-zmodload zsh/zpty
 _fn_has() { [[ $1 == *"$2"* ]] }
-# Usage: _fn_on_tty <command>   Prints what it writes to a terminal
-_fn_on_tty() {
-    local tty_out tty_part
-    zpty fntty "$1"
-    while zpty -r fntty tty_part; do tty_out+=$tty_part; done
-    zpty -d fntty
-    print -r -- "$tty_out"
-}
 # NO_COLOR is set or emptied in each, because the tests can run with it
-assert_ok _fn_has "$(_fn_on_tty 'NO_COLOR= fncolor --unknown')" $'\e[0;31m!'
-assert_fail _fn_has "$(_fn_on_tty 'NO_COLOR=1 fncolor --help')" $'\e['
-assert_ok _fn_has "$(_fn_on_tty 'NO_COLOR= fncolor --help')" $'\e[0;36mtext'
+assert_ok _fn_has "$(on_tty 'NO_COLOR= fncolor --unknown')" $'\e[0;31m!'
+assert_fail _fn_has "$(on_tty 'NO_COLOR=1 fncolor --help')" $'\e['
+assert_ok _fn_has "$(on_tty 'NO_COLOR= fncolor --help')" $'\e[0;36mtext'
 # The stream that is printed to decides
-assert_fail _fn_has "$(_fn_on_tty 'NO_COLOR= fncolor --help | cat')" $'\e['
-assert_fail _fn_has "$(_fn_on_tty 'NO_COLOR= fncolor --unknown 2>&1 | cat')" $'\e['
-assert_fail _fn_has "$(_fn_on_tty 'NO_COLOR=1 fncolor --unknown')" $'\e['
-unfunction fncolor _fn_on_tty
+assert_fail _fn_has "$(on_tty 'NO_COLOR= fncolor --help | cat')" $'\e['
+assert_fail _fn_has "$(on_tty 'NO_COLOR= fncolor --unknown 2>&1 | cat')" $'\e['
+assert_fail _fn_has "$(on_tty 'NO_COLOR=1 fncolor --unknown')" $'\e['
+unfunction fncolor
 unset r g y c p x ICO_ERROR
 
 ## fn.zsh: options that exclude each other

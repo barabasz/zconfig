@@ -6,15 +6,44 @@ zfile_track_start ${0:A}
 
 ##
 # Output, logging and interactive prompt helper functions
-# Depends on: inc/colors.zsh ($r $g $y $b $c $p $x), inc/icons.zsh ($ICO_*)
+# Depends on: inc/colors.zsh ($r $g $y $b $c $p $x), inc/icons.zsh ($ICO_*),
+#             strings.zsh (clean_ansi)
 # Note: message and display functions (printe, printw, printc, printkv, printul,
 # printh, printt, ...) interpret print escape sequences in their text arguments,
 # like the print builtin does (callers pass "\n...", icons are "\uXXXX" strings).
+# All of them print colors only where is_color_output allows it.
 ##
 
 typeset -g PRINT_ICON_SPACE="  "  # Space between icon and text
 
+## Colors
+
+# Check if colors may be printed: only on a terminal and without NO_COLOR
+# (https://no-color.org), which counts when it is set to any text
+# Usage: is_color_output [fd]   (default: 1, stdout)
+# Returns: 0 yes, 1 no, 2 invalid usage
+is_color_output() {
+    (( ARGC <= 1 )) && [[ ${1:-1} == <-> ]] || return 2
+    [[ -z ${NO_COLOR:-} && -t ${1:-1} ]]
+}
+
 ## Internal helpers
+
+# Print a line, without colors where they are not wanted
+# The codes are removed from the finished text, because callers put them also in
+# their messages, and icons may hold them as escape sequences.
+# Usage: _print_line <fd> <text> [-r]   (-r: do not interpret escape sequences)
+_print_line() {
+    if is_color_output $1; then
+        print $3 -u$1 -- "$2"
+    else
+        # Local, because callers may still need their own REPLY
+        local REPLY plain
+        print $3 -v plain -- "$2"
+        clean_ansi "$plain" >/dev/null
+        print -r -u$1 -- "$REPLY"
+    fi
+}
 
 # Print usage line for an invalid call and return 2
 # Usage: _lib_usage "name <arg> [opt]"
@@ -65,7 +94,7 @@ printe() {
     local glyph="${3:-$ICO_ERROR}"   # Glyph (from global vars)
     local gc="${4:-$x}"              # Glyph color
 
-    print -u2 -- "${gc}${glyph}${x}${PRINT_ICON_SPACE}${tc}${text}${x}"
+    _print_line 2 "${gc}${glyph}${x}${PRINT_ICON_SPACE}${tc}${text}${x}"
 }
 
 # Print warning message to stderr
@@ -78,7 +107,7 @@ printw() {
     local glyph="${3:-$ICO_WARN}"
     local gc="${4:-$x}"
 
-    print -u2 -- "${gc}${glyph}${x}${PRINT_ICON_SPACE}${tc}${text}${x}"
+    _print_line 2 "${gc}${glyph}${x}${PRINT_ICON_SPACE}${tc}${text}${x}"
 }
 
 # Print bell message to stdout (with sound)
@@ -93,7 +122,7 @@ printb() {
 
     # \a is the bell character
     print -n -- "\a"
-    print -- "${gc}${glyph}${x}${PRINT_ICON_SPACE}${tc}${text}${x}"
+    _print_line 1 "${gc}${glyph}${x}${PRINT_ICON_SPACE}${tc}${text}${x}"
 }
 
 # Print info message to stdout
@@ -106,7 +135,7 @@ printi() {
     local glyph="${3:-$ICO_INFO}"
     local gc="${4:-$x}"
 
-    print -- "${gc}${glyph}${x}${PRINT_ICON_SPACE}${tc}${text}${x}"
+    _print_line 1 "${gc}${glyph}${x}${PRINT_ICON_SPACE}${tc}${text}${x}"
 }
 
 # Print success message to stdout
@@ -119,7 +148,7 @@ prints() {
     local glyph="${3:-$ICO_OK}"
     local gc="${4:-$x}"
 
-    print -- "${gc}${glyph}${x}${PRINT_ICON_SPACE}${tc}${text}${x}"
+    _print_line 1 "${gc}${glyph}${x}${PRINT_ICON_SPACE}${tc}${text}${x}"
 }
 # Alias: printok
 functions[printok]=$functions[prints]
@@ -136,7 +165,7 @@ printd() {
         local glyph="${3:-$ICO_DEBUG}"
         local gc="${4:-$x}"
 
-        print -u2 -- "${gc}${glyph}${x}${PRINT_ICON_SPACE}${tc}${text}${x}"
+        _print_line 2 "${gc}${glyph}${x}${PRINT_ICON_SPACE}${tc}${text}${x}"
     fi
 }
 
@@ -152,7 +181,7 @@ printkv() {
     local kc="${3:-$b}" # Blue default
     local vc="${4:-$x}" # Reset default
 
-    print -- "${kc}${key}${x}: ${vc}${val}${x}"
+    _print_line 1 "${kc}${key}${x}: ${vc}${val}${x}"
 }
 
 # Print all elements of an array (associative or indexed)
@@ -204,7 +233,7 @@ printul() {
     local bullet="$ICO_UL"
 
     for item in "$@"; do
-        print -- " ${b}${bullet}${x} ${item}"
+        _print_line 1 " ${b}${bullet}${x} ${item}"
     done
 }
 
@@ -216,7 +245,7 @@ printc() {
     (( ARGC >= 1 && ARGC <= 2 )) || return 2
     local text="$1"
     local color="${2:-$x}"
-    print -- "${color}${text}${x}"
+    _print_line 1 "${color}${text}${x}"
 }
 
 # Print text with a status label right-aligned to the terminal width
@@ -232,7 +261,7 @@ printr() {
     # (m) counts display width (wide chars, emoji); dots fill the gap
     local -i fill=$(( cols - ${(m)#text} - ${(m)#label} - 2 ))
     (( fill < 1 )) && fill=1
-    print -r -- "${text} ${(l:fill::.:)} ${sc}${label}${x}"
+    _print_line 1 "${text} ${(l:fill::.:)} ${sc}${label}${x}" -r
 }
 
 # Print a progress bar
@@ -254,6 +283,8 @@ printp() {
     local -i todo_len=$(( width - done_len ))
     local bar_done="${(l:done_len::█:)}" bar_todo="${(l:todo_len::-:)}"
 
+    # Not _print_line, which ends the line
+    is_color_output || local color="" x=""
     printf '\r[%s%s%s%s] %3d%%' "$color" "$bar_done" "$x" "$bar_todo" $pct
     (( current == total )) && print
     return 0
@@ -270,9 +301,11 @@ printq() {
     local prompt_text="$1"
     local default_val="$2"
     local input
+    local question="${y}${prompt_text}${x} [${default_val}]: "
+    is_color_output 2 || { clean_ansi "$question" >/dev/null; question=$REPLY }
 
     # Zsh 'read' handles prompt natively with '?prompt' (printed to stderr)
-    if read -r "input?${y}${prompt_text}${x} [${default_val}]: "; then
+    if read -r "input?$question"; then
         REPLY="${input:-$default_val}"
     else
         # Use default if read fails (e.g. Ctrl+D)
@@ -286,8 +319,11 @@ printq() {
 # Returns: 0 yes, 1 no, 2 invalid usage
 yesno() {
     (( ARGC == 1 )) || return 2
+    # Local, because callers may still need their own REPLY
+    local REPLY question="${y}${1}${x} [y/N] "
+    is_color_output 2 || { clean_ansi "$question" >/dev/null; question=$REPLY }
     # -q: read single char, y/Y returns 0, anything else returns 1
-    if read -q "?${y}${1}${x} [y/N] "; then
+    if read -q "?$question"; then
         print # Newline after single char input
         return 0
     fi
@@ -320,7 +356,7 @@ printl() {
     fi
 
     # (pl:n::str:) repeats str to fill n characters
-    print -r -- "${color}${(pl:cols::$char:)}${x}"
+    _print_line 1 "${color}${(pl:cols::$char:)}${x}" -r
 }
 
 # Print a header with an underline
@@ -333,7 +369,7 @@ printh() {
     local lc="${3:-$x}"
     local char="${4:-‾}"
 
-    print -- "${tc}${text}${x}"
+    _print_line 1 "${tc}${text}${x}"
     # (m) = display width, correct for wide characters and emoji
     printl "$lc" "$char" "${(m)#text}"
 }
@@ -350,14 +386,15 @@ printt() {
     local -i width=$(( ${(m)#text} + 2 ))
     local bar="${(l:width::─:)}"
 
-    print -- "${cb}┌${bar}┐${x}"
-    print -- "${cb}│${x} ${ct}${text}${x} ${cb}│${x}"
-    print -- "${cb}└${bar}┘${x}"
+    _print_line 1 "${cb}┌${bar}┐${x}"
+    _print_line 1 "${cb}│${x} ${ct}${text}${x} ${cb}│${x}"
+    _print_line 1 "${cb}└${bar}┘${x}"
 }
 
 # Execute command with animated spinner
 # Usage: execs <message> <command> [args...]
-# Output: command output is captured and printed after it finishes
+# Output: command output is captured and printed after it finishes;
+#         the spinner is shown only on a terminal
 # Returns: exit code of the executed command, 2 invalid usage, 127 command not found
 # Customizable via: EXECS_SPINNER_FRAMES (array), EXECS_SPINNER_DELAY (seconds, float)
 execs() {
@@ -385,18 +422,21 @@ execs() {
     fi
 
     local tmpfile="${TMPDIR:-/tmp}/execs.$$.$EPOCHREALTIME"
-    local -i pid exit_code=0
+    local -i pid exit_code=0 animate=0
     local frame
+    [[ -t 1 ]] && animate=1
+    local color=$y reset=$x
+    is_color_output || color="" reset=""
 
     {
         "$@" >| "$tmpfile" 2>&1 &
         pid=$!
 
-        echotc vi 2>/dev/null   # hide cursor
+        (( animate )) && echotc vi 2>/dev/null   # hide cursor
 
-        while kill -0 $pid 2>/dev/null; do
+        while (( animate )) && kill -0 $pid 2>/dev/null; do
             for frame in $frames; do
-                printf '\r\033[K%s%s%s %s' "$y" "$frame" "$x" "$message"
+                printf '\r\033[K%s%s%s %s' "$color" "$frame" "$reset" "$message"
                 zselect -t $delay_cs 2>/dev/null || sleep $delay
                 kill -0 $pid 2>/dev/null || break
             done
@@ -406,8 +446,10 @@ execs() {
         exit_code=$status
     } always {
         # Runs also on Ctrl+C: clear line, restore cursor, show output, clean up
-        printf '\r\033[K'
-        echotc ve 2>/dev/null
+        if (( animate )); then
+            printf '\r\033[K'
+            echotc ve 2>/dev/null
+        fi
         if [[ -s "$tmpfile" ]]; then
             print -rn -- "$(<$tmpfile)"
             print

@@ -87,7 +87,7 @@ local ico_ok=${(g::)ICO_OK} ico_warn=${(g::)ICO_WARN} ico_err=${(g::)ICO_ERROR}
 # Plain output for NO_COLOR and for pipes or files; the locals hide the
 # exported colors and the colored icons from this function and from the
 # helpers it calls, such as printe
-if [[ -n ${NO_COLOR-} || ! -t 1 ]]; then
+if ! is_color_output; then
     local r= g= y= b= c= p= w= x=
     clean_ansi "$ico_ok" >/dev/null; ico_ok=$REPLY
     clean_ansi "$ico_warn" >/dev/null; ico_warn=$REPLY

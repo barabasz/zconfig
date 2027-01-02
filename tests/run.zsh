@@ -54,6 +54,17 @@ assert_out() {
 assert_ok()   { assert_rc 0 "$@" }
 assert_fail() { assert_rc 1 "$@" }
 
+# Run a command on a terminal of its own and print what it writes there
+# Usage: on_tty <command line>
+on_tty() {
+    zmodload zsh/zpty
+    local tty_out tty_part
+    zpty testtty "$1"
+    while zpty -r testtty tty_part; do tty_out+=$tty_part; done
+    zpty -d testtty
+    print -r -- "$tty_out"
+}
+
 ## Environment
 
 # Load all lib/ files the same way .zshrc does (alphabetical order)

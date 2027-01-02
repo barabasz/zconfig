@@ -262,6 +262,7 @@ Say what is known at that moment, and no more:
 - The result tells a change from no change: `updated` or `already up to date`. Never report a success without checking the exit codes, and never leave a failure without a message and a non-zero exit code.
 - A summary is only for more than one step; a single step has already said how it ended.
 - Results use `prints`, information `printi`, warnings `printw` and errors `printe`. In a function whose output is a value, messages go to stderr.
+- `printe`, `printi` and the other functions of `lib/print.zsh` print no color codes when their stream is not a terminal (a file, a pipe, `$(...)`), or when [`NO_COLOR`](https://no-color.org) is set to any text. A plain `print` with color variables does not check this, so ask `is_color_output [fd]` first.
 - A sentence ends with a period. A text that ends with a value after a colon (`File not found: $file`), a path or a command to copy does not, and neither do the short labels of a checklist (`zcheck`).
 - Count with `str_plural`, not with `file(s)`.
 

@@ -275,7 +275,7 @@ It only helps while typing: `_fn_init` does not check the value against it. To f
 
 The status of `_fn_init` only says whether to continue: it is non-zero also after the help, which ends the command with 0. That is why the line is always `_fn_init "$@" || return $REPLY`.
 
-Help goes to stdout, so `zget --help | less` works. Both the help and these errors have no color codes when they go to a file or a pipe, and when [`NO_COLOR`](https://no-color.org) is set to any text. What your command prints itself does not change. Errors go to stderr, with a short reminder:
+Help goes to stdout, so `zget --help | less` works. Both the help and these errors have no color codes when they go to a file or a pipe, and when [`NO_COLOR`](https://no-color.org) is set to any text. The messages of your command follow [the same rule](ZSH.md#messages) when it prints them with `lib/print.zsh`. Errors go to stderr, with a short reminder:
 
 ```
 Invalid value for argument <times>: 'x' is not an integer.

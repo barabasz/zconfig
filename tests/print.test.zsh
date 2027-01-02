@@ -59,3 +59,38 @@ out=$(execs Working sh -c 'echo done; exit 3' 2>&1)
 assert_eq "$status" 3 "execs returns the status"
 assert_ok eval '[[ $out == *done* ]]'
 assert_rc 127 execs Working no_such_command
+
+## Colors only on a terminal and without NO_COLOR
+r=$'\e[0;31m' g=$'\e[0;32m' y=$'\e[0;33m' b=$'\e[0;34m' x=$'\e[0m'
+# An icon may hold its color as an escape sequence for print
+ICO_ERROR='\033[0;31m!\033[0m'
+ZSH_DEBUG=1
+local -a color_calls=(
+    "printe 'a ${g}b$x'" "printw 'a ${g}b$x'" "printi 'a ${g}b$x' \$r" "prints 'a ${g}b$x'"
+    "printd 'a ${g}b$x'" "printb 'a ${g}b$x'" "printkv a b" "printa map" "printul 'a ${g}b$x'"
+    "printc a \$r" "printr a OK \$g" "printp 5 10" "printl \$r = 5" "printh a \$y \$r"
+    "printt a \$y \$r" "printdemo" "execs a sleep 0.1" "printq 'a ${g}b$x' c" "yesno 'a ${g}b$x'"
+)
+_has_codes() { [[ $1 == *$'\e['* ]] }
+local color_call
+for color_call in $color_calls; do
+    assert_eq "${$(eval $color_call 2>&1 </dev/null)//[^$'\e']/}" "" "no codes in a pipe: $color_call"
+    # The prompts of read are not shown without input from a terminal
+    [[ $color_call == (printq|yesno)* ]] && continue
+    assert_ok _has_codes "$(on_tty "NO_COLOR= $color_call")"
+    [[ $color_call == execs* ]] && continue
+    assert_fail _has_codes "$(on_tty "NO_COLOR=1; $color_call")"
+done
+# The stream that is printed to decides
+assert_ok _has_codes "$(on_tty 'NO_COLOR=; printe a | cat')"
+assert_fail _has_codes "$(on_tty 'NO_COLOR=; printe a 2>&1 | cat')"
+assert_ok _has_codes "$(on_tty 'NO_COLOR=; printi a 2>/dev/null')"
+# The text stays as it was: escapes of print, backslashes in raw lines, REPLY
+assert_eq "$(printe "${r}a\tb\nc${x}" 2>&1)" $'!  a\tb\nc' "printe without codes interprets escapes"
+assert_eq "$(COLUMNS=20; printr 'a\tb' OK $g)" 'a\tb ........ [ OK ]' "printr without codes stays raw"
+REPLY=kept
+printi a >/dev/null
+yesno a </dev/null &>/dev/null
+assert_eq "$REPLY" kept "messages and questions keep REPLY"
+assert_fail is_color_output
+assert_rc 2 is_color_output out

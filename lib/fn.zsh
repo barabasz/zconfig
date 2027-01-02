@@ -59,26 +59,19 @@ typeset -gA _FN_TYPE_DESC=(
     [symlink]="a symbolic link"
 )
 
-# _fn_print - Run a command that prints, without colors if they are not wanted
-# They are not with NO_COLOR (https://no-color.org) and when stdout is not a terminal.
+# _fn_print - Run a command that prints, without colors where is_color_output forbids them
 # The codes are removed from the finished text, because they are also in the
 # declarations of a command, expanded before _fn_init.
 # Usage: _fn_print <command> [argument...]
 _fn_print() {
     local REPLY
-    if [[ -z ${NO_COLOR:-} && -t 1 ]]; then
+    if is_color_output; then
         "$@"
     else
         local plain
         plain=$("$@" 2>&1)
         clean_ansi "$plain"
     fi
-}
-
-# _fn_printe - Print an error message to stderr, like printe
-# Usage: _fn_printe <message>
-_fn_printe() {
-    _fn_print printe "$1" >&2
 }
 
 # _fn_section - Print section header
@@ -364,7 +357,7 @@ _fn_cmd_error() {
 
     _fn_owns _fn_commands || local -a _fn_commands=()
     local names="${(j:, :)${(@)_fn_commands%%\|*}}"
-    _fn_printe "Unknown command: ${c}${cmd//\\/\\\\}${x}.${names:+ Use one of: $names.}"
+    printe "Unknown command: ${c}${cmd//\\/\\\\}${x}.${names:+ Use one of: $names.}"
     _fn_usage_short >&2
 
     REPLY=2; return 2
@@ -389,9 +382,9 @@ _fn_check_required() {
     # Build error message
     local missing_str="${(j:, :)missing}"
     if (( ${#missing} == 1 )); then
-        _fn_printe "Required command not found: ${g}${missing[1]}${x}"
+        printe "Required command not found: ${g}${missing[1]}${x}"
     else
-        _fn_printe "Required commands not found: ${g}${missing_str}${x}"
+        printe "Required commands not found: ${g}${missing_str}${x}"
     fi
 
     # Suggest installation
@@ -401,7 +394,7 @@ _fn_check_required() {
     elif [[ -f /etc/debian_version ]]; then
         install_hint="sudo apt install ${(j: :)missing}"
     fi
-    [[ -n "$install_hint" ]] && _fn_print printi "Install with: ${c}${install_hint}${x}" >&2
+    [[ -n "$install_hint" ]] && printi "Install with: ${c}${install_hint}${x}" >&2
 
     return 1
 }
@@ -507,7 +500,7 @@ _fn_has_required_command() {
 # Usage: _fn_def_error "array_name" "index" "message" ["spec"]
 _fn_def_error() {
     local array="$1" idx="$2" msg="$3" spec="$4"
-    _fn_printe "Definition error in ${array}[${idx}]: ${msg}"
+    printe "Definition error in ${array}[${idx}]: ${msg}"
     [[ -n "$spec" ]] && print "  → \"${spec}\"" >&2
 }
 
@@ -1231,13 +1224,13 @@ _fn_init() {
     # These must be declared by the caller: created here, they would be global
     local -a declared=(${(M)${(t)_fn}:#association*} ${(M)${(t)opts}:#association*} ${(M)${(t)args}:#association*})
     if (( ${#declared} < 3 )); then
-        _fn_printe "Definition error: declare ${c}local -A _fn=(...) opts=() args=()${x} before calling _fn_init."
+        printe "Definition error: declare ${c}local -A _fn=(...) opts=() args=()${x} before calling _fn_init."
         REPLY=3; return 3
     fi
     # funcstack[1] is _fn_init, funcstack[2] the command
     local caller=${funcstack[2]:-}
     if [[ ${_fn[_caller]-$caller} != "$caller" ]]; then
-        _fn_printe "Definition error: ${g}${caller}${x} has no ${c}local -A _fn=(...)${x} of its own."
+        printe "Definition error: ${g}${caller}${x} has no ${c}local -A _fn=(...)${x} of its own."
         REPLY=3; return 3
     fi
     _fn[_caller]=$caller
@@ -1247,7 +1240,7 @@ _fn_init() {
     # higher in the call stack or the global scope has in it
     _fn_find_own
     if ! { _fn_owns opts && _fn_owns args }; then
-        _fn_printe "Definition error: ${g}${caller}${x} has no ${c}local -A opts=() args=()${x} of its own."
+        printe "Definition error: ${g}${caller}${x} has no ${c}local -A opts=() args=()${x} of its own."
         REPLY=3; return 3
     fi
     opts=()
@@ -1467,7 +1460,7 @@ _fn_init() {
         _fn_check_values $name "${arg_types[i]}" "${parsed_args[$name]}"
     done
     if (( ${#errors} )); then
-        for arg in "${(@)errors}"; do _fn_printe "$arg"; done
+        for arg in "${(@)errors}"; do printe "$arg"; done
         (( code == 1 )) || _fn_usage_short >&2
         REPLY=$code; return $code
     fi
@@ -1511,7 +1504,7 @@ _fn_help_or_version() {
 # Usage: _fn_input_error <message>
 # Sets: REPLY=2
 _fn_input_error() {
-    _fn_printe "${1//\\/\\\\}"
+    printe "${1//\\/\\\\}"
     _fn_usage_short >&2
     REPLY=2
 }
