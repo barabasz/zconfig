@@ -415,3 +415,30 @@ fnconflict_child() {
 fnconflict_parent() { local -a _fn_conflicts=("json|yaml"); fnconflict_child -j -y }
 assert_rc 0 fnconflict_parent
 unfunction _fn_has fnconflict fnconflict_bad fnconflict_child fnconflict_parent
+
+## fn.zsh: the type command
+fncommand() {
+    local -A _fn=([info]="x" [required]="no-such-program")
+    local -a _fn_args=("name|Name|r" "action|Action|o|command")
+    local -a _fn_commands=("start|Start" "push-force")
+    local -A opts=() args=()
+    _fn_init "$@" || return $REPLY
+}
+assert_rc 1 fncommand x
+assert_rc 1 fncommand x push-force
+assert_rc 2 fncommand x push
+assert_rc 2 fncommand x ""
+assert_eq "${${(f)"$(fncommand x bogus 2>&1)"}[1]##* Unknown}" " command: bogus. Use one of: start, push-force." "an unknown command lists the names"
+fncommand_bad() {
+    local -A _fn=([info]="x") opts=() args=()
+    local -a _fn_args=("action|Action|o|command")
+    _fn_init "$@" || return $REPLY
+}
+assert_eq "$(fncommand_bad --help >/dev/null 2>&1; print $status)" 3 "type command without commands"
+fncommand_bad() {
+    local -A _fn=([info]="x") opts=() args=()
+    local -a _fn_opts=("do||Do|what|command") _fn_commands=("start|Start")
+    _fn_init "$@" || return $REPLY
+}
+assert_eq "$(fncommand_bad --help >/dev/null 2>&1; print $status)" 3 "type command is for arguments"
+unfunction fncommand fncommand_bad

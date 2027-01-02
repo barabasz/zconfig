@@ -286,7 +286,9 @@ _fn_type_error() {
 _fn_cmd_error() {
     local cmd="$1"
 
-    _fn_printe "Unknown command: ${c}${cmd//\\/\\\\}${x}"
+    _fn_owns _fn_commands || local -a _fn_commands=()
+    local names="${(j:, :)${(@)_fn_commands%%\|*}}"
+    _fn_printe "Unknown command: ${c}${cmd//\\/\\\\}${x}.${names:+ Use one of: $names.}"
     _fn_usage_short >&2
 
     REPLY=2; return 2
@@ -489,6 +491,8 @@ _fn_validate_args() {
             error="invalid required/optional marker '${fld[3]}' (use 'r' or 'o')"
         elif [[ ${fld[3]} != o && -n $optional ]]; then
             error="required argument '${fld[1]}' after the optional '$optional'"
+        elif [[ ${fld[4]} == command ]]; then
+            (( ${#_fn_commands} )) || error="type 'command' needs _fn_commands"
         elif ! _fn_validate_type_name "${fld[4]}"; then
             error="invalid type '${fld[4]}'"
         fi
@@ -504,6 +508,8 @@ _fn_validate_args() {
             (( min_args++ ))
         fi
     done
+    # A single required "command" has the type command by itself
+    ! _fn_has_required_command || arg_types=(command)
     return 0
 }
 
@@ -1222,10 +1228,11 @@ _fn_init() {
 
     ## Values
 
-    if _fn_has_required_command && ! _fn_is_command "${positional[1]}"; then
-        _fn_cmd_error "${positional[1]}"
+    for (( i = 1; i <= got_args; i++ )); do
+        [[ ${arg_types[i]} != command ]] || _fn_is_command "${positional[i]}" && continue
+        _fn_cmd_error "${positional[i]}"
         return 2
-    fi
+    done
 
     # All wrong types are reported together
     local -a errors=()

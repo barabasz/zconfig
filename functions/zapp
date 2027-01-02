@@ -22,7 +22,7 @@ local -A _fn=(
 )
 
 local -a _fn_args=(
-    "action|Action to perform|r"
+    "action|Action to perform|r|command"
     "app|Recipe or bundle ID (list: text to look for)|o"
 )
 
@@ -77,10 +77,6 @@ case $action in
             printe "Action ${c}$action${x} needs a recipe: ${g}zapp $action <app>${x} (see ${g}zapp list${x})."
             return 2
         fi
-        ;;
-    *)
-        printe "Unknown action: ${c}$action${x}. Use ${(j:, :)${(@)_fn_commands%%\|*}}."
-        return 2
         ;;
 esac
 

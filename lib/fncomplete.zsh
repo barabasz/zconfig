@@ -103,7 +103,7 @@ _fn_completer() {
         (( i++ ))
         fld=("${(@s:|:)spec}")
         text=${fld[2]:-${fld[1]}}
-        if (( i == 1 && ${#def_commands} )); then
+        if [[ ${fld[4]} == command ]] || (( i == 1 && ${#def_commands} )); then
             action=" _fn_complete_commands"
         else
             _fn_complete_action "${fld[1]}" "${fld[4]}"

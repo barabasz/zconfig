@@ -48,7 +48,8 @@ local -A _fn_complete=(
 )
 
 ## Subcommands: "name|description", for an argument called "command"
-# As its only argument, and required, it is checked before your code runs:
+# As its only argument, and required, it is checked before your code runs; next
+# to other arguments give it the type command: "command|What to do|r|command"
 # local -a _fn_args=("command|What to do|r")
 # local -a _fn_commands=(
 #     "start|Start something"

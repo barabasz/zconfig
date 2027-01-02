@@ -121,6 +121,7 @@ At most one option of a group can be used, in the short or long form. `_fn_init`
 | `bool` | `true`, `false`, `yes`, `no`, `1`, `0` |
 | `date`, `time`, `datetime` | `YYYY-MM-DD`, `HH:MM:SS`, `YYYY-MM-DDTHH:MM:SS`; only the form is checked, so `2026-02-31` is accepted |
 | `ipv4`, `ipv6`, `domain`, `email` | An address or a name; only the form is checked |
+| `command` | A name from [`_fn_commands`](#subcommands-_fn_commands); only for arguments |
 | `url` | A URL of any scheme; `url[http,https]` allows only these |
 
 An empty value is valid only for `string`.
@@ -165,7 +166,13 @@ case ${args[command]} in
 esac
 ```
 
-When `command` is the only argument and it is required, as here, `_fn_init` accepts only names from the list. In any other case they only appear in the help, and your code handles an unknown name:
+`_fn_init` accepts only names from the list, before your code runs and before it looks for the [required](#description-_fn) commands. This works for a single required argument called `command`, as here, and for any other argument with the type `command`:
+
+```zsh
+local -a _fn_args=("action|What to do|r|command" "name|Name|o")
+```
+
+An optional one is checked only when it is given. Without the type, the names only appear in the help, and your code handles an unknown one, for example to accept more names than it shows:
 
 ```zsh
 case ${args[command]:-help} in
