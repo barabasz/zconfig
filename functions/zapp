@@ -11,9 +11,9 @@ local -A _fn=(
 
             remove and unlink never remove or modify real files: only a verified
             symlink to your dotfiles is removed."
-    [version]="0.4.1"
+    [version]="0.4.2"
     [created]="2026-10-04"
-    [modified]="2027-01-01"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="dasel"
@@ -44,6 +44,8 @@ local -a _fn_commands=(
     "show|Display the parsed recipe or bundle"
     "verify|Validate all recipes, or one"
 )
+
+local -A _fn_complete=([app]=get_recipe_ids)
 
 local -a _fn_examples=(
     "zapp list|List all recipes and bundles"

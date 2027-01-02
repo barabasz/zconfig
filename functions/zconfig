@@ -39,6 +39,8 @@ local -a _fn_commands=(
     "link|Make \$ZCONFDIR a link to a folder, e.g. in your dotfiles"
 )
 
+local -A _fn_complete=([name]=_zconfig_names)
+
 local -a _fn_examples=(
     "zconfig|Show the state of your configuration"
     "zconfig rc|Edit zshrc.zsh, e.g. to add aliases"

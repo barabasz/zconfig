@@ -9,9 +9,9 @@ local -A _fn=(
             Without an argument, the URL is taken from the clipboard.
             Images are saved with the extension of their real format, unless
             the name is given with --output."
-    [version]="0.2.0"
+    [version]="0.2.1"
     [created]="2026-12-27"
-    [modified]="2026-12-27"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="curl"
@@ -32,6 +32,8 @@ local -a _fn_opts=(
 )
 
 local -a _fn_commands=()
+
+local -A _fn_complete=([url]="")
 
 local -a _fn_examples=(
     "zget https://example.com/image.png|Save as image.png"

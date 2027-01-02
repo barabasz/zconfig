@@ -8,7 +8,7 @@ local -A _fn=(
     [desc]="Shows the aliases of this shell by section: what each one runs and its
             description. Aliases of zconfig that are not active are listed too, with
             the program they need."
-    [version]="0.1.1"
+    [version]="0.1.2"
     [created]="2026-12-28"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -25,6 +25,8 @@ local -a _fn_args=(
 local -a _fn_opts=(
     "location|l|Show the file and line of each definition, and long commands in full"
 )
+
+local -A _fn_complete=([keyword]="")
 
 local -a _fn_examples=(
     "zalias|List all aliases"

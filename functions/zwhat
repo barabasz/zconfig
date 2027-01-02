@@ -13,7 +13,7 @@ local -A _fn=(
             Sets \$REPLY and \$reply array for scripting:
               reply[1]=version, reply[2]=path, reply[3]=description,
               reply[4]=definition of the alias (file:line)"
-    [version]="0.12.1"
+    [version]="0.12.2"
     [created]="2025"
     [modified]="2027-01-02"
     [license]="MIT"
@@ -35,6 +35,8 @@ local -a _fn_opts=(
     "source|S|Show description source (with -d)"
     "quiet|q|Only set REPLY, don't print"
 )
+
+local -A _fn_complete=([command]=_command_names)
 
 local -a _fn_examples=(
     "zwhat git|Show full info with size"

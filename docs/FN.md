@@ -27,6 +27,7 @@ This command already understands `--help`, `--version` and wrong input. `zconfig
 | `local -a _fn_opts` | [Options](#options-_fn_opts) | No |
 | `local -a _fn_commands` | [Subcommands](#subcommands-_fn_commands) | No |
 | `local -a _fn_examples` | [Examples](#examples-_fn_examples) | No |
+| `local -A _fn_complete` | [Values offered by Tab](#completion) | No |
 | `local -A opts=() args=()` | The results, filled by `_fn_init` | Yes |
 
 Declare them in the command itself, before `_fn_init`. An optional array that you leave out is empty: one of a calling command or of the global scope is never used.
@@ -175,6 +176,24 @@ local -a _fn_examples=(
     "backup -c data.db /backups"
 )
 ```
+
+## Completion
+
+Commands in `functions/`, those of zconfig and yours, complete with Tab from the same declarations: options with their descriptions, subcommands, and values. There is nothing to write for it.
+
+A value completes by its type: `domain` offers host names, `url` URLs, `bool` its words, any text files, and the other types show what is expected. `_fn_complete` changes that for an argument or option, by its (long) name:
+
+```zsh
+local -A _fn_complete=(
+    [format]="(json yaml csv)"         # these words
+    [app]=get_recipe_ids               # lines printed by a function
+    [folder]=_directories              # a completion function of zsh, or your own: a name with _
+    [notes]="_files -g '*.md'"         # with its arguments
+    [keyword]=""                       # nothing, only the description
+)
+```
+
+It only helps while typing: `_fn_init` does not check the value against it. To find the declarations, zsh reads the statements before `_fn_init` that assign them, and never runs the command, so write them as plain `local` statements. A completion that you set for your command with `compdef` in `zshrc.zsh` takes precedence.
 
 ## Checks and Exit Codes
 

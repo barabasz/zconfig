@@ -9,9 +9,9 @@ local -A _fn=(
             With -l or -w, prints only that address without a label, for use in scripts.
             The public address comes from many DNS and HTTP services queried in parallel:
             the first valid answer wins and the remaining queries are cancelled."
-    [version]="1.0.1"
+    [version]="1.0.2"
     [created]="2024-02-26"
-    [modified]="2027-01-01"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="LAN addresses come from the active (default route) interface unless -i is given.
@@ -32,6 +32,8 @@ local -a _fn_opts=(
     "verbose|V|WAN: show which service answered first and how fast"
 )
 local -a _fn_commands=()
+local -A _fn_complete=([interface]=get_interfaces)
+
 local -a _fn_examples=(
     "myip|Show LAN and WAN IPv4 addresses"
     "myip -w|Print only the public address"

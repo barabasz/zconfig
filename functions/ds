@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Show subdirectories with their sizes"
     [desc]="Lists the direct subdirectories of a directory, also hidden ones,
             from the largest, with the disk space each one takes."
-    [version]="0.1.0"
+    [version]="0.1.1"
     [created]="2026-12-28"
-    [modified]="2026-12-28"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [required]="du"
@@ -19,6 +19,8 @@ local -A _fn=(
 local -a _fn_args=(
     "dir|Directory to look in (default: current)|o"
 )
+
+local -A _fn_complete=([dir]=_directories)
 
 local -a _fn_examples=(
     "ds|Subdirectories of the current directory"

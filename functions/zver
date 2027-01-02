@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Get version number of a command"
     [desc]="Returns the version number of a command. Automatically tries
             --version, -v, -V flags. This is a convenience wrapper for 'zwhat -v'."
-    [version]="2.0.1"
+    [version]="2.0.2"
     [created]="2026"
-    [modified]="2026-12-28"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="For full command info, use 'zwhat' directly."
@@ -22,6 +22,8 @@ local -a _fn_args=(
 local -a _fn_opts=(
     "quiet|q|Only set REPLY, don't print"
 )
+
+local -A _fn_complete=([command]=_command_names)
 
 local -a _fn_examples=(
     "zver git|Show: '2.47.0'"

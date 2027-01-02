@@ -11,9 +11,9 @@ local -A _fn=(
 
             Sets \$REPLY to that place. In scripts use --quiet or 'zwhat -p',
             which prints only the place."
-    [version]="1.1.0"
+    [version]="1.1.1"
     [created]="2025"
-    [modified]="2026-12-30"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="For full command info, use 'zwhat' directly."
@@ -26,6 +26,8 @@ local -a _fn_args=(
 local -a _fn_opts=(
     "quiet|q|Only set REPLY, don't print"
 )
+
+local -A _fn_complete=([command]=_command_names)
 
 local -a _fn_examples=(
     "zwhere git|Show: '/usr/bin/git'"

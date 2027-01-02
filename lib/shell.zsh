@@ -275,6 +275,8 @@ reload_zconfig() {
         # since then to fpath, whose order decides where a shared name comes from
         autoload_dir "$ZSH_FUNCS_DIR"
         [[ -n ${ZCONFDIR:-} ]] && autoload_dir -a "$ZSH_FUNCS_DIR" "$ZCONFDIR/functions"
+        # New commands; completions that the user has set since the start stay
+        register_completions -k
     fi
 
     if (( failed )); then

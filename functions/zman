@@ -28,6 +28,8 @@ local -a _fn_opts=(
     "user|u|Show only user functions, from \$ZCONFDIR"
 )
 
+local -A _fn_complete=([keyword]="")
+
 local -a _fn_examples=(
     "zman|List all functions"
     "zman array|Filter functions containing 'array'"

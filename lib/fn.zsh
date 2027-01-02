@@ -1031,6 +1031,14 @@ _fn_init() {
     # For help printed when _fn_opts is hidden or not declared by the caller
     _fn[_opts]=${(F)_fn_opts}
 
+    # Tab completion only reads the definitions (lib/fncomplete.zsh)
+    if (( ${+_fn_describe} )); then
+        def_args=($_fn_args) def_opts=($_fn_opts) def_commands=($_fn_commands)
+        def_names=("${(@kv)opt_names}")
+        [[ ${(t)_fn_complete} != association* ]] || def_complete=("${(@kv)_fn_complete}")
+        return 1
+    fi
+
     # As separate words before --, they win over everything else, also in the
     # place of the value of another option
     local arg

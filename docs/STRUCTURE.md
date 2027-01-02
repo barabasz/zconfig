@@ -52,6 +52,7 @@ $ZDOTDIR/
 │   ├── date.zsh            # Date/time functions
 │   ├── files.zsh           # File/path tests
 │   ├── fn.zsh              # Option/argument parsing for functions/
+│   ├── fncomplete.zsh      # Tab completion for functions/
 │   ├── git.zsh             # Git repository helpers (zgit)
 │   ├── hardware.zsh        # Hardware info
 │   ├── math.zsh            # Math utilities

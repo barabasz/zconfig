@@ -35,6 +35,14 @@ local -a _fn_opts=(
     "date|d|Add today's date"
 )
 
+## Completion with Tab: [name of an argument or option]=what to offer
+# Without an entry the type decides, and for any text these are files. A list, a
+# function that prints one value per line, or a completion function (_files -g "*.txt")
+
+local -A _fn_complete=(
+    [name]="(world Anna)"
+)
+
 ## Subcommands: "name|description", for an argument called "command"
 # As its only argument, and required, it is checked before your code runs:
 # local -a _fn_args=("command|What to do|r")

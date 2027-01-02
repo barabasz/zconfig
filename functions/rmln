@@ -7,9 +7,9 @@ local -A _fn=(
     [info]="Remove a symbolic link only"
     [desc]="Removes a file or directory only if it is a symbolic link.
             Refuses to remove regular files, directories, or other objects."
-    [version]="0.5.1"
+    [version]="0.5.2"
     [created]="2025"
-    [modified]="2026-11-07"
+    [modified]="2027-01-02"
     [license]="MIT"
     [author]="Andrzej Barabasz"
     [notes]="Safety feature: will not remove non-symlink files."
@@ -18,6 +18,8 @@ local -A _fn=(
 local -a _fn_args=(
     "path|Symbolic link to remove|r"
 )
+
+local -A _fn_complete=([path]="_files -g '*(@)'")
 
 local -a _fn_examples=(
     "rmln ~/.zshrc|Remove symlink ~/.zshrc"
