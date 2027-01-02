@@ -347,3 +347,36 @@ for fn_example in $fn_examples; do
     assert_rc 0 ${=${fn_example%% - *}}
 done
 unfunction fntest
+
+## fn.zsh: colors only on a terminal and without NO_COLOR
+fncolor() {
+    local -A _fn=([info]="Colored ${c}info${x}" [desc]="Colored ${c}text${x}" [version]="1.0.0")
+    local -A opts=() args=()
+    _fn_init "$@" || return $REPLY
+}
+typeset -g r=$'\e[0;31m' g=$'\e[0;32m' y=$'\e[0;33m' c=$'\e[0;36m' p=$'\e[0;35m' x=$'\e[0m'
+typeset -g ICO_ERROR="${r}!${x}"
+local color_arg color_out
+for color_arg in --help --version --unknown extra; do
+    color_out=$(fncolor $color_arg 2>&1)
+    assert_ok test -n "$color_out"
+    assert_eq "${color_out//[^$'\e']/}" "" "no color codes outside a terminal: $color_arg"
+done
+zmodload zsh/zpty
+_contains() { [[ $1 == *"$2"* ]] }
+# Usage: _fn_on_tty <command>   Prints what it writes to a terminal
+_fn_on_tty() {
+    local tty_out tty_part
+    zpty fntty "$1"
+    while zpty -r fntty tty_part; do tty_out+=$tty_part; done
+    zpty -d fntty
+    print -r -- "$tty_out"
+}
+assert_ok _contains "$(_fn_on_tty 'fncolor --help')" $'\e[0;36mtext'
+assert_ok _contains "$(_fn_on_tty 'fncolor --unknown')" $'\e[0;31m!'
+assert_fail _contains "$(_fn_on_tty 'NO_COLOR=1 fncolor --help')" $'\e['
+assert_ok _contains "$(_fn_on_tty 'NO_COLOR= fncolor --help')" $'\e[0;36mtext'
+# The stream that is printed to decides
+assert_fail _contains "$(_fn_on_tty 'fncolor --help | cat')" $'\e['
+unfunction fncolor _fn_on_tty _contains
+unset r g y c p x ICO_ERROR

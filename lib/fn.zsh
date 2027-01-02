@@ -8,7 +8,8 @@ zfile_track_start ${0:A}
 # Function metadata and argument parsing library
 # Provides standardized help generation, option parsing, argument validation, and type checking.
 # Depends on: print.zsh (printe, printi), color variables ($r, $g, $y, $c, $p, $x),
-#             zsh/parameter (functions_source); optional: git.zsh (get_git_version)
+#             strings.zsh (clean_ansi), zsh/parameter (functions_source);
+#             optional: git.zsh (get_git_version)
 # Documentation: docs/FN.md
 ##
 
@@ -48,6 +49,28 @@ typeset -gA _FN_TYPE_DESC=(
     [ipv6]="IPv6 address (e.g., 2001:db8::1)"
     [bool]="boolean (true/false, yes/no, 1/0)"
 )
+
+# _fn_print - Run a command that prints, without colors if they are not wanted
+# They are not with NO_COLOR (https://no-color.org) and when stdout is not a terminal.
+# The codes are removed from the finished text, because they are also in the
+# declarations of a command, expanded before _fn_init.
+# Usage: _fn_print <command> [argument...]
+_fn_print() {
+    local REPLY
+    if [[ -z ${NO_COLOR:-} && -t 1 ]]; then
+        "$@"
+    else
+        local plain
+        plain=$("$@" 2>&1)
+        clean_ansi "$plain"
+    fi
+}
+
+# _fn_printe - Print an error message to stderr, like printe
+# Usage: _fn_printe <message>
+_fn_printe() {
+    _fn_print printe "$1" >&2
+}
 
 # _fn_section - Print section header
 # Usage: _fn_section "Section Title"
@@ -255,7 +278,7 @@ _fn_type_error_msg() {
 # Usage: _fn_type_error "name" "value" "type" ["option"]
 _fn_type_error() {
     _fn_type_error_msg "$@"
-    printe "$REPLY"
+    _fn_printe "$REPLY"
 }
 
 # _fn_cmd_error - Print unknown command error
@@ -263,7 +286,7 @@ _fn_type_error() {
 _fn_cmd_error() {
     local cmd="$1"
 
-    printe "Unknown command: ${c}${cmd//\\/\\\\}${x}"
+    _fn_printe "Unknown command: ${c}${cmd//\\/\\\\}${x}"
     _fn_usage_short >&2
 
     REPLY=2; return 2
@@ -288,9 +311,9 @@ _fn_check_required() {
     # Build error message
     local missing_str="${(j:, :)missing}"
     if (( ${#missing} == 1 )); then
-        printe "Required command not found: ${g}${missing[1]}${x}"
+        _fn_printe "Required command not found: ${g}${missing[1]}${x}"
     else
-        printe "Required commands not found: ${g}${missing_str}${x}"
+        _fn_printe "Required commands not found: ${g}${missing_str}${x}"
     fi
 
     # Suggest installation
@@ -300,7 +323,7 @@ _fn_check_required() {
     elif [[ -f /etc/debian_version ]]; then
         install_hint="sudo apt install ${(j: :)missing}"
     fi
-    [[ -n "$install_hint" ]] && printi "Install with: ${c}${install_hint}${x}" >&2
+    [[ -n "$install_hint" ]] && _fn_print printi "Install with: ${c}${install_hint}${x}" >&2
 
     return 1
 }
@@ -397,7 +420,7 @@ _fn_has_required_command() {
 # Usage: _fn_def_error "array_name" "index" "message" ["spec"]
 _fn_def_error() {
     local array="$1" idx="$2" msg="$3" spec="$4"
-    printe "Definition error in ${array}[${idx}]: ${msg}"
+    _fn_printe "Definition error in ${array}[${idx}]: ${msg}"
     [[ -n "$spec" ]] && print "  → \"${spec}\"" >&2
 }
 
@@ -607,6 +630,11 @@ _fn_usage_line() {
 
 # _fn_usage_short - Print short usage (for errors)
 _fn_usage_short() {
+    _fn_print _fn_usage_short_text
+}
+
+# _fn_usage_short_text - The same, always with colors (internal)
+_fn_usage_short_text() {
     emulate -L zsh
     _fn_owns _fn_args || local -a _fn_args=()
     _fn_owns _fn_opts || local -a _fn_opts=(${(f)_fn[_opts]})
@@ -629,7 +657,7 @@ _fn_usage_short() {
 }
 
 # _fn_color_word - Color a single word of a usage example (internal)
-# Called from _fn_usage; reads its locals name and _ex_valid_opts (dynamic scope)
+# Called from _fn_usage_text; reads its locals name and _ex_valid_opts (dynamic scope)
 # Usage: _fn_color_word <word> <is_first>
 # Sets: REPLY (colored word)
 _fn_color_word() {
@@ -659,8 +687,13 @@ _fn_color_example() {
 }
 
 # _fn_usage - Generate and print full usage/help message
-# Reads: _fn, _fn_args, _fn_opts, _fn_examples
+# Reads: _fn, _fn_args, _fn_opts, _fn_commands, _fn_examples
 _fn_usage() {
+    _fn_print _fn_usage_text
+}
+
+# _fn_usage_text - The same, always with colors (internal)
+_fn_usage_text() {
     emulate -L zsh
     local REPLY
     local -a reply
@@ -934,6 +967,11 @@ _fn_zconfig_version() {
 
 # _fn_version - Print version string
 _fn_version() {
+    _fn_print _fn_version_text
+}
+
+# _fn_version_text - The same, always with colors (internal)
+_fn_version_text() {
     if [[ -n "${_fn[version]}" ]]; then
         local zver=""
         if _fn_zconfig_version; then
@@ -975,13 +1013,13 @@ _fn_init() {
     # These must be declared by the caller: created here, they would be global
     local -a declared=(${(M)${(t)_fn}:#association*} ${(M)${(t)opts}:#association*} ${(M)${(t)args}:#association*})
     if (( ${#declared} < 3 )); then
-        printe "Definition error: declare ${c}local -A _fn=(...) opts=() args=()${x} before calling _fn_init."
+        _fn_printe "Definition error: declare ${c}local -A _fn=(...) opts=() args=()${x} before calling _fn_init."
         REPLY=3; return 3
     fi
     # funcstack[1] is _fn_init, funcstack[2] the command
     local caller=${funcstack[2]:-}
     if [[ ${_fn[_caller]-$caller} != "$caller" ]]; then
-        printe "Definition error: ${g}${caller}${x} has no ${c}local -A _fn=(...)${x} of its own."
+        _fn_printe "Definition error: ${g}${caller}${x} has no ${c}local -A _fn=(...)${x} of its own."
         REPLY=3; return 3
     fi
     opts=()
@@ -1160,7 +1198,7 @@ _fn_init() {
         errors+=("$REPLY")
     done
     if (( ${#errors} )); then
-        for arg in "${(@)errors}"; do printe "$arg"; done
+        for arg in "${(@)errors}"; do _fn_printe "$arg"; done
         _fn_usage_short >&2
         REPLY=2; return 2
     fi
@@ -1192,7 +1230,7 @@ _fn_help_or_version() {
 # Usage: _fn_input_error <message>
 # Sets: REPLY=2
 _fn_input_error() {
-    printe "${1//\\/\\\\}"
+    _fn_printe "${1//\\/\\\\}"
     _fn_usage_short >&2
     REPLY=2
 }
