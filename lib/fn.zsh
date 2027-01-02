@@ -929,10 +929,11 @@ _fn_usage() {
         local years=""
 
         if [[ -n "$year_created" && -n "$year_modified" ]]; then
-            if [[ "$year_created" == "$year_modified" ]]; then
-                years="$year_created"
-            else
+            # A range never goes back, e.g. when the clock was wrong at creation
+            if [[ "$year_modified" > "$year_created" ]]; then
                 years="${year_created}-${year_modified}"
+            else
+                years="$year_created"
             fi
         elif [[ -n "$year_created" ]]; then
             years="$year_created"

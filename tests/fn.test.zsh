@@ -132,6 +132,22 @@ assert_eq "$arg_spec" mine "_fn_init keeps arg_spec of the shell"
 unset arg_spec
 unfunction fnsep fnreq
 
+## The years in the footer: a range only forwards, and every date is optional
+fndates() {
+    local -A _fn=([version]=1.0.0 [author]=Me)
+    [[ -n $1 ]] && _fn[created]=$1
+    [[ -n $2 ]] && _fn[modified]=$2
+    local -A opts=() args=()
+    _fn_init --help || return $REPLY
+}
+local dates
+for dates in "2025 2027-01-02:2025-2027" "2025-03-01 2025-04-01:2025" "2025 2021-03-01:2025" "2025:2025"; do
+    assert_eq "${"$(fndates ${=dates%:*} | grep ©)"#*© }" "${dates#*:} Me" "footer years: ${dates%:*}"
+done
+assert_eq "${"$(fndates "" 2026-01-01 | grep ©)"#*© }" "2026 Me" "footer years: only modified"
+assert_eq "${"$(fndates | grep ©)"#*© }" "Me" "footer years: no dates"
+unfunction fndates
+
 ## fntest: its own examples work
 fpath=($REPO_DIR/functions $fpath)
 autoload -Uz fntest

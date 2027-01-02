@@ -79,6 +79,22 @@ for (( i = 1; i <= ${#reply}; i += 7 )); do
 done
 assert_eq "${undescribed[*]}" "" "functions and aliases without a description"
 
+## Both dates of a command are optional, but modified is not before created
+# Each can be only a year, so the common part is compared
+local -a wrong_dates=()
+local created modified
+for file in $REPO_DIR/functions/^*.zwc(N.); do
+    created="" modified=""
+    for line in "${(@f)$(<$file)}"; do
+        [[ $line =~ '^ *\[created\]="([^"]*)"' ]] && created=$match[1]
+        [[ $line =~ '^ *\[modified\]="([^"]*)"' ]] && modified=$match[1]
+        [[ $line == ")" ]] && break
+    done
+    [[ -n $created && -n $modified ]] || continue
+    [[ ${modified[1,${#created}]} < ${created[1,${#modified}]} ]] && wrong_dates+=(${file:t})
+done
+assert_eq "${wrong_dates[*]}" "" "commands modified before they were created"
+
 ## No function is defined in two lib files
 assert_eq "${(j: :)${(@)all_names:#_*}}" "${(j: :)${(@u)${(@)all_names:#_*}}}" "duplicate function names"
 

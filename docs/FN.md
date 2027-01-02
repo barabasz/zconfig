@@ -69,7 +69,7 @@ myfunc ver. 1.0.0 (2026-02-02) © 2025-2026 Author Name (license: MIT)
 ```
 
 - Date after version: `modified` date, or `created` if no `modified`
-- Year range: from `created` to `modified` year (single year if same)
+- Year range: from `created` to `modified` year (only the `created` year if `modified` is not later)
 - If no dates: `myfunc ver. 1.0.0 © Author Name (license: MIT)`
 - If only version: `myfunc ver. 1.0.0`
 - If nothing defined: no footer
